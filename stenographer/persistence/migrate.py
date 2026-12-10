@@ -21,6 +21,21 @@ LIBRARY_TABLES = {
 }
 
 
+WORLD_TABLES = {
+    "world_campaigns": "id", "world_sessions": "campaign_id, id", "world_entities": "campaign_id, id",
+    "world_terms": "campaign_id, id", "world_speakers": "campaign_id, session_id, run_id, speaker_label",
+    "world_events": "campaign_id, id", "world_event_revisions": "campaign_id, event_id, revision",
+    "world_assertions": "campaign_id, id", "world_assertion_revisions": "campaign_id, assertion_id, revision",
+    "world_runs": "campaign_id, id", "world_proposals": "campaign_id, id",
+    "world_decisions": "campaign_id, proposal_id, revision", "world_evidence": "campaign_id, id",
+}
+TRANSFER_TABLES = {**LIBRARY_TABLES, **WORLD_TABLES}
+
+
+def ensure_sqlite_world(db):
+    db.executescript((MIGRATIONS / "002_world.sql").read_text(encoding="utf-8"))
+
+
 def migrate(mysql):
     with closing(mysql.connect()) as db:
         lock = "adventure:" + sha256(mysql.settings["database"].encode()).hexdigest()[:50]
@@ -103,21 +118,26 @@ def copy_library(source, target, *, source_mysql=False, target_mysql=False):
     """Copy to an empty schema and compare every value before committing."""
     names = table_names(source, source_mysql) - {"schema_migrations"}
     required = set(LIBRARY_TABLES) - {"jobs", "job_transport"}
-    if names - LIBRARY_TABLES.keys() or required - names:
+    if names - TRANSFER_TABLES.keys() or required - names:
         raise ValueError("Source tables do not match a supported library schema.")
     target.execute("START TRANSACTION" if target_mysql else "BEGIN IMMEDIATE")
-    for table in LIBRARY_TABLES:
+    for table in TRANSFER_TABLES:
         if target.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
             raise ValueError("The destination library must be empty.")
     if "library_settings" not in names or source.execute("SELECT singleton FROM library_settings WHERE singleton=1").fetchone() is None:
         raise ValueError("No campaign identity was found in the source.")
     counts = {}
-    for table, key in LIBRARY_TABLES.items():
+    for table, key in TRANSFER_TABLES.items():
         counts[table] = 0
         if table not in names:
             continue
+        if table == "world_entities":
+            key = "CASE WHEN player_id IS NULL THEN 0 ELSE 1 END, " + key
+        layout = [column[0] for column in target.execute(f"SELECT * FROM {table} LIMIT 0").description]
         for row in rows(source, table, key):
-            columns = ", ".join(row)
+            if list(row) != layout:
+                raise ValueError(f"Column layout differs for {table}.")
+            columns = ", ".join(layout)
             placeholders = ", ".join("?" for _ in row)
             target.execute(f"INSERT INTO {table} ({columns}) VALUES ({placeholders})", tuple(row.values()))
         before = digest(rows(source, table, key))

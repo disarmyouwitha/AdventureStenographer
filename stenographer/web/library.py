@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
+from ..world.evidence import flag_source
 from ..persistence.database import DatabaseError, sqlite_connection
+from ..persistence.migrate import ensure_sqlite_world
 from ..contracts.session_package import LIMITS, PackageError, normalize_run
 
 
@@ -79,6 +81,7 @@ class Library:
                     filename TEXT NOT NULL
                 );
             """)
+            ensure_sqlite_world(db)
             db.execute("INSERT OR IGNORE INTO library_settings VALUES (1, ?)", (str(uuid4()),))
             self.campaign_id = db.execute("SELECT campaign_id FROM library_settings").fetchone()[0]
 
@@ -205,6 +208,7 @@ class Library:
                 latest_revision += 1
                 db.execute("INSERT INTO dialogue_revisions VALUES (?, ?, ?, ?, ?, ?)",
                            (session_id, segment_id, latest_revision, text, now(), actor))
+                flag_source(db, self.campaign_id, session_id, [segment_id])
             else:
                 text = prior_text
         return {"id": segment_id, "text": text, "revision": latest_revision, "original_text": original}
@@ -230,6 +234,7 @@ class Library:
                 trash_id, session["title"], now(), json.dumps(snapshot),
                 json.dumps([dict(assignment) for assignment in assignments]),
             ))
+            flag_source(db, self.campaign_id, session_id)
             db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         return {"trash_id": trash_id}
 
@@ -292,7 +297,8 @@ class Library:
             if row is None:
                 raise Missing("This session is no longer in the library.")
             field = "id" if scope == "segment" else "speaker"
-            if not any(s.get(field) == target for s in json.loads(row["transcript"])["segments"]):
+            affected = [s["id"] for s in json.loads(row["transcript"])["segments"] if s.get(field) == target]
+            if not affected:
                 raise PackageError("This line or speaker does not belong to the session.")
             if character_id and not db.execute("SELECT 1 FROM characters WHERE id = ?", (character_id,)).fetchone():
                 raise PackageError("This character is unavailable.")
@@ -304,6 +310,7 @@ class Library:
                 raise Conflict("This assignment changed. Reopen the session and try again.")
             db.execute("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
                        (session_id, scope, target, current + 1, character_id, now()))
+            flag_source(db, self.campaign_id, session_id, affected)
         return {"scope": scope, "target": target, "character_id": character_id, "revision": current + 1}
 
     @staticmethod

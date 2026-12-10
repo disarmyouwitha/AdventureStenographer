@@ -1,0 +1,397 @@
+"""Campaign-scoped world records and temporal ownership, independent of extraction."""
+
+from contextlib import closing
+import json
+from uuid import uuid4
+
+from .evidence import flag_source
+from ..contracts.session_package import MAX_TIMESTAMP, PackageError
+from ..web.library import Conflict, Missing, now, require_id, required_revision
+
+
+KINDS = {"player", "character", "item", "location", "faction", "quest", "mystery", "plot"}
+PREDICATES = {
+    "ally": ({"character"}, {"character"}),
+    "rival": ({"character"}, {"character"}),
+    "member_of": ({"character"}, {"faction"}),
+    "located_at": ({"character", "item", "faction"}, {"location"}),
+    "involves": ({"quest", "mystery", "plot"}, {"character", "faction", "item", "location"}),
+    "develops": ({"quest", "mystery", "plot"}, {"quest", "mystery", "plot"}),
+}
+EVENT_FIELDS = ("kind", "title", "item_id", "giver_id", "recipient_id", "state")
+ASSERTION_FIELDS = ("subject_id", "predicate", "object_id", "state")
+
+
+def text(value, limit=160):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit or "\0" in value:
+        raise PackageError(f"Enter text between 1 and {limit} characters.")
+    return value.strip()
+
+
+def number(value, maximum=2**31 - 1):
+    if type(value) is not int or not 0 <= value <= maximum:
+        raise PackageError("Invalid number.")
+    return value
+
+
+def choice(value, allowed):
+    if not isinstance(value, str) or value not in allowed:
+        raise PackageError("Unsupported world record type or state.")
+    return value
+
+
+class World:
+    def __init__(self, library):
+        self.library = library
+        self.id = library.campaign_id
+
+    def create(self, title):
+        with closing(self.library.connect()) as db, db:
+            if db.execute("SELECT 1 FROM world_campaigns WHERE id=?", (self.id,)).fetchone():
+                raise Conflict("This library already has a world campaign.")
+            db.execute("INSERT INTO world_campaigns VALUES (?, ?, 0)", (self.id, text(title)))
+        return self.id
+
+    def _touch(self, db):
+        changed = db.execute("UPDATE world_campaigns SET revision=revision+1 WHERE id=?", (self.id,))
+        if changed.rowcount != 1:
+            raise Missing("This library has no world campaign.")
+
+    def add_session(self, session_id, sequence):
+        with closing(self.library.connect()) as db, db:
+            source = db.execute("SELECT title FROM sessions WHERE id=?", (require_id(session_id),)).fetchone()
+            if source is None:
+                raise Missing("Open a saved transcript before registering its narrative position.")
+            self._touch(db)
+            if db.execute("SELECT 1 FROM world_sessions WHERE campaign_id=? AND (id=? OR sequence=?)",
+                          (self.id, session_id, number(sequence))).fetchone():
+                raise Conflict("This session or narrative position is already registered.")
+            db.execute("INSERT INTO world_sessions VALUES (?, ?, ?, ?)",
+                       (self.id, session_id, sequence, source["title"][:160]))
+
+    def _session(self, db, session_id):
+        row = db.execute("SELECT * FROM world_sessions WHERE campaign_id=? AND id=?",
+                         (self.id, require_id(session_id))).fetchone()
+        if row is None:
+            raise Missing("This session is outside the campaign world.")
+        return row
+
+    def _entity(self, db, ident, kinds=KINDS):
+        row = db.execute("SELECT * FROM world_entities WHERE campaign_id=? AND id=?",
+                         (self.id, require_id(ident))).fetchone()
+        if row is None or row["kind"] not in kinds:
+            raise PackageError("Choose a compatible entity in this campaign.")
+        return row
+
+    def _entity_fields(self, db, data):
+        kind = choice(data.get("kind"), KINDS)
+        role, player = data.get("character_role"), data.get("player_id")
+        if kind == "character":
+            choice(role, {"pc", "npc"})
+        if kind != "character" and role is not None:
+            raise PackageError("Only characters have a character role.")
+        if player is not None:
+            if kind != "character" or role != "pc":
+                raise PackageError("Only a player character can have an associated player.")
+            self._entity(db, player, {"player"})
+        description = data.get("description", "")
+        introduced = data.get("session_id")
+        if introduced is not None:
+            self._session(db, introduced)
+        return kind, text(data.get("name")), text(description, 4000) if description != "" else "", role, player, introduced
+
+    def _add_entity(self, db, data, ident=None):
+        fields = self._entity_fields(db, data)
+        ident = ident or str(uuid4())
+        db.execute("INSERT INTO world_entities VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (self.id, ident, *fields))
+        return ident
+
+    def add_entity(self, data):
+        with closing(self.library.connect()) as db, db:
+            self._touch(db)
+            return self._add_entity(db, data)
+
+    def adopt_workshop_character(self, ident, *, role, player_id=None):
+        with closing(self.library.connect()) as db, db:
+            directory = db.execute("SELECT name FROM characters WHERE id=?", (require_id(ident),)).fetchone()
+            if not directory:
+                raise Missing("This Workshop character is unavailable.")
+            if db.execute("SELECT 1 FROM world_entities WHERE campaign_id=? AND id=?", (self.id, ident)).fetchone():
+                raise Conflict("This Workshop character already has a canonical identity.")
+            self._touch(db)
+            return self._add_entity(db, {"kind": "character", "name": directory["name"], "character_role": role,
+                                         "player_id": player_id}, ident)
+
+    def add_term(self, term, preferred, *, actor, entity_id=None, session_id=None):
+        term, preferred = text(term), text(preferred)
+        ident = str(uuid4())
+        with closing(self.library.connect()) as db, db:
+            self._touch(db)
+            if entity_id is not None:
+                self._entity(db, entity_id)
+            if session_id is not None:
+                self._session(db, session_id)
+            db.execute("INSERT INTO world_terms VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (self.id, ident, term, term.casefold(), preferred, entity_id, session_id, text(actor, 120)))
+        return ident
+
+    def map_speaker(self, session_id, speaker, player_id):
+        with closing(self.library.connect()) as db, db:
+            self._session(db, session_id)
+            self._entity(db, player_id, {"player"})
+            source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
+            segments = [segment["id"] for segment in json.loads(source["transcript"])["segments"]
+                        if segment.get("speaker") == speaker] if source else []
+            if not segments:
+                raise PackageError("Choose a physical speaker label from this transcription run.")
+            key = (self.id, session_id, source["run_id"], text(speaker))
+            old = db.execute("""SELECT player_id FROM world_speakers
+                              WHERE campaign_id=? AND session_id=? AND run_id=? AND speaker_label=?""", key).fetchone()
+            if old and old[0] == player_id:
+                return
+            if old:
+                db.execute("""UPDATE world_speakers SET player_id=?
+                              WHERE campaign_id=? AND session_id=? AND run_id=? AND speaker_label=?""", (player_id, *key))
+            else:
+                db.execute("INSERT INTO world_speakers VALUES (?, ?, ?, ?, ?)", (*key, player_id))
+            flag_source(db, self.id, session_id, segments)
+
+    def _source_evidence(self, db, entry, session_id):
+        if not isinstance(entry, dict):
+            raise PackageError("Evidence must be a record.")
+        segment_id = entry.get("segment_id")
+        if segment_id is None and "note" in entry:
+            return (None, None, None, None, text(entry["note"], 1000))
+        require_id(segment_id)
+        source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
+        if source is None or source["run_id"] != entry.get("run_id"):
+            raise Conflict("The evidence refers to a different transcription run.")
+        segment = next((row for row in json.loads(source["transcript"])["segments"] if row["id"] == segment_id), None)
+        if segment is None:
+            raise PackageError("Evidence line does not belong to this session.")
+        edit = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id=? AND segment_id=?
+                            ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
+        revision = edit["revision"] if edit else 0
+        if number(entry.get("segment_revision")) != revision:
+            raise Conflict("The evidence line has changed. Review its latest revision.")
+        excerpt = edit["text"] if edit else segment["text"]
+        return (source["run_id"], segment_id, revision, segment["start_ms"], excerpt[:1000])
+
+    def _evidence(self, db, kind, ident, revision, session_id, entries):
+        if not isinstance(entries, list) or not 1 <= len(entries) <= 12:
+            raise PackageError("Provide between one and twelve evidence references.")
+        for entry in entries:
+            val = self._source_evidence(db, entry, session_id)
+            db.execute("INSERT INTO world_evidence VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                       (self.id, str(uuid4()), kind, ident, revision, session_id, *val))
+
+    def _event_fields(self, db, data):
+        kind = choice(data.get("kind"), {"acquisition", "transfer", "loss", "destruction", "occurrence"})
+        item, giver, recipient = (data.get(field) for field in ("item_id", "giver_id", "recipient_id"))
+        if kind == "occurrence":
+            if any(value is not None for value in (item, giver, recipient)):
+                raise PackageError("Use a typed ownership event for an item change.")
+        else:
+            self._entity(db, item, {"item"})
+            if kind in {"transfer", "loss"} or giver is not None:
+                self._entity(db, giver, {"character"})
+            if kind in {"transfer", "acquisition"}:
+                self._entity(db, recipient, {"character"})
+            elif recipient is not None:
+                raise PackageError("This event cannot have a recipient.")
+            if (kind == "acquisition" and giver is not None) or (giver is not None and giver == recipient):
+                raise PackageError("Invalid ownership change.")
+        return (kind, text(data.get("title")), item, giver, recipient,
+                choice(data.get("state", "confirmed"), {"confirmed", "retracted"}))
+
+    def _item_events(self, db, item_id, before=None):
+        cutoff = "" if before is None else " AND s.sequence < ?"
+        params = (self.id, item_id) if before is None else (self.id, item_id, before)
+        return [dict(row) for row in db.execute(
+            """SELECT e.id, e.session_id, s.title AS session_title, s.sequence, e.at_ms, e.ordinal, e.needs_review,
+                      r.revision, r.kind, r.title, r.item_id, r.giver_id, r.recipient_id, r.state,
+                      r.actor, r.reason, r.changed_at
+               FROM world_events e JOIN world_sessions s ON s.campaign_id=e.campaign_id AND s.id=e.session_id
+               JOIN world_event_revisions r ON r.campaign_id=e.campaign_id AND r.event_id=e.id AND r.revision=e.revision
+               WHERE e.campaign_id=? AND r.item_id=?""" + cutoff + " ORDER BY s.sequence, e.at_ms, e.ordinal, e.id",
+            params)]
+
+    @staticmethod
+    def _project(events):
+        holder, state = None, "unknown"
+        for event in events:
+            if event["state"] == "retracted":
+                continue
+            kind, giver = event["kind"], event["giver_id"]
+            valid = (
+                state not in {"destroyed", "disputed"}
+                and ((kind == "acquisition" and holder is None)
+                     or (kind in {"transfer", "loss"} and holder == giver)
+                     or (kind == "destruction" and (giver is None or holder == giver)))
+            )
+            if not valid:
+                holder, state = None, "disputed"
+                continue
+            holder = event["recipient_id"]
+            state = "held" if holder else ("destroyed" if kind == "destruction" else "lost")
+        return {"holder_id": holder, "ownership_state": state}
+
+    def _write_event(self, db, data, actor, reason, event_id=None):
+        fields = self._event_fields(db, data)
+        item = fields[2]
+        if event_id is None:
+            session = self._session(db, data.get("session_id"))
+            if fields[-1] == "retracted":
+                raise PackageError("Only an existing event can be retracted.")
+            event_id = str(uuid4())
+            revision = 1
+            position = (session["sequence"], number(data.get("at_ms"), MAX_TIMESTAMP), number(data.get("ordinal", 0)))
+            db.execute("INSERT INTO world_events VALUES (?, ?, ?, ?, ?, 1, 0)",
+                       (self.id, event_id, session["id"], *position[1:]))
+        else:
+            current = db.execute("""SELECT e.session_id, e.revision, e.at_ms, e.ordinal, r.item_id FROM world_events e
+                                  JOIN world_event_revisions r ON r.campaign_id=e.campaign_id
+                                  AND r.event_id=e.id AND r.revision=e.revision WHERE e.campaign_id=? AND e.id=?""",
+                                 (self.id, require_id(event_id))).fetchone()
+            if current is None:
+                raise Missing("This event is outside the campaign world.")
+            if required_revision(data) != current["revision"]:
+                raise Conflict("This event changed. Open its latest revision.")
+            if current["item_id"] != item:
+                raise PackageError("Correct or retract an event on its original item.")
+            session = self._session(db, current["session_id"])
+            position = (session["sequence"], current["at_ms"], current["ordinal"])
+            revision = current["revision"] + 1
+            db.execute("UPDATE world_events SET revision=?, needs_review=0 WHERE campaign_id=? AND id=?",
+                       (revision, self.id, event_id))
+        db.execute("INSERT INTO world_event_revisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (self.id, event_id, revision, *fields, text(actor, 120), text(reason, 1000), now()))
+        self._evidence(db, "event", event_id, revision, session["id"], data.get("evidence"))
+        if item is not None:
+            events = self._item_events(db, item)
+            if revision == 1:
+                if sum((e["sequence"], e["at_ms"], e["ordinal"]) == position for e in events) > 1:
+                    raise Conflict("Choose a distinct order for events at the same timestamp on this item.")
+                if self._project(events)["ownership_state"] == "disputed":
+                    raise Conflict("This event conflicts with the item's recorded ownership history.")
+            else:
+                for later in events:
+                    if (later["sequence"], later["at_ms"], later["ordinal"]) > position:
+                        db.execute("UPDATE world_events SET needs_review=1 WHERE campaign_id=? AND id=?",
+                                   (self.id, later["id"]))
+        return event_id
+
+    def record_event(self, data, *, actor):
+        with closing(self.library.connect()) as db, db:
+            self._touch(db)
+            return self._write_event(db, data, actor, data.get("reason", "Recorded manually"))
+
+    def correct_event(self, event_id, data, *, actor):
+        with closing(self.library.connect()) as db, db:
+            self._touch(db)
+            return self._write_event(db, data, actor, data.get("reason"), event_id)
+
+    def _assertion_fields(self, db, data):
+        predicate = choice(data.get("predicate"), PREDICATES)
+        subject, object_id = data.get("subject_id"), data.get("object_id")
+        if subject == object_id:
+            raise PackageError("A relationship needs two different entities.")
+        for ident, kinds in zip((subject, object_id), PREDICATES[predicate]):
+            self._entity(db, ident, kinds)
+        return subject, predicate, object_id, choice(data.get("state", "confirmed"),
+                                                      {"confirmed", "rumor", "disputed", "retracted"})
+
+    def _write_assertion(self, db, data, actor, reason, ident=None):
+        fields = self._assertion_fields(db, data)
+        if ident is None:
+            session = self._session(db, data.get("session_id"))
+            if fields[-1] == "retracted":
+                raise PackageError("Only an existing assertion can be retracted.")
+            ident = str(uuid4())
+            revision = 1
+            db.execute("INSERT INTO world_assertions VALUES (?, ?, ?, 1, 0)", (self.id, ident, session["id"]))
+        else:
+            row = db.execute("SELECT * FROM world_assertions WHERE campaign_id=? AND id=?",
+                             (self.id, require_id(ident))).fetchone()
+            if row is None:
+                raise Missing("This assertion is outside the campaign world.")
+            if required_revision(data) != row["revision"]:
+                raise Conflict("This assertion changed. Open its latest revision.")
+            revision = row["revision"] + 1
+            session = self._session(db, row["session_id"])
+            db.execute("UPDATE world_assertions SET revision=?, needs_review=0 WHERE campaign_id=? AND id=?",
+                       (revision, self.id, ident))
+        db.execute("INSERT INTO world_assertion_revisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   (self.id, ident, revision, *fields, text(actor, 120), text(reason, 1000), now()))
+        self._evidence(db, "assertion", ident, revision, session["id"], data.get("evidence"))
+        return ident
+
+    def record_assertion(self, data, *, actor):
+        with closing(self.library.connect()) as db, db:
+            self._touch(db)
+            return self._write_assertion(db, data, actor, data.get("reason", "Recorded manually"))
+
+    def correct_assertion(self, ident, data, *, actor):
+        with closing(self.library.connect()) as db, db:
+            self._touch(db)
+            return self._write_assertion(db, data, actor, data.get("reason"), ident)
+
+    def roster(self):
+        with closing(self.library.connect()) as db:
+            campaign = db.execute("SELECT id, title, revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
+            if campaign is None:
+                return {"campaign": None, "characters": [], "items": []}
+            entities = list(db.execute("""SELECT id, kind, name FROM world_entities
+                                          WHERE campaign_id=? AND kind IN ('character','item')
+                                          ORDER BY lower(name), id""", (self.id,)))
+            return {"campaign": dict(campaign),
+                    "characters": [dict(row) for row in entities if row["kind"] == "character"],
+                    "items": [dict(row) for row in entities if row["kind"] == "item"]}
+
+    def _assertions(self, db, ident=None, before=None):
+        sql = """SELECT a.id, a.session_id, a.revision, a.needs_review, r.subject_id, r.predicate, r.object_id, r.state
+                 FROM world_assertions a JOIN world_assertion_revisions r ON r.campaign_id=a.campaign_id
+                 AND r.assertion_id=a.id AND r.revision=a.revision
+                 JOIN world_sessions s ON s.campaign_id=a.campaign_id AND s.id=a.session_id
+                 WHERE a.campaign_id=? AND r.state != 'retracted'"""
+        params = (self.id,)
+        if ident is not None:
+            sql += " AND (r.subject_id=? OR r.object_id=?)"
+            params += (ident, ident)
+        if before is not None:
+            sql += " AND s.sequence < ?"
+            params += (before,)
+        return [dict(row) for row in db.execute(sql + " ORDER BY s.sequence, a.id", params)]
+
+    def _citations(self, db, kind, ident, revision):
+        return [dict(row) for row in db.execute("""SELECT session_id, run_id, segment_id, segment_revision, start_ms,
+                       excerpt, needs_review FROM world_evidence WHERE campaign_id=? AND owner_kind=?
+                       AND owner_id=? AND owner_revision=? ORDER BY start_ms, id""", (self.id, kind, ident, revision))]
+
+    def detail(self, ident, before=None):
+        with closing(self.library.connect()) as db:
+            db.execute("BEGIN")
+            entity = dict(self._entity(db, ident, {"character", "item"}))
+            aliases = [row["term"] for row in db.execute(
+                "SELECT term FROM world_terms WHERE campaign_id=? AND entity_id=? ORDER BY term_key",
+                (self.id, ident))]
+            if entity["kind"] == "item":
+                events = self._item_events(db, ident, before)
+                for event in events:
+                    event["evidence"] = self._citations(db, "event", event["id"], event["revision"])
+                    event["revisions"] = [dict(row) for row in db.execute(
+                        """SELECT revision, kind, title, giver_id, recipient_id, state, actor, reason, changed_at
+                           FROM world_event_revisions WHERE campaign_id=? AND event_id=? ORDER BY revision DESC""",
+                        (self.id, event["id"]))]
+                return {"entity": entity, "aliases": aliases, "events": events, **self._project(events)}
+            possessions = []
+            for item in db.execute("SELECT id, name FROM world_entities WHERE campaign_id=? AND kind='item' ORDER BY lower(name), id",
+                                   (self.id,)):
+                if self._project(self._item_events(db, item["id"], before))["holder_id"] == ident:
+                    possessions.append(dict(item))
+            relationships = self._assertions(db, ident, before)
+            for relation in relationships:
+                relation["evidence"] = self._citations(db, "assertion", relation["id"], relation["revision"])
+                other = relation["object_id"] if relation["subject_id"] == ident else relation["subject_id"]
+                relation["other"] = dict(self._entity(db, other))
+            return {"entity": entity, "aliases": aliases, "relationships": relationships, "possessions": possessions}

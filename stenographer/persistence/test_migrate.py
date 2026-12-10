@@ -9,7 +9,7 @@ import unittest
 from uuid import uuid4
 
 from .database import MySQL
-from .migrate import LIBRARY_TABLES, backup_sqlite, export_sqlite, import_sqlite
+from .migrate import TRANSFER_TABLES, backup_sqlite, export_sqlite, import_sqlite
 from ..contracts.session_package import normalize_run
 from ..web.jobs import Jobs
 from ..web.library import Library
@@ -73,5 +73,5 @@ class MigrationTests(unittest.TestCase):
     @staticmethod
     def clear_destination(mysql):
         with closing(mysql.connect()) as db, db:
-            for table in reversed(LIBRARY_TABLES):
+            for table in reversed(TRANSFER_TABLES):
                 db.execute(f"DELETE FROM {table}")

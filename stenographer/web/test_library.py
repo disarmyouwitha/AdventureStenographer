@@ -11,7 +11,7 @@ import unittest
 
 from .library import Conflict, Library, StenographerRuns
 from ..persistence.database import MySQL
-from ..persistence.migrate import LIBRARY_TABLES
+from ..persistence.migrate import TRANSFER_TABLES
 from .server import LocalServer
 from ..contracts.session_package import PackageError
 from ..contracts.worker import JOB_API
@@ -29,7 +29,7 @@ class LocalLibraryTests(unittest.TestCase):
                 raise ValueError("Tests need a dedicated MySQL schema ending in rehearsal.")
             from uuid import uuid4
             with closing(mysql.connect()) as db:
-                if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in LIBRARY_TABLES):
+                if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in TRANSFER_TABLES):
                     raise ValueError("The rehearsal schema must be empty before testing.")
                 db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
                 db.db.commit()
@@ -60,7 +60,7 @@ class LocalLibraryTests(unittest.TestCase):
     @staticmethod
     def clear_mysql(mysql):
         with closing(mysql.connect()) as db, db:
-            for table in reversed(LIBRARY_TABLES):
+            for table in reversed(TRANSFER_TABLES):
                 db.execute(f"DELETE FROM {table}")
 
     def write_run(self, run):
