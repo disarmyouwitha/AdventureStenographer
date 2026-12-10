@@ -22,6 +22,7 @@ from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
 from ..persistence.database import DatabaseError, MySQL
+from ..world.model import World
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError
 from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
 
@@ -37,10 +38,11 @@ FILES = {
 
 
 class LocalServer(ThreadingHTTPServer):
-    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None):
+    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *, world=False):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.jobs = Jobs(library, library.database.parent / "audio-jobs")
+        self.world = World(library) if world else None
         self.worker_token = worker_token
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
@@ -97,6 +99,9 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
         return None
 
+    def world_available(self, actor):
+        return self.server.world is not None and (not self.server.public_origin or actor != "public")
+
     def do_GET(self):
         if not self.trusted_host():
             return
@@ -111,7 +116,8 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self.respond(HTTPStatus.NOT_FOUND, {"error": "Unknown worker action."})
                 return
-            if not self.browser_user():
+            actor = self.browser_user()
+            if not actor:
                 return
             if self.path in FILES:
                 filename, content_type = FILES[self.path]
@@ -120,10 +126,18 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/library":
                 self.respond(HTTPStatus.OK, {
                     "campaign_id": self.server.library.campaign_id,
+                    "world_enabled": self.world_available(actor),
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
                     "trash": self.server.library.trash(),
                 })
+                return
+            if self.path == "/api/world" and self.world_available(actor):
+                self.respond(HTTPStatus.OK, self.server.world.roster())
+                return
+            if self.path.startswith("/api/world/entities/") and self.world_available(actor):
+                ident = require_id(self.path.removeprefix("/api/world/entities/"))
+                self.respond(HTTPStatus.OK, self.server.world.detail(ident))
                 return
             if self.path == "/api/jobs":
                 self.respond(HTTPStatus.OK, {"jobs": self.server.jobs.list()})
@@ -306,6 +320,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.upload_lock.release()
                 self.respond(HTTPStatus.OK, {"audio_available": True})
                 return
+            if self.path == "/api/world/events/correct" and self.world_available(actor):
+                data = self.read_object()
+                ident = self.server.world.correct_event(data.get("id"), data, actor=actor)
+                self.respond(HTTPStatus.OK, {"id": ident})
+                return
             if self.path == "/api/dialogue":
                 self.respond(HTTPStatus.OK, library.revise_dialogue(self.read_object(128 * 1024), actor=actor))
                 return
@@ -339,6 +358,7 @@ def main(local_worker_default=False):
     parser.add_argument("--port", type=int, default=8765)
     store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
+    parser.add_argument("--world", action="store_true", help="Enable the World explorer for local or authenticated browser users.")
     parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
     parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
@@ -377,7 +397,7 @@ def main(local_worker_default=False):
 
     signal.signal(signal.SIGTERM, interrupt)
     storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
-    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:

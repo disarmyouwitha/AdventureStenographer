@@ -23,6 +23,8 @@ async function refreshLibrary() {
   state.sessions = data.sessions;
   state.characters = data.characters;
   state.trash = data.trash;
+  state.worldEnabled = Boolean(data.world_enabled);
+  byId("world-link").hidden = !state.worldEnabled;
   renderNavigation();
   renderCharacters();
   renderTrash();
@@ -52,7 +54,7 @@ function showView(view) {
 
 function setView(view) {
   const labels = { upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
-    trash: "Trash", transcript: "Transcript" };
+    trash: "Trash", transcript: "Transcript", world: "World" };
   state.view = view;
   for (const name of Object.keys(labels)) byId(`${name}-view`).hidden = name !== view;
   byId("location").textContent = labels[view];
@@ -132,7 +134,7 @@ function renderTranscript() {
   byId("more").hidden = shown >= segments.length;
 }
 
-async function openSession(id) {
+async function openSession(id, citation) {
   const sequence = ++sessionSequence;
   try {
     const transcript = await api(`/api/sessions/${encodeURIComponent(id)}`);
@@ -140,7 +142,9 @@ async function openSession(id) {
     state.active = id;
     state.transcript = transcript;
     state.page = 120;
-    state.offset = 0;
+    const sameRun = citation?.run === transcript.run_id;
+    const evidenceIndex = sameRun ? transcript.segments.findIndex(segment => segment.id === citation.line) : -1;
+    state.offset = evidenceIndex < 0 ? 0 : Math.floor(evidenceIndex / 120) * 120;
     setView("transcript");
     resetPlayer(transcript.audio_available, id);
     byId("speaker-mappings").hidden = true;
@@ -159,7 +163,14 @@ async function openSession(id) {
     renderNavigation();
     renderMappings();
     renderTranscript();
-    byId("transcript-title").focus();
+    const cited = evidenceIndex < 0 ? null : byId(`line-${citation.line}`);
+    if (cited) {
+      cited.tabIndex = -1;
+      cited.focus();
+    } else {
+      byId("transcript-title").focus();
+      if (citation) notice("The cited transcript line belongs to an earlier version.", true);
+    }
   } catch (error) {
     if (sequence === sessionSequence) notice(error.message, true);
   }
@@ -167,9 +178,14 @@ async function openSession(id) {
 
 function navigate() {
   const route = location.hash.slice(1);
-  const id = new URLSearchParams(route).get("session");
-  if (id) openSession(id);
-  else showView(["characters", "queue", "trash"].includes(route) ? route : "upload");
+  const params = new URLSearchParams(route);
+  const id = params.get("session");
+  if (id) {
+    const line = params.get("line");
+    openSession(id, line ? { line, run: params.get("run") } : null);
+  } else if (state.worldEnabled && (route === "world" || params.has("world"))) {
+    openWorld(params.get("world"));
+  } else showView(["characters", "queue", "trash"].includes(route) ? route : "upload");
 }
 
 document.querySelectorAll('a[href^="#"]').forEach((link) => link.addEventListener("click", () => notice()));
@@ -618,6 +634,185 @@ byId("dialogue-form").addEventListener("submit", async (event) => {
     if (editing === record) editNotice(error.message);
   } finally { save.disabled = false; }
 });
+
+function worldNode(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function worldLink(entity) {
+  const link = worldNode("a", entity.name);
+  link.href = `#world=${encodeURIComponent(entity.id)}`;
+  return link;
+}
+
+function worldList(container, title, entries, empty) {
+  container.append(worldNode("h2", title));
+  if (!entries.length) {
+    container.append(worldNode("p", empty, "muted"));
+    return;
+  }
+  const list = worldNode("ul");
+  for (const entry of entries) {
+    const item = worldNode("li");
+    item.append(entry);
+    list.append(item);
+  }
+  container.append(list);
+}
+
+function worldEvidence(source) {
+  const row = worldNode("div");
+  if (source.segment_id) {
+    const link = worldNode("a", `Transcript · ${timestamp(source.start_ms)} · revision ${source.segment_revision}`);
+    link.href = `#${new URLSearchParams({ session: source.session_id, line: source.segment_id, run: source.run_id })}`;
+    row.append(link);
+  }
+  row.append(worldNode("p", source.excerpt));
+  if (source.needs_review) row.append(worldNode("p", "Source changed. Review this evidence.", "muted"));
+  return row;
+}
+
+function eventCorrection(event, roster, item, parent) {
+  const disclosure = worldNode("details");
+  disclosure.append(worldNode("summary", "Correct this event"));
+  const form = worldNode("form", "", "card");
+  const title = worldNode("input");
+  title.value = event.title;
+  title.required = true;
+  title.maxLength = 160;
+  const kind = worldNode("select");
+  for (const name of ["acquisition", "transfer", "loss", "destruction"]) {
+    kind.add(new Option(name, name, false, name === event.kind));
+  }
+  const from = worldNode("select");
+  const to = worldNode("select");
+  for (const [select, ident] of [[from, event.giver_id], [to, event.recipient_id]]) {
+    select.add(new Option("None", ""));
+    for (const character of roster.characters) select.add(new Option(character.name, character.id));
+    select.value = ident || "";
+  }
+  const reason = worldNode("textarea");
+  reason.required = true;
+  reason.maxLength = 1000;
+  const manual = worldNode("textarea");
+  manual.maxLength = 1000;
+  const status = worldNode("p", "", "muted");
+  status.setAttribute("role", "status");
+  const save = worldNode("button", "Save correction", "primary");
+  save.type = "submit";
+  for (const [label, field] of [["Title", title], ["Event type", kind], ["Previous holder", from],
+    ["Recipient", to], ["Reason for correction", reason], ["Manual evidence (optional)", manual]]) {
+    const wrapper = worldNode("label", label);
+    wrapper.append(field);
+    form.append(wrapper);
+  }
+  form.append(save, status);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    save.disabled = true;
+    try {
+      const evidence = manual.value.trim() ? [{ note: manual.value }] : event.evidence.map(source => (
+        source.segment_id ? { segment_id: source.segment_id, segment_revision: source.segment_revision, run_id: source.run_id }
+          : { note: source.excerpt }
+      ));
+      await post("/api/world/events/correct", {
+        id: event.id, revision: event.revision, title: title.value, kind: kind.value, item_id: item.id,
+        giver_id: from.value || null, recipient_id: to.value || null, reason: reason.value, evidence,
+      });
+      if (state.view === "world") {
+        await openWorld(item.id);
+        notice("Correction saved.");
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      save.disabled = false;
+    }
+  });
+  disclosure.append(form);
+  parent.append(disclosure);
+}
+
+function renderWorldDetail(container, roster, data) {
+  const { entity } = data;
+  byId("world-title").textContent = entity.name;
+  const index = worldNode("a", "Back to World");
+  index.href = "#world";
+  container.append(index);
+  if (entity.description) container.append(worldNode("p", entity.description));
+  if (data.aliases.length) container.append(worldNode("p", `Also known as ${data.aliases.join(", ")}`, "muted"));
+  if (entity.kind === "character") {
+    worldList(container, "Possessions", data.possessions.map(worldLink), "No recorded possessions.");
+    const relations = data.relationships.map(relation => {
+      const row = worldNode("div");
+      if (relation.other.kind === "character" || relation.other.kind === "item") row.append(worldLink(relation.other));
+      else row.append(worldNode("strong", relation.other.name));
+      row.append(worldNode("p", `${relation.predicate.replaceAll("_", " ")} · ${relation.state}`));
+      if (relation.needs_review) row.append(worldNode("p", "Needs review", "muted"));
+      row.append(...relation.evidence.map(worldEvidence));
+      return row;
+    });
+    worldList(container, "Relationships", relations, "No recorded relationships.");
+    return;
+  }
+  const holder = roster.characters.find(character => character.id === data.holder_id);
+  const ownership = worldNode("p", holder ? "Current holder " : `Ownership ${data.ownership_state}`);
+  if (holder) ownership.append(worldLink(holder));
+  container.append(ownership);
+  const events = data.events.map(event => {
+    const row = worldNode("article", "", "card");
+    row.append(worldNode("h3", event.title), worldNode("p", `${event.session_title} · ${event.kind} · revision ${event.revision}`));
+    const from = roster.characters.find(character => character.id === event.giver_id);
+    const to = roster.characters.find(character => character.id === event.recipient_id);
+    for (const [person, label] of [[from, "Previous holder "], [to, "Recipient "]]) {
+      if (!person) continue;
+      const participant = worldNode("p", label);
+      participant.append(worldLink(person));
+      row.append(participant);
+    }
+    if (event.needs_review) row.append(worldNode("p", "Needs review", "muted"));
+    row.append(...event.evidence.map(worldEvidence));
+    if (event.revisions.length > 1) {
+      const history = worldNode("details");
+      history.append(worldNode("summary", "Revision history"));
+      for (const revision of event.revisions) {
+        history.append(worldNode("p", `Revision ${revision.revision} · ${revision.title} · ${revision.actor} · ${revision.reason}`));
+      }
+      row.append(history);
+    }
+    eventCorrection(event, roster, entity, row);
+    return row;
+  });
+  worldList(container, "Ownership history", events, "No ownership events recorded.");
+}
+
+async function openWorld(id) {
+  showView("world");
+  const sequence = sessionSequence;
+  const container = byId("world-content");
+  byId("world-title").textContent = "World";
+  container.replaceChildren();
+  try {
+    const [roster, detail] = await Promise.all([
+      api("/api/world"), id ? api(`/api/world/entities/${encodeURIComponent(id)}`) : null,
+    ]);
+    if (sequence !== sessionSequence) return;
+    if (detail) {
+      renderWorldDetail(container, roster, detail);
+    } else if (roster.campaign) {
+      byId("world-title").textContent = roster.campaign.title;
+      worldList(container, "Characters", roster.characters.map(worldLink), "No characters recorded.");
+      worldList(container, "Items", roster.items.map(worldLink), "No items recorded.");
+    } else {
+      container.append(worldNode("p", "This library has no world campaign yet.", "muted"));
+    }
+  } catch (error) {
+    if (sequence === sessionSequence) notice(error.message, true);
+  }
+}
 
 window.addEventListener("hashchange", navigate);
 refreshLibrary().then(() => { navigate(); renderJobs(); return refreshJobs(); }).catch((error) => notice(error.message, true));

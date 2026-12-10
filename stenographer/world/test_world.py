@@ -1,0 +1,146 @@
+"""Exercise the synthetic world and its human review boundary on either backend."""
+
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import os
+import unittest
+from uuid import uuid4
+
+from .demo import FIXTURE, mock_extract, seed
+from .semantic import Semantic
+from ..contracts.session_package import PackageError
+from ..persistence.database import MySQL
+from ..web.library import Conflict, Library
+from ..web.test_library import LocalLibraryTests
+from ..web.server import LocalServer
+
+
+class WorldTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        config = os.environ.get("STENOGRAPHER_MYSQL_TEST_CONFIG")
+        mysql = MySQL.from_file(config) if config else None
+        if mysql:
+            from ..persistence.migrate import TRANSFER_TABLES
+            if not mysql.settings["database"].endswith("rehearsal"):
+                raise ValueError("World tests require an empty rehearsal schema.")
+            with closing(mysql.connect()) as db:
+                if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in TRANSFER_TABLES):
+                    raise ValueError("World tests require an empty rehearsal schema.")
+                db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
+                db.db.commit()
+            self.addCleanup(LocalLibraryTests.clear_mysql, mysql)
+        self.library = Library(Path(tmp.name) / "library.sqlite3", mysql=mysql)
+        self.world, self.sessions, self.entities = seed(self.library)
+        self.semantic = Semantic(self.world)
+
+    def scene(self, number):
+        ident = self.sessions[number]
+        source = self.library.transcript(ident)
+        return self.semantic.context(ident, [entry["id"] for entry in source["segments"]])
+
+    def stage(self, context):
+        return self.semantic.stage(context, "fixture-rules-v1", mock_extract(context))
+
+    def accept(self, proposal, **replace):
+        return self.semantic.decide(proposal["id"], "accepted", actor="Test reviewer", reason="Fixture expectation",
+                                    context_revision=self.world.roster()["campaign"]["revision"], replace=replace or None)
+
+    def test_fixture_ownership_review_correction_and_source_changes(self):
+        fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        expected = [case for case in fixture["expected"] if case["kind"] in {"acquisition", "transfer", "loss"}]
+        item = self.entities["Tide Compass"]
+        events = []
+        for case in expected:
+            context = self.scene(case["scene"][0])
+            run = self.stage(context)
+            self.assertEqual(self.stage(context), run)
+            proposal, = self.semantic.proposals(run)
+            self.assertEqual(proposal["payload"]["at_ms"], case["scene"][1])
+            self.assertEqual(proposal["payload"]["kind"], case["kind"])
+            if case["kind"] == "transfer":
+                self.assertTrue(proposal["uncertainty"]["unresolved"])
+                with self.assertRaises(PackageError):
+                    self.accept(proposal)
+                self.assertEqual(self.world.detail(item)["holder_id"], self.entities["Ivo"])
+                events.append(self.accept(proposal, giver_id=self.entities["Ivo"]))
+                self.assertEqual(self.world.detail(item)["holder_id"], self.entities[case["recipient"]])
+            else:
+                events.append(self.accept(proposal))
+                holder = self.entities[case["holder"]] if case["holder"] else None
+                self.assertEqual(self.world.detail(item)["holder_id"], holder)
+
+        self.assertEqual(self.world.detail(item, before=3)["holder_id"], self.entities["Mira"])
+        self.assertEqual(self.world.detail(item)["ownership_state"], "lost")
+        first = self.world.detail(item)["events"][0]
+        evidence, = first["evidence"]
+        edit = self.scene(1)
+        self.library.revise_dialogue({"session_id": evidence["session_id"], "run_id": evidence["run_id"],
+                                     "segment_id": evidence["segment_id"], "revision": 0,
+                                     "text": "Ivo pockets the Tide Compass, then hands it back."})
+        with self.assertRaises(Conflict):
+            self.stage(edit)
+        detail = self.world.detail(item)
+        self.assertEqual(detail["ownership_state"], "lost")
+        self.assertTrue(detail["events"][0]["needs_review"])
+        self.assertTrue(detail["events"][0]["evidence"][0]["needs_review"])
+
+        corrected = {"revision": 1, "title": "Vell found the compass", "item_id": item, "kind": "acquisition",
+                     "recipient_id": self.entities["Vell"], "reason": "The DM clarified the earlier narration.",
+                     "evidence": [{"note": "Synthetic DM clarification after play."}]}
+        self.assertEqual(self.world.correct_event(events[0], corrected, actor="Test GM"), events[0])
+        latest = self.world.detail(item)
+        self.assertEqual(len(latest["events"]), 3)
+        self.assertEqual(latest["ownership_state"], "disputed")
+        self.assertTrue(latest["events"][1]["needs_review"])
+        self.assertEqual([revision["revision"] for revision in latest["events"][0]["revisions"]], [2, 1])
+        with self.assertRaises(Conflict):
+            self.world.correct_event(events[0], corrected, actor="Test GM")
+
+    def test_context_separates_player_portrayal_and_later_entities(self):
+        evidence = self.scene(1)["segments"][3]
+        self.assertEqual(evidence["player_id"], self.entities["Alex"])
+        self.assertEqual(evidence["portrayed_character_id"], self.entities["Ivo"])
+        unclear = next(s for s in self.scene(2)["segments"] if s["speaker_label"] == "SPEAKER_03")
+        self.assertIsNone(unclear["player_id"])
+        self.assertIsNone(unclear["portrayed_character_id"])
+        future = self.world.add_entity({"kind": "character", "name": "Mira", "character_role": "npc",
+                                        "session_id": self.sessions[3]})
+        previous = self.scene(2)
+        self.assertIn(self.entities["Mira"], {e["id"] for e in previous["entities"]})
+        self.assertNotIn(future, {e["id"] for e in previous["entities"]})
+        proposal = mock_extract(previous)[0]
+        proposal["payload"]["recipient_id"] = future
+        with self.assertRaises(PackageError):
+            self.semantic.stage(previous, "test-invalid-future-entity", [proposal])
+
+    def test_reprocessing_does_not_overwrite_or_duplicate_approved_records(self):
+        first = self.scene(1)
+        approved, = self.semantic.proposals(self.stage(first))
+        self.accept(approved)
+        second = self.scene(1)
+        repeated, = self.semantic.proposals(self.stage(second))
+        with self.assertRaises(Conflict):
+            self.accept(repeated)
+        self.assertEqual(len(self.world.detail(self.entities["Tide Compass"])["events"]), 1)
+
+    def test_public_proxy_identity_cannot_access_world(self):
+        with LocalServer(0, self.library, public_origin="https://example.test", world=True) as server:
+            from threading import Thread
+            from http.client import HTTPConnection
+
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(thread.join)
+            self.addCleanup(server.shutdown)
+            try:
+                for actor, status in (("public", 404), ("invited-test-user", 200)):
+                    with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
+                        conn.request("GET", "/api/world", headers={"Host": server.host, "X-Stenographer-User": actor})
+                        with conn.getresponse() as response:
+                            self.assertEqual(response.status, status)
+            finally:
+                server.shutdown()
