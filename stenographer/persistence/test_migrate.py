@@ -13,6 +13,7 @@ from .migrate import TRANSFER_TABLES, backup_sqlite, export_sqlite, import_sqlit
 from ..contracts.session_package import normalize_run
 from ..web.jobs import Jobs
 from ..web.library import Library
+from ..world.model import World
 
 
 def clear_test_rows(mysql):
@@ -58,6 +59,16 @@ class MigrationTests(unittest.TestCase):
                 library.register_recording(str(index) * 64, job["id"], job["filename"])
                 if index == 2:
                     trash_id = library.move_to_trash(session_id)["trash_id"]
+            world = World(library)
+            world.create("Synthetic rollback rehearsal")
+            active = library.sessions()[0]["id"]
+            world.add_session(active, 1)
+            player = world.add_entity({"kind": "player", "name": "Synthetic Player"})
+            character_id = world.adopt_workshop_character(library.characters()[0]["id"], role="pc", player_id=player)
+            item = world.add_entity({"kind": "item", "name": "Copper écu"})
+            world.record_event({"session_id": active, "at_ms": 1000, "kind": "acquisition", "title": "Found the écu",
+                                "item_id": item, "recipient_id": character_id, "evidence": [{"note": "Fictional"}]},
+                               actor="rehearsal")
             snapshot = root / "snapshot.sqlite3"
             backup_sqlite(library.database, snapshot)
             counts = import_sqlite(snapshot, mysql)
@@ -65,6 +76,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(counts["session_trash"], 1)
             self.assertEqual(counts["dialogue_revisions"], 1)
             self.assertEqual(counts["jobs"], 1)
+            self.assertEqual(counts["world_evidence"], 1)
             with self.assertRaises(ValueError):
                 import_sqlite(snapshot, mysql)
             restored = root / "restored.sqlite3"
@@ -73,6 +85,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(recovered.campaign_id, library.campaign_id)
             self.assertEqual(recovered.sessions(), library.sessions())
             self.assertEqual(recovered.characters(), library.characters())
+            self.assertEqual(World(recovered).detail(item), world.detail(item))
             self.assertEqual(Jobs(recovered, jobs.directory).worker_audio(job["id"], claim["lease"]).read_bytes(),
                              b"synthetic audio")
             reopened = recovered.restore(trash_id)

@@ -9,7 +9,7 @@ from uuid import UUID, uuid4, uuid5
 
 from ..world.evidence import flag_source
 from ..persistence.database import DatabaseError, sqlite_connection
-from ..persistence.migrate import ensure_sqlite_world
+from ..persistence.migrate import ensure_sqlite_world, require_migrations
 from ..contracts.session_package import LIMITS, PackageError, normalize_run
 
 
@@ -19,6 +19,7 @@ class Library:
         self.mysql = mysql
         if mysql is not None:
             with closing(self.connect()) as db:
+                require_migrations(db)
                 campaign = db.execute("SELECT campaign_id FROM library_settings WHERE singleton=1").fetchone()
                 if campaign is None:
                     raise DatabaseError("Import or initialize the MySQL library before starting the app.")

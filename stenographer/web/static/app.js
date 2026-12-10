@@ -687,6 +687,10 @@ function eventCorrection(event, roster, item, parent) {
   for (const name of ["acquisition", "transfer", "loss", "destruction"]) {
     kind.add(new Option(name, name, false, name === event.kind));
   }
+  const eventState = worldNode("select");
+  for (const name of ["confirmed", "retracted"]) {
+    eventState.add(new Option(name, name, false, name === event.state));
+  }
   const from = worldNode("select");
   const to = worldNode("select");
   for (const [select, ident] of [[from, event.giver_id], [to, event.recipient_id]]) {
@@ -703,10 +707,14 @@ function eventCorrection(event, roster, item, parent) {
   status.setAttribute("role", "status");
   const save = worldNode("button", "Save correction", "primary");
   save.type = "submit";
-  for (const [label, field] of [["Title", title], ["Event type", kind], ["Previous holder", from],
-    ["Recipient", to], ["Reason for correction", reason], ["Manual evidence (optional)", manual]]) {
-    const wrapper = worldNode("label", label);
-    wrapper.append(field);
+  for (const [key, name, field] of [["title", "Title", title], ["type", "Event type", kind],
+    ["state", "State", eventState], ["from", "Previous holder", from], ["to", "Recipient", to], ["reason", "Reason for correction", reason],
+    ["evidence", "Manual evidence (optional)", manual]]) {
+    const wrapper = worldNode("div");
+    const label = worldNode("label", name);
+    field.id = `event-${event.id}-${key}`;
+    label.htmlFor = field.id;
+    wrapper.append(label, field);
     form.append(wrapper);
   }
   form.append(save, status);
@@ -719,7 +727,7 @@ function eventCorrection(event, roster, item, parent) {
           : { note: source.excerpt }
       ));
       await post("/api/world/events/correct", {
-        id: event.id, revision: event.revision, title: title.value, kind: kind.value, item_id: item.id,
+        id: event.id, revision: event.revision, title: title.value, kind: kind.value, state: eventState.value, item_id: item.id,
         giver_id: from.value || null, recipient_id: to.value || null, reason: reason.value, evidence,
       });
       if (state.view === "world") {
@@ -764,7 +772,7 @@ function renderWorldDetail(container, roster, data) {
   container.append(ownership);
   const events = data.events.map(event => {
     const row = worldNode("article", "", "card");
-    row.append(worldNode("h3", event.title), worldNode("p", `${event.session_title} · ${event.kind} · revision ${event.revision}`));
+    row.append(worldNode("h3", event.title), worldNode("p", `${event.session_title} · ${event.kind} · ${event.state} · revision ${event.revision}`));
     const from = roster.characters.find(character => character.id === event.giver_id);
     const to = roster.characters.find(character => character.id === event.recipient_id);
     for (const [person, label] of [[from, "Previous holder "], [to, "Recipient "]]) {

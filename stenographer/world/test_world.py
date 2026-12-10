@@ -125,6 +125,14 @@ class WorldTests(unittest.TestCase):
         repeated, = self.semantic.proposals(self.stage(second))
         with self.assertRaises(Conflict):
             self.accept(repeated)
+        output = mock_extract(second)[0]
+        support = second["segments"][2]
+        output["evidence"].append({"run_id": second["run_id"], "segment_id": support["segment_id"],
+                                   "segment_revision": support["segment_revision"]})
+        overlap = self.semantic.stage(second, "fixture-overlap-v1", [output])
+        candidate, = self.semantic.proposals(overlap)
+        with self.assertRaises(Conflict):
+            self.accept(candidate)
         self.assertEqual(len(self.world.detail(self.entities["Tide Compass"])["events"]), 1)
 
     def test_public_proxy_identity_cannot_access_world(self):

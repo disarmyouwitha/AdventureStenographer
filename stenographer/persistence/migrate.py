@@ -36,6 +36,13 @@ def ensure_sqlite_world(db):
     db.executescript((MIGRATIONS / "002_world.sql").read_text(encoding="utf-8"))
 
 
+def require_migrations(db):
+    versions = {row["version"]: row["sha256"] for row in db.execute("SELECT version, sha256 FROM schema_migrations")}
+    expected = {path.stem: sha256(path.read_bytes()).hexdigest() for path in MIGRATIONS.glob("[0-9]*.sql")}
+    if versions != expected:
+        raise ValueError("Apply the migrations for this release before opening the library.")
+
+
 def migrate(mysql):
     with closing(mysql.connect()) as db:
         lock = "adventure:" + sha256(mysql.settings["database"].encode()).hexdigest()[:50]

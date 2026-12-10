@@ -5,7 +5,7 @@ import hashlib
 import json
 from uuid import uuid4
 
-from .model import choice, number, text
+from .model import PREDICATES, choice, number, text
 from ..contracts.session_package import MAX_TIMESTAMP, PackageError
 from ..web.library import Conflict, Missing, now, require_id
 
@@ -47,7 +47,7 @@ class Semantic:
                                         AND ((scope='segment' AND target=?) OR (scope='speaker' AND target=?))
                                         ORDER BY revision DESC""", (session_id, segment_id, segment.get("speaker"))))
             assignment = next((row for row in assignments if row["scope"] == "segment"), None)
-            if assignment is None:
+            if assignment is None or assignment["character_id"] is None:
                 assignment = next((row for row in assignments if row["scope"] == "speaker"), None)
             player = db.execute("""SELECT player_id FROM world_speakers WHERE campaign_id=? AND session_id=?
                                   AND run_id=? AND speaker_label=?""",
@@ -113,8 +113,11 @@ class Semantic:
         """Accept proposal data only. Extraction never receives a database object."""
         if not isinstance(proposals, list) or len(proposals) > 48:
             raise PackageError("Invalid extraction proposal batch.")
+        if not isinstance(context, dict) or not isinstance(context.get("segments"), list) or any(
+                not isinstance(row, dict) or "segment_id" not in row for row in context["segments"]):
+            raise PackageError("An extraction needs a valid context snapshot.")
         extractor = text(extractor, 120)
-        session_id = context["session_id"]
+        session_id = require_id(context.get("session_id"))
         with closing(self.world.library.connect()) as db, db:
             current = self._context(db, session_id, [row["segment_id"] for row in context["segments"]])
             context_hash = digest(current)
@@ -180,8 +183,7 @@ class Semantic:
         if kind == "entity":
             self.world._entity_fields(db, payload)
         elif kind == "relationship":
-            typed = {"ally", "rival", "member_of", "located_at", "involves", "develops"}
-            choice(payload.get("predicate"), typed)
+            choice(payload.get("predicate"), PREDICATES)
             choice(payload.get("state", "confirmed"), {"confirmed", "rumor", "disputed"})
             if not unresolved:
                 self.world._assertion_fields(db, payload)
@@ -193,12 +195,16 @@ class Semantic:
                 raise PackageError("An extracted event must start at a cited line.")
             if not unresolved:
                 self.world._event_fields(db, payload)
+        # One event keeps its identity across chunks that cite the same scene
+        # with different supporting lines or revised text.
         anchors_key = [entry["segment_id"] for entry in evidence]
-        # Source identity survives spelling and revision changes. It includes
-        # the owning item (if known) and ordinal to distinguish parallel events.
-        identity = [payload.get("item_id"), payload.get("ordinal", 0)] if kind == "event" else (
-            [payload.get("kind"), payload.get("name", "").casefold()] if kind == "entity"
-            else [payload.get("predicate"), payload.get("subject_id"), payload.get("object_id")])
+        if kind == "event":
+            anchors_key = [ident for ident in anchors_key if selected[ident]["start_ms"] == payload["at_ms"]][:1]
+            identity = [payload.get("item_id"), payload.get("ordinal", 0)]
+        elif kind == "entity":
+            identity = [payload.get("kind"), payload["name"].casefold()]
+        else:
+            identity = [payload["predicate"], payload.get("subject_id"), payload.get("object_id")]
         source_key = digest([context["session_id"], context["run_id"], kind, anchors_key, identity])
         signature = digest([kind, payload, evidence, unresolved])
         if db.execute("SELECT 1 FROM world_proposals WHERE campaign_id=? AND run_id=? AND signature=?",
@@ -261,6 +267,11 @@ class Semantic:
                     self.world._source_evidence(db, entry, row["session_id"])
                 data = {**payload, "session_id": row["session_id"], "evidence": evidence}
                 if row["kind"] == "entity":
+                    kind, name, *_ = self.world._entity_fields(db, data)
+                    candidates = db.execute("SELECT name FROM world_entities WHERE campaign_id=? AND kind=?",
+                                            (self.id, kind))
+                    if any(entry["name"].casefold() == name.casefold() for entry in candidates):
+                        raise Conflict("A canonical entity already has this name. Reconcile it before creating another.")
                     target = self.world._add_entity(db, data)
                 elif row["kind"] == "event":
                     target = self.world._write_event(db, data, actor, reason)
