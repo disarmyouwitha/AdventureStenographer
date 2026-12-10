@@ -1,0 +1,275 @@
+"""Bounded context snapshots, validated proposal envelopes and human decisions."""
+
+from contextlib import closing
+import hashlib
+import json
+from uuid import uuid4
+
+from .model import choice, number, text
+from ..contracts.session_package import MAX_TIMESTAMP, PackageError
+from ..web.library import Conflict, Missing, now, require_id
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def digest(value):
+    return hashlib.sha256(encode(value).encode()).hexdigest()
+
+
+class Semantic:
+    def __init__(self, world):
+        self.world = world
+
+    @property
+    def id(self):
+        return self.world.id
+
+    def _context(self, db, session_id, segment_ids):
+        session = self.world._session(db, session_id)
+        campaign = db.execute("SELECT revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
+        source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
+        if source is None:
+            raise Missing("This transcript is unavailable.")
+        selected = []
+        if not isinstance(segment_ids, (list, tuple)) or not 1 <= len(segment_ids) <= 48:
+            raise PackageError("Select between one and 48 transcript lines per extraction.")
+        segment_ids = {require_id(ident) for ident in segment_ids}
+        transcript = json.loads(source["transcript"])
+        for segment in transcript["segments"]:
+            if segment["id"] not in segment_ids:
+                continue
+            segment_id = segment["id"]
+            edit = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id=? AND segment_id=?
+                              ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
+            assignments = list(db.execute("""SELECT scope, character_id FROM character_assignments WHERE session_id=?
+                                        AND ((scope='segment' AND target=?) OR (scope='speaker' AND target=?))
+                                        ORDER BY revision DESC""", (session_id, segment_id, segment.get("speaker"))))
+            assignment = next((row for row in assignments if row["scope"] == "segment"), None)
+            if assignment is None:
+                assignment = next((row for row in assignments if row["scope"] == "speaker"), None)
+            player = db.execute("""SELECT player_id FROM world_speakers WHERE campaign_id=? AND session_id=?
+                                  AND run_id=? AND speaker_label=?""",
+                                (self.id, session_id, source["run_id"], segment.get("speaker"))).fetchone()
+            selected.append({
+                "segment_id": segment_id, "segment_revision": edit["revision"] if edit else 0,
+                "start_ms": segment["start_ms"], "speaker_label": segment.get("speaker"),
+                "player_id": player[0] if player else None, "portrayed_character_id": assignment[1] if assignment else None,
+                "text": edit["text"] if edit else segment["text"],
+            })
+        if len(selected) != len(segment_ids):
+            raise PackageError("A selected line does not belong to this transcript.")
+        if sum(len(row["text"]) for row in selected) > 48_000:
+            raise PackageError("Select a smaller excerpt for extraction.")
+        terms = [dict(row) for row in db.execute(
+            """SELECT t.term, t.preferred, t.entity_id, t.session_id FROM world_terms t
+               LEFT JOIN world_sessions s ON t.campaign_id=s.campaign_id AND t.session_id=s.id
+               WHERE t.campaign_id=? AND (t.session_id IS NULL OR s.sequence <= ?) ORDER BY t.term_key, t.id""",
+            (self.id, session["sequence"]))]
+        candidates = [dict(row) for row in db.execute(
+            """SELECT e.id, e.kind, e.name, e.character_role, e.player_id FROM world_entities e
+               LEFT JOIN world_sessions s ON e.campaign_id=s.campaign_id AND e.introduced_session_id=s.id
+               WHERE e.campaign_id=? AND (e.introduced_session_id IS NULL OR s.sequence <= ?) ORDER BY e.id""",
+            (self.id, session["sequence"]))]
+        visible = {row["id"] for row in candidates}
+        for segment in selected:
+            segment["workshop_character_id"] = segment["portrayed_character_id"]
+            if segment["portrayed_character_id"] not in visible:
+                segment["portrayed_character_id"] = None
+        heard = " ".join(segment["text"] for segment in selected).casefold()
+        terms = [row for row in terms if (row["entity_id"] is None or row["entity_id"] in visible)
+                 and row["term"].casefold() in heard][:80]
+        mentioned = {row["entity_id"] for row in terms}
+        mentioned.update(row["player_id"] for row in selected)
+        mentioned.update(row["portrayed_character_id"] for row in selected)
+        named = [row for row in candidates if row["id"] in mentioned or row["name"].casefold() in heard][:80]
+        for row in named:
+            if row["player_id"] not in visible:
+                row["player_id"] = None
+        referenced = {row["id"] for row in named}
+        inventory = {row["id"]: self.world._project(self.world._item_events(db, row["id"], session["sequence"]))
+                     for row in named if row["kind"] == "item"}
+        for state in inventory.values():
+            if state["holder_id"] not in visible:
+                state["holder_id"] = None
+        assertions = [row for row in self.world._assertions(db, before=session["sequence"])
+                      if {row["subject_id"], row["object_id"]} <= visible
+                      and ({row["subject_id"], row["object_id"]} & referenced)][-80:]
+        return {
+            "campaign_id": self.id, "session_id": session_id, "sequence": session["sequence"],
+            "run_id": source["run_id"], "context_revision": campaign[0], "segments": selected,
+            "entities": named, "aliases": terms, "prior_inventory": inventory, "prior_assertions": assertions,
+            "source_digest": digest([source["run_id"], selected]),
+        }
+
+    def context(self, session_id, segment_ids):
+        with closing(self.world.library.connect()) as db:
+            db.execute("BEGIN")
+            result = self._context(db, session_id, segment_ids)
+            return {**result, "context_digest": digest(result)}
+
+    def stage(self, context, extractor, proposals):
+        """Accept proposal data only. Extraction never receives a database object."""
+        if not isinstance(proposals, list) or len(proposals) > 48:
+            raise PackageError("Invalid extraction proposal batch.")
+        extractor = text(extractor, 120)
+        session_id = context["session_id"]
+        with closing(self.world.library.connect()) as db, db:
+            current = self._context(db, session_id, [row["segment_id"] for row in context["segments"]])
+            context_hash = digest(current)
+            if context.get("context_digest") != context_hash:
+                raise Conflict("The transcript or campaign context changed. Retrieve a fresh snapshot.")
+            matching = db.execute("""SELECT id FROM world_runs WHERE campaign_id=? AND session_id=? AND source_digest=?
+                                    AND context_digest=? AND extractor=?""",
+                                  (self.id, session_id, current["source_digest"], context_hash, extractor)).fetchone()
+            run_id = matching[0] if matching else str(uuid4())
+            if not matching:
+                db.execute("INSERT INTO world_runs VALUES (?, ?, ?, ?, ?, ?, ?)",
+                           (self.id, run_id, session_id, current["source_digest"], context_hash,
+                            current["context_revision"], extractor))
+            selected = {row["segment_id"]: row for row in current["segments"]}
+            for proposal in proposals:
+                self._stage_one(db, run_id, current, selected, proposal)
+            return run_id
+
+    def _stage_one(self, db, run_id, context, selected, proposal):
+        if not isinstance(proposal, dict) or set(proposal) - {"kind", "payload", "evidence", "unresolved", "uncertainty"}:
+            raise PackageError("Invalid extraction proposal.")
+        kind = choice(proposal.get("kind"), {"entity", "event", "relationship"})
+        payload, anchors = proposal.get("payload"), proposal.get("evidence")
+        unresolved = proposal.get("unresolved", {})
+        uncertainty = proposal.get("uncertainty", "")
+        fields = {
+            "entity": {"kind", "name", "description", "character_role", "player_id"},
+            "event": {"kind", "title", "item_id", "giver_id", "recipient_id", "at_ms", "ordinal"},
+            "relationship": {"subject_id", "predicate", "object_id", "state"},
+        }[kind]
+        identity_fields = {"item_id", "giver_id", "recipient_id", "subject_id", "object_id", "player_id"}
+        if (not isinstance(payload, dict) or set(payload) - fields or not isinstance(anchors, list)
+                or not 1 <= len(anchors) <= 12 or not isinstance(unresolved, dict)
+                or set(unresolved) - fields.intersection(identity_fields)):
+            raise PackageError("Invalid proposal fields or evidence.")
+        for field, mention in unresolved.items():
+            if payload.get(field) is not None:
+                raise PackageError("An identity cannot be both canonical and unresolved.")
+            text(mention)
+        if uncertainty != "":
+            text(uncertainty, 1000)
+        references = set()
+        for field in fields.intersection(identity_fields):
+            if payload.get(field) is not None:
+                references.add(require_id(payload[field]))
+        visible = db.execute("""SELECT e.id FROM world_entities e LEFT JOIN world_sessions s
+                              ON e.campaign_id=s.campaign_id AND e.introduced_session_id=s.id
+                              WHERE e.campaign_id=? AND (e.introduced_session_id IS NULL OR s.sequence <= ?)""",
+                             (self.id, context["sequence"]))
+        if not references <= {row[0] for row in visible}:
+            raise PackageError("Canonical references must belong to this campaign and narrative context.")
+        evidence = []
+        for entry in anchors:
+            if not isinstance(entry, dict) or set(entry) != {"segment_id", "segment_revision", "run_id"}:
+                raise PackageError("Proposals require transcript evidence with a run and segment revision.")
+            anchor = selected.get(require_id(entry["segment_id"]))
+            if anchor is None or entry["run_id"] != context["run_id"] or entry["segment_revision"] != anchor["segment_revision"]:
+                raise PackageError("Proposal evidence is outside the selected source revision.")
+            evidence.append(entry)
+        evidence = sorted(evidence, key=lambda item: item["segment_id"])
+        if len({entry["segment_id"] for entry in evidence}) != len(evidence):
+            raise PackageError("List each cited transcript line once.")
+        if kind == "entity":
+            self.world._entity_fields(db, payload)
+        elif kind == "relationship":
+            typed = {"ally", "rival", "member_of", "located_at", "involves", "develops"}
+            choice(payload.get("predicate"), typed)
+            choice(payload.get("state", "confirmed"), {"confirmed", "rumor", "disputed"})
+            if not unresolved:
+                self.world._assertion_fields(db, payload)
+        else:
+            choice(payload.get("kind"), {"acquisition", "transfer", "loss", "destruction", "occurrence"})
+            text(payload.get("title"))
+            number(payload.get("ordinal", 0))
+            if number(payload.get("at_ms"), MAX_TIMESTAMP) not in {selected[entry["segment_id"]]["start_ms"] for entry in evidence}:
+                raise PackageError("An extracted event must start at a cited line.")
+            if not unresolved:
+                self.world._event_fields(db, payload)
+        anchors_key = [entry["segment_id"] for entry in evidence]
+        # Source identity survives spelling and revision changes. It includes
+        # the owning item (if known) and ordinal to distinguish parallel events.
+        identity = [payload.get("item_id"), payload.get("ordinal", 0)] if kind == "event" else (
+            [payload.get("kind"), payload.get("name", "").casefold()] if kind == "entity"
+            else [payload.get("predicate"), payload.get("subject_id"), payload.get("object_id")])
+        source_key = digest([context["session_id"], context["run_id"], kind, anchors_key, identity])
+        signature = digest([kind, payload, evidence, unresolved])
+        if db.execute("SELECT 1 FROM world_proposals WHERE campaign_id=? AND run_id=? AND signature=?",
+                      (self.id, run_id, signature)).fetchone():
+            return
+        ident = str(uuid4())
+        db.execute("INSERT INTO world_proposals VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0)",
+                   (self.id, ident, run_id, kind, signature, source_key, encode(payload),
+                    encode({"unresolved": unresolved, "note": uncertainty})))
+        self.world._evidence(db, "proposal", ident, 0, context["session_id"], evidence)
+
+    def proposals(self, run_id):
+        with closing(self.world.library.connect()) as db:
+            result = [dict(row) for row in db.execute(
+                "SELECT * FROM world_proposals WHERE campaign_id=? AND run_id=? ORDER BY id",
+                (self.id, require_id(run_id)))]
+            current = db.execute("SELECT revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
+            run = db.execute("SELECT context_revision FROM world_runs WHERE campaign_id=? AND id=?",
+                             (self.id, run_id)).fetchone()
+            for row in result:
+                row["payload"] = json.loads(row["payload"])
+                row["uncertainty"] = json.loads(row["uncertainty"])
+                row["evidence"] = self.world._citations(db, "proposal", row["id"], 0)
+                row["context_changed"] = current[0] != run[0]
+            return result
+
+    def decide(self, ident, decision, *, actor, reason, context_revision, replace=None):
+        """Only the caller's human review path can publish canonical records."""
+        actor, reason = text(actor, 120), text(reason, 1000)
+        choice(decision, {"accepted", "rejected", "deferred"})
+        with closing(self.world.library.connect()) as db, db:
+            row = db.execute("""SELECT p.*, r.session_id FROM world_proposals p JOIN world_runs r
+                              ON r.campaign_id=p.campaign_id AND r.id=p.run_id WHERE p.campaign_id=? AND p.id=?""",
+                             (self.id, require_id(ident))).fetchone()
+            if row is None:
+                raise Missing("This proposal is outside the campaign world.")
+            if row["status"] not in {"pending", "deferred"}:
+                raise Conflict("This proposal already has a final decision.")
+            context = db.execute("SELECT revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()[0]
+            if number(context_revision) != context:
+                raise Conflict("Review the current campaign context before deciding.")
+            target = None
+            if decision == "accepted":
+                if row["needs_review"]:
+                    raise Conflict("Source evidence changed. Reprocess and review the new proposal.")
+                if db.execute("""SELECT 1 FROM world_proposals WHERE campaign_id=? AND source_key=?
+                               AND status='accepted'""", (self.id, row["source_key"])).fetchone():
+                    raise Conflict("An approved record already uses this source. Correct that record instead.")
+                payload = json.loads(row["payload"])
+                unresolved = json.loads(row["uncertainty"])["unresolved"]
+                if unresolved and (not isinstance(replace, dict) or any(replace.get(field) is None for field in unresolved)):
+                    raise PackageError("Resolve uncertain identities explicitly before approving.")
+                if replace is not None:
+                    if not isinstance(replace, dict) or set(replace) - (set(payload) | set(unresolved)):
+                        raise PackageError("Review edits must use proposal fields.")
+                    payload.update(replace)
+                evidence = self.world._citations(db, "proposal", ident, 0)
+                evidence = [{key: entry[key] for key in ("segment_id", "segment_revision", "run_id")} for entry in evidence]
+                for entry in evidence:
+                    self.world._source_evidence(db, entry, row["session_id"])
+                data = {**payload, "session_id": row["session_id"], "evidence": evidence}
+                if row["kind"] == "entity":
+                    target = self.world._add_entity(db, data)
+                elif row["kind"] == "event":
+                    target = self.world._write_event(db, data, actor, reason)
+                else:
+                    target = self.world._write_assertion(db, data, actor, reason)
+                self.world._touch(db)
+            previous = db.execute("SELECT COALESCE(max(revision), 0) FROM world_decisions WHERE campaign_id=? AND proposal_id=?",
+                                  (self.id, ident)).fetchone()[0]
+            db.execute("INSERT INTO world_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (self.id, ident, previous + 1, decision, actor, reason, target, now()))
+            db.execute("UPDATE world_proposals SET status=? WHERE campaign_id=? AND id=?", (decision, self.id, ident))
+            return target

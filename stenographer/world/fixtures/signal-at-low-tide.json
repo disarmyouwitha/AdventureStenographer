@@ -1,0 +1,62 @@
+{
+  "campaign": "SYNTHETIC TEST CAMPAIGN — Signal at Low Tide",
+  "notice": "Fictional test material. Unrelated to Echoes of Oblivion canon. Speaker labels restart each session.",
+  "sessions": [
+    {
+      "sequence": 1,
+      "title": "The Bell at Glass Quay",
+      "dialogue": [
+        [1120, 4540, "SPEAKER_00", "[DM] The fog bell rings twice. On the stairs below Glass Quay a little brass disc catches your light."],
+        [4950, 7430, "SPEAKER_01", "Mira, take the lantern. I kneel by the water. How deep is that step?"],
+        [7790, 10900, "SPEAKER_00", "[DM] Ankle deep, and cold. Ivo's fingers close around the tide compas."],
+        [11460, 13920, "SPEAKER_01", "Ivo pockets the tide compas until we know whose it is."],
+        [14520, 16300, "SPEAKER_02", "Out of character, are the stairs difficult terrain or just wet?"],
+        [17140, 20890, "SPEAKER_00", "[DM as Vell] The Salt Wardens rang the bell before the wreck, that's what my cousin says. I wasn't there."],
+        [21250, 23900, "SPEAKER_02", "Mira says she will help Ivo trace the bell if he helps find her brother."],
+        [24410, 27360, "SPEAKER_01", "Deal. We register with the Wardens tomorrow. No reason to start a fight tonight."],
+        [27910, 31590, "SPEAKER_00", "[DM] Vell points to a sliver of blue wax on the compass lid. Mira, you have seen that seal at Low Lantern."],
+        [32210, 35090, "SPEAKER_02", "My notes say Low Lanturn. Same place? Okay, I put a question mark next to the wax."]
+      ]
+    },
+    {
+      "sequence": 2,
+      "title": "The Low Lantern Bargain",
+      "dialogue": [
+        [900, 4020, "SPEAKER_01", "[DM] Low Lantern is deserted except for Vell and a courier wearing a Salt Wardens pin."],
+        [4550, 6720, "SPEAKER_00", "Mira asks Vell who last had the lighthouse key."],
+        [7180, 9900, "SPEAKER_01", "[DM as Vell] Meera, I handed it to your brother myself. The blue wax is his, not the Wardens'."],
+        [10410, 12750, "SPEAKER_03", "I give the tide compas to Meera."],
+        [13200, 15710, null, "Wait, was that Ivo speaking, or were you doing Vell's voice?"],
+        [16200, 20010, "SPEAKER_00", "Mira takes the compass. She says it's a loan and she'll keep it dry."],
+        [20550, 23480, "SPEAKER_02", "Out of character, sorry, I reached for the mic at the wrong time. Let’s check the notes after."],
+        [23900, 27220, "SPEAKER_01", "[DM] The courier refuses to help Mira. 'I don't owe Ivo anything after the bell,' she says."],
+        [28050, 31090, "SPEAKER_00", "If the lighthouse went dark, the wreck might have been deliberate. That's a theory, not proof."],
+        [31800, 34350, "SPEAKER_02", "Ivo writes down the courier's route to the North Shoal tower. We can get there before dawn."]
+      ]
+    },
+    {
+      "sequence": 3,
+      "title": "North Shoal at Dawn",
+      "dialogue": [
+        [1820, 5400, "SPEAKER_02", "[DM] The North Shoal tower lantern is cold. Below it, the keeper's ledger is soaked through."],
+        [6000, 8880, "SPEAKER_00", "Ivo checks the latch for blue wax. Can we compare it to Mira's compass?"],
+        [9240, 11920, "SPEAKER_01", "Mira sets it on the sill. Out of character, I'm only putting it down for a second."],
+        [12340, 15320, "SPEAKER_02", "[DM] A wave hits the tower. The tide compass slides out of Mira's reach and drops into the surf."],
+        [15800, 17950, "SPEAKER_01", "Mira tries to catch it. Natural one. Yeah, that's gone."],
+        [18460, 22070, "SPEAKER_02", "[DM] The ledger says the keeper was paid to extinguish the light. The signature is smudged."],
+        [22630, 25400, "SPEAKER_00", "That proves someone paid. It doesn't prove the Salt Wardens did it."],
+        [26000, 29300, "SPEAKER_02", "[DM as Vell] I'll testify at Glass Quay if you keep the ledger safe. I still don't know who signed."],
+        [29920, 32770, "SPEAKER_01", "Mira calls the search for her brother the North Shoal trail now. The lighthouse mystery stays open."]
+      ]
+    }
+  ],
+  "expected": [
+    {"scene": [1, 11460], "kind": "acquisition", "item": "Tide Compass", "holder": "Ivo"},
+    {"scene": [1, 17140], "kind": "rumor", "claim": "The Salt Wardens rang the bell before the wreck", "confirmed": false},
+    {"scene": [1, 21250], "kind": "alliance offer", "confirmed": false},
+    {"scene": [2, 10410], "kind": "transfer", "item": "Tide Compass", "recipient": "Mira", "giver": null, "review": "resolve speaker independently of prior ownership"},
+    {"scene": [2, 28050], "kind": "theory", "confirmed": false},
+    {"scene": [3, 12340], "kind": "loss", "item": "Tide Compass", "holder": null},
+    {"scene": [3, 18460], "kind": "discovery", "confirmed": true, "unresolved": "payer identity"}
+  ]
+}
