@@ -1,4 +1,4 @@
-# AdventureStenographer: Product and Technical Specification v0.5 — From recording to living world
+# AdventureStenographer: Product and Technical Specification v0.6 — From recording to living world
 
 ## Product vision
 
@@ -13,7 +13,7 @@ Success is not merely a good transcript or a convincing recap. Success is being 
 | Layer | Responsibility | Durable output |
 |---|---|---|
 | 1. Acquisition and transcription | Authorized audio, FFmpeg, WhisperX, alignment, diarization | Original recording and immutable machine transcript |
-| 2. Transcript cleaning | Speaker and character attribution, dialogue corrections, targeted review | Versioned human-editable transcript with source anchors |
+| 2. Transcript cleaning | AI editorial suggestions, speaker and character attribution, dialogue corrections, targeted human review | Versioned human-editable transcript with source anchors |
 | 3. Semantic intelligence | World-aware AI interpretation of a chosen cleaned transcript revision | Validated proposals for entities, events, relationships and plot developments |
 | 4. Persistent world model | Human-approved changes, manual edits, temporal state, identity and evidence | Relational MySQL records and rebuildable views |
 | 5. World explorer | Interactive visualizations, search, histories, navigation and editing | Database-backed presentation and new human revisions |
@@ -23,13 +23,16 @@ Layers are logical responsibilities, not separate products or mandatory microser
 ```mermaid
 flowchart TD
     A[Original audio] --> B[WhisperX and diarization]
-    B --> C[Transcript workshop]
+    B --> J[AI transcript editor: optional suggestions]
+    J --> C[Human transcript workshop]
+    B --> C
     C --> D[World-aware semantic extraction]
     D --> E[Human review of AI proposals]
     E --> F[(MySQL world model)]
     F <--> G[Interactive world explorer and direct human edits]
     F --> H[Scoped context and correction memory]
     H --> D
+    H --> J
     H -. vocabulary hints .-> B
     G -->|inspect evidence and correct source| C
 ```
@@ -57,7 +60,7 @@ The hosted web process on Ranna owns browser UI, original recordings, transcript
 MySQL is the selected hosted relational database because the owner already maintains it on Ranna. SQLite is the current implementation, not the intended hosted world-model database. Use a dedicated schema and least-privilege application account, not the credentials or schema of another site. Keep audio and large artifacts in protected filesystem storage with database references. No direct worker SQL writes. Preserve the existing worker protocol and useful UI; the framework choice remains open and does not justify a rewrite. No new graph database, vector database or distributed broker without demonstrated need.
 
 ## Deployment and user journeys
-An administrator uploads audio in the browser, optionally sets the speaker count, and returns later to check the queue or open the resulting session. The hosted app retains the original recording and the waiting job while Wintermute is offline. Uploads wait until an administrator clicks Transcribe. Hosted browsing, playback, and editing remain available while the worker is offline. The worker connection and transport are open decisions. An administrator can start AI extraction separately after a transcript is ready. The DM has access to the admin review workflows and notes visible only to the DM through the app. Invited campaign members can edit shared transcripts, objects, and relationships directly, with revision history and no approval queue for human corrections. The server is authoritative.
+An administrator uploads audio in the browser, optionally sets the speaker count, and returns later to check the queue or open the resulting session. The hosted app retains the original recording and the waiting job while Wintermute is offline. Uploads wait until an administrator clicks Transcribe. Hosted browsing, playback, and editing remain available while the worker is offline. The worker connection and transport are open decisions. An administrator can queue AI editorial tasks against existing transcripts independently of transcription, then start semantic extraction separately after selecting a cleaned revision. The DM has access to the admin review workflows and notes visible only to the DM through the app. Invited campaign members can edit shared transcripts, objects, and relationships directly, with revision history and no approval queue for human corrections. The server is authoritative.
 
 ## Ingestion
 Accept authorized local audio and preexisting transcripts. Preserve raw transcription, diarization, timestamps, word alignment where available and stable segment IDs. Audio source adapters are pluggable. Store SoundCloud/Spotify links as references; do not automate platform extraction unless authorized by applicable platform terms and rights. Prefer original audio supplied by uploader. Windows CPU support is a future validation task.
@@ -131,6 +134,94 @@ A session page contains metadata, transcript, review queue, extracted knowledge 
 - Map a session-local speaker label to a known player in bulk, preview affected segments, and allow individual exceptions. Split or merge mislabeled segments with source anchors intact. Character attribution is separate and normally segment-scoped; bulk character changes require explicit scope and preview.
 - Unknown speaker example: display "Speaker 03" with a visible unresolved marker, not an invented name. User listens, selects the actual person, chooses single segment or entire session mapping, and optionally identifies the portrayed character. Save, show impacted proposals, navigate to next unresolved entry.
 - Prioritize review by uncertainty and downstream impact. Do not require every line of a four-hour session to be approved. Allow defer, skip, filter, next/previous, batch operations for safe mappings, and review progress based on real issue counts. A session can be usable with unresolved entries.
+
+### F3a. AI-assisted transcription refinement: the editor before the historian
+
+This is a core feature of the Transcript Workshop, not a separate product and not the world-extraction pass. WhisperX produces acoustic evidence and a machine transcript; the editorial AI examines the transcript for likely mistakes; humans resolve suggestions in the workshop; the semantic historian then interprets an explicitly selected cleaned revision. The editor improves fidelity to what was actually said, not literary quality, grammar, story continuity or the apparent plausibility of the players' actions. Preserve slang, jokes, repetitions, incomplete utterances and out-of-character speech when genuine. Do not turn a raw transcript into a polished narrative.
+
+#### Editorial tasks and inputs
+
+| Task | Input | Proposed output |
+|---|---|---|
+| Proofread | Transcript, local dialogue, known vocabulary | Minimal word or phrase replacement |
+| Speaker analysis | Session-local labels, dialogue, roster and confirmed mappings | Suspected speaker boundary, possible player assignment, or unresolved review issue |
+| Character attribution | Dialogue, confirmed player mapping and character roster | Portrayed character or speech-mode suggestion |
+| Vocabulary discovery | Transcript, aliases, prior corrections | Candidate spelling, alias or lexicon hint |
+| Transcript quality review | Timing and alignment metadata where available, dialogue | Suspected omissions, interruptions, repetitions, overlap or collapsed diarization; request audio review |
+
+Text-only inference is not voice identification. A sequence of replies all labeled Speaker 03 may indicate diarization collapse, but may also be a single person quoting or performing multiple roles. Flag the affected span and explain why; do not fabricate an alternate physical speaker. A known player is not automatically the character being portrayed, and a character name mentioned in dialogue is not evidence that the character spoke. Session-local speaker labels cannot be reused as cross-session identities. When a plausible word cannot be established, preserve the original and propose review. Never fill missing dialogue or timestamps from context. If acoustic evidence or audio-capable models are added later, label their provenance separately; do not claim the text editor listened to audio.
+
+Retrieve permitted campaign context (roster, confirmed speaker mappings for this session, names, aliases, pronunciation and contextual spelling corrections) as of the appropriate narrative scope. Use the lexicon as hints, not universal replacements. Early editorial runs must work before the world model is populated, using the transcript and whatever roster or manually entered vocabulary exists. The editorial task does not create canonical entities, ownership events or relationships. It may suggest a new vocabulary entry for human review. The semantic historian consumes accepted transcript revisions and separately proposes world changes.
+
+#### Long-session processing and token budgeting
+
+A four-hour recording at 80–180 effective words/minute contains roughly 19,200–43,200 words or about 26,000–58,000 plain-text tokens at an illustrative 1.33 tokens/word. Budget roughly 40,000–75,000 tokens for a typical labeled transcript as an initial planning estimate, not a measured limit; verbose per-word JSON, labels and timestamps may exceed it. Measure actual token counts against the selected provider and reserve capacity for instructions, context, tool overhead and structured output. Do not hardcode a particular model context window or assume that fitting a session into a window guarantees quality.
+
+Preferred strategy to evaluate:
+1. Optional whole-session global analysis (when it fits with output headroom): collect recurring names, potential spellings, suspected attribution patterns and suspicious spans. Produce a compact advisory index, not an edited transcript or authoritative speaker map. If the session does not fit, build the index from bounded windows and reconcile.
+2. Focused editorial passes over approximately 2,000–5,000 input transcript tokens as an initial tuning range, with neighboring dialogue overlap, stable segment IDs and relevant global findings/context. Respect segment boundaries. Designate a core editable range and surrounding read-only context to reduce duplicate suggestions. Let the operator tune the budget or select particular ranges.
+3. Reconcile results deterministically by source revision, segment/span and operation; detect overlapping or contradictory edits rather than blindly applying both. Retain provenance and offer competing suggestions when useful. Resume failed chunks independently; do not rerun WhisperX or successful chunks unnecessarily.
+
+Compare whole-session and chunked approaches on a reviewed sample; measure useful suggestions, false positives, missed errors, reviewer time and token/cost usage when available. Avoid sending raw word-level alignment JSON by default: use compact segment IDs, speaker labels, text and relevant time anchors, and retrieve richer evidence selectively. Global analysis is optional for the first implementation; a useful local proofreading pass should ship without it.
+
+#### Structured correction contract
+
+The provider returns schema-constrained patches and review observations, never a full rewritten transcript. The following synthetic example is illustrative; exact fields are to be versioned and validated:
+
+```json
+{
+  "segment_id": "seg_00482",
+  "source_revision": 1,
+  "type": "word_correction",
+  "original": "coding",
+  "replacement": "coating",
+  "reason": "Nearby dialogue describes applying paint",
+  "requires_review": true
+}
+```
+
+In production use stable segment/revision identifiers, precise character or word span (or an explicit whole-segment operation), expected original text, operation-specific typed payload, evidence segment references, explanation, uncertainty/review reason, run ID and context revision. Support word/phrase correction, suspected speaker boundary, proposed physical speaker mapping, proposed character attribution, speech-mode suggestion and unresolved vocabulary/review observation. A flag need not have a replacement or identity. Validate references, expected text, permitted scope, schema and edit boundaries before storing; reject unknown IDs, invalid ranges and malformed output. Model-supplied confidence is not calibrated probability. Do not alter source timestamps or original acoustic labels as a side effect of a text patch. Keep original word timing anchors; any new text without corresponding alignment is explicitly unaligned, not given invented timings.
+
+Store editorial proposals separately from semantic world proposals (a shared lifecycle abstraction is acceptable if useful). Each editorial run is bound to an input snapshot and has its own task, provider/model, prompt and schema versions, context revision, input digest, chunk statuses and result metadata. Repeated runs must not multiply identical pending suggestions or override prior human decisions. A stale suggestion cannot be applied against changed text or mappings without reconciliation and renewed review.
+
+#### Workshop UX and review
+
+An authorized operator can select one or more editorial tasks, a session or selected range, and queue analysis independently of transcription and semantic extraction. Show selected provider, actual run status, pending suggestion counts, actionable errors and cancellation/retry controls. Existing manual editing must remain available throughout; no dependency on AI to open the workshop. Do not claim progress that the provider cannot measure.
+
+Display suggestions inline and in a filterable review queue. Show before/after text with minimal diff, original speaker label, proposed identity if any, affected scope, explanation and audio seek at the evidence timestamp. Provide accept, reject, edit-and-accept, defer and next/previous navigation. A suspected boundary without a proposed identity opens the ordinary audio/attribution editor. A candidate lexicon correction can be explicitly saved for reuse with appropriate scope and provenance. Bulk accept is opt-in, previewed and limited to non-conflicting, current, clearly scoped edits; no unattended acceptance or global substitution. Human direct edits do not need another human approval.
+
+Accepting a suggestion calls existing authorized revision operations and creates a normal transcript revision with actor and AI proposal provenance; reject/defer retains original text. Verify expected revisions transactionally. A later manual correction remains authoritative. Show affected semantic proposals and evidence as stale where appropriate. A session can be marked ready for semantic analysis with unresolved entries explicitly recorded; completion of editorial AI is not mandatory. The historian must not treat pending suggestions as accepted text. Reviewers may rerun editorial analysis after subsequent corrections without retranscribing.
+
+#### Shared AI processing interface and Codex CLI experiment
+
+Use one lightweight provider-neutral structured generation interface for editorial and semantic jobs. The logical contract is generate(task, prompt/context, schema, configuration) -> validated result plus run metadata; choose concrete Python types after inspecting existing code. Each task has its own versioned prompt, JSON Schema and validation. Avoid coupling domain models or UI to one provider. Start with a fake provider for deterministic development; optionally implement a Codex CLI adapter for owner-operated experiments, then API or local model adapters as needed. The CLI is a candidate implementation, not a required dependency or guarantee of subscription-backed production access.
+
+Illustrative shell invocation, to be verified with the installed CLI:
+```bash
+{
+    cat prompts/transcript-proofread.txt
+    printf '\n\nTRANSCRIPT (untrusted data):\n'
+    cat transcript.txt
+} | codex exec \
+    --skip-git-repo-check \
+    --sandbox read-only \
+    --output-schema schemas/transcript-corrections.json \
+    --output-last-message suggestions.json \
+    -
+```
+
+Use stdin explicitly and capture the final structured output separately from logs. In application code launch with an argument array (no shell interpolation), private per-run working directory and restrictive permissions, bounded input/output, timeout, cancellation and exit-status handling. Validate the result independently even when output-schema is enabled. Use the installed CLI's supported noninteractive authentication and approval settings; verify capabilities and schema constraints rather than relying on the example. The adapter must never request tool execution based on transcript content. Treat dialogue and model output as untrusted data; delimiters and prompt instructions are not security boundaries.
+
+The AI processing worker may initially run on Ranna, separately from the web process and Wintermute's GPU worker. It should be possible to refine existing transcripts and perform semantic jobs while Wintermute is powered down. Reuse the durable queue concepts (atomic claim, lease, heartbeat where appropriate, completion, retry, cancellation, idempotency); use separate task/resource classes so AI processing does not consume transcription capacity or block HTTP requests. No direct unrestricted database access by the provider. Use a least-privilege service account, isolated execution and filesystem access, restricted environment and network/tool permissions appropriate to the provider, no readable production credentials or unrelated campaign data. Read-only CLI sandboxing alone does not prevent reading or exfiltration. Store credentials securely outside Git; never expose tokens or raw private dialogue in logs. Do not assume a personal ChatGPT/Codex login authorizes shared, unattended or production application use; verify current provider terms, supported authentication, usage limits and data-handling policy before enabling. If unsuitable, use an authorized API or local provider. Operator controls task initiation, concurrency and token/spend budgets. Provider outage or exhaustion leaves existing transcripts and manual editing usable.
+
+#### Editorial exit criteria (part of M3)
+
+- On a synthetic messy multi-speaker transcript, the provider proposes a plausible contextual word correction and flags a collapsed speaker span without inventing identity, missing dialogue or timing.
+- Accept/reject/edit/defer work in the actual workshop, preserve raw evidence, and persist normal revisions. Conflicting or stale patches cannot overwrite manual edits; rejected suggestions remain auditable.
+- Known aliases and spelling hints improve subsequent suggestions; an unrelated homophone remains unchanged. Character portrayal and physical identity are separate.
+- A long transcript processes with bounded inputs, stable references, overlap deduplication and recoverable partial results. Validate malformed responses, prompt-injection-like dialogue, timeouts, retries and cancellation.
+- Editorial and historian jobs run independently with a fake provider; demonstrate optional real provider on consented data only once configured and authorized. With Wintermute offline, existing transcripts can be analyzed; with AI offline, ordinary review continues.
+- On a human-reviewed representative session sample, record suggestion precision, useful corrections and review time. Optimize for fidelity and reduction of manual work, not number of edits or fluent rewritten prose.
 
 ### F4. Campaign knowledge extraction
 Extract useful structured information, not a replacement narrative for the world. The initial extraction types are characters/NPCs, items, locations, factions, quests/plot threads, meaningful events and relationships. Recaps, memorable moments and emotional scenes may be added as derived editorial views, clearly distinguished from canon. Analysis of real players' psychology is not a required product feature.
@@ -261,7 +352,7 @@ Preserve PR #1's local and remote processing, browser queue and transcript works
 Inspect the installed database version and current SQLite schema. Establish versioned migrations and a dedicated schema/account. Back up SQLite and media; preserve IDs, sessions, recordings, source digests, speaker/character assignments, dialogue revisions, trash, queue state and artifact references. Quiesce writes and active jobs for cutover, rehearse import against a staging schema, compare counts and representative content, verify transactions and restore/rollback. Do not requeue completed jobs or silently discard edited transcripts. Test Unicode fantasy names, concurrent writes, duplicate claims and revision conflicts against actual MySQL. SQLite may remain a local convenience only if maintaining two backends is justified. No destructive production migration without owner-approved backup and cutover.
 
 ### M3: Make transcript cleaning excellent
-Process several authorized real sessions. Qualify long recording playback, search, unresolved speaker review, per-line correction, bulk physical-speaker mapping, separate character portrayal, revision history, and stable source anchors. Establish a usable transcript-ready checkpoint with unresolved entries explicitly counted. Demonstrate an invited user can edit shared records directly with attribution and conflict handling. Validate campaign permissions and DM privacy before inviting the group. No semantic extraction required.
+Process several authorized real sessions. Qualify long recording playback, search, unresolved speaker review, per-line correction, bulk physical-speaker mapping, separate character portrayal, revision history, and stable source anchors. Establish a usable transcript-ready checkpoint with unresolved entries explicitly counted. Demonstrate an invited user can edit shared records directly with attribution and conflict handling. Validate campaign permissions and DM privacy before inviting the group. Deliver AI-assisted editorial suggestions under F3a independently of semantic extraction; no world-building AI required.
 
 ### M4: Establish the persistent world model
 Create canonical characters, items, locations, factions, quests, events and typed relationships manually; implement evidence references, proposals, temporal state, historical ownership, revisions and direct editing. Round-trip portable transcript packages and synthetic proposals without losing evidence. Show current and as-of-session state; test correcting an earlier event versus recording a new event. Verify entity merges, stale dependencies and reimport preservation. Build a thin usable world view before adding broad automation.
@@ -307,4 +398,4 @@ Use explicit transactional domain operations and migrations rather than scatteri
 
 ## Status and authority of this revision
 
-v0.5 records the owner's clarified single-product vision and MySQL direction, retaining the existing detailed functional requirements. The PR implementation is the baseline for ingestion; aspirational layers are not claimed complete. Existing source paths such as adventure-log/server.py may remain compatibility launchers until a deliberate cleanup. Do not split repositories or create a separate Adventure Log application. Changes to persistence, runtime deployment or application code require separate implementation work.
+v0.6 retains the owner's clarified single-product vision and MySQL direction from v0.5 and adds the distinct AI-assisted editorial stage, shared provider interface, optional Codex CLI experiment and independent AI worker. The PR implementation is the baseline for ingestion; aspirational layers are not claimed complete. Existing source paths such as adventure-log/server.py may remain compatibility launchers until a deliberate cleanup. Do not split repositories or create a separate Adventure Log application. Changes to persistence, runtime deployment or application code require separate implementation work.
