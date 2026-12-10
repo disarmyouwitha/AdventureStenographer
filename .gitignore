@@ -18,11 +18,16 @@ node_modules/
 dist/
 # Private runtime data
 audio/
+!/stenographer/audio/
+/stenographer/audio/*
+!/stenographer/audio/.gitkeep
 data/
 recordings/
 transcripts/
 outputs/
 output/
+/stenographer/out/
+/out/
 imports/
 exports/
 models/
