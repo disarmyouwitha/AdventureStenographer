@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from .demo import FIXTURE, mock_extract, seed
 from .semantic import Semantic
-from ..contracts.session_package import PackageError
+from ..contracts.session_package import PackageError, normalize_run
 from ..persistence.database import MySQL
 from ..web.library import Conflict, Library
 from ..persistence.test_migrate import clear_test_rows
@@ -149,6 +149,11 @@ class WorldTests(unittest.TestCase):
                         conn.request("GET", "/api/world", headers={"Host": server.host, "X-Stenographer-User": actor})
                         with conn.getresponse() as response:
                             self.assertEqual(response.status, status)
+                with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
+                    conn.request("GET", "/api/world/setup", headers={"Host": server.host,
+                                                                    "X-Stenographer-User": "invited-test-user"})
+                    with conn.getresponse() as response:
+                        self.assertEqual(response.status, 404)
             finally:
                 server.shutdown()
 
@@ -202,6 +207,49 @@ class WorldTests(unittest.TestCase):
                                  [("accepted", "reviewer"), ("deferred", "reviewer")])
                 self.assertEqual(self.world.detail(self.entities["Tide Compass"])["holder_id"], self.entities["Mira"])
                 self.assertEqual(request("?status=accepted")[1]["entries"][0]["id"], ident)
+            finally:
+                server.shutdown()
+                thread.join()
+
+    def test_world_setup_preserves_workshop_ids_and_keeps_speakers_separate(self):
+        workshop = self.library.save_character({"name": "Harbor guide"})
+        new_id = str(uuid4())
+        run = {"run_id": "harbor-setup-test", "completed_at": "2026-01-01T00:00:00+00:00", "model": "test",
+               "source": {"filename": "Harbor visit.wav", "sha256": "f" * 64}}
+        pack, transcript = normalize_run(
+            campaign_id=self.library.campaign_id, session_id=new_id, run=run,
+            transcript={"language": "en", "segments": [
+                {"start": 1, "end": 2, "speaker": "SPEAKER_01", "text": "I'm looking for the harbor guide.", "words": []}
+            ]},
+        )
+        self.library.save(pack, transcript, "Harbor visit")
+        with LocalServer(0, self.library, world=True) as server:
+            thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
+            thread.start()
+
+            def request(data=None, *, origin=server.origin):
+                headers = {"Origin": origin, "Content-Type": "application/json"}
+                with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
+                    method = "GET" if data is None else "POST"
+                    conn.request(method, "/api/world/setup", json.dumps(data) if data else None, headers)
+                    with conn.getresponse() as response:
+                        return response.status, json.load(response)
+
+            try:
+                code, setup = request()
+                self.assertEqual(code, 200)
+                self.assertEqual(setup["unregistered"][0]["id"], new_id)
+                self.assertEqual(setup["characters"][0]["id"], workshop["id"])
+                register = {"operation": "session", "session_id": new_id, "sequence": 4}
+                self.assertEqual(request(register, origin="http://example.invalid")[0], 403)
+                self.assertEqual(request(register)[0], 200)
+                self.assertEqual(request(register)[0], 409)
+                character = {"operation": "character", "character_id": workshop["id"], "character_role": "npc"}
+                self.assertEqual(request(character)[0], 200)
+                self.assertEqual(request(character)[0], 409)
+                self.assertEqual(self.world.detail(workshop["id"])["entity"]["character_role"], "npc")
+                self.assertEqual(self.library.transcript(new_id)["assignments"], [])
+                self.assertEqual(request()[1]["unregistered"], [])
             finally:
                 server.shutdown()
                 thread.join()

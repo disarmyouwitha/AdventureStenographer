@@ -16,3 +16,7 @@ Open the loopback address printed by the service. Under **World**, choose Mira, 
 For the Review walkthrough, start with a new demo directory and pass `--pending-transfer` to the demo loader. In **Review**, open the Tide Compass transfer and follow its source citation. Defer the proposal or select Ivo as the previous holder and record an approval reason. Approved ownership appears in World. Accepted and rejected proposals remain visible through the review filter with their human decision history. A changed source citation blocks approval until a fresh proposal is staged.
 
 The World flag is opt-in. The hosted public proxy identity is excluded. Enabling World for a real group requires an authenticated proxy and the campaign membership and audience controls described in the spec. General-purpose provider integration, entity merge tooling, and broader World views remain future work.
+
+## Set up an existing library
+
+In a local `--world` preview, open **World → Set up your campaign**. Create the campaign name, register saved transcripts in narrative order, and adopt Workshop characters with their existing IDs. Adding or linking a player identity does not assign any diarization label. The setup control is available in local mode. Hosted setup awaits campaign administrative authorization.

@@ -35,6 +35,7 @@ FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/review.js": ("review.js", "text/javascript; charset=utf-8"),
+    "/world-setup.js": ("world-setup.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 
@@ -105,6 +106,9 @@ class Handler(BaseHTTPRequestHandler):
     def world_available(self, actor):
         return self.server.world is not None and (not self.server.public_origin or actor != "public")
 
+    def world_setup_available(self):
+        return self.server.world is not None and self.server.public_origin is None
+
     def do_GET(self):
         if not self.trusted_host():
             return
@@ -130,10 +134,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.OK, {
                     "campaign_id": self.server.library.campaign_id,
                     "world_enabled": self.world_available(actor),
+                    "world_setup_enabled": self.world_setup_available(),
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
                     "trash": self.server.library.trash(),
                 })
+                return
+            if self.path == "/api/world/setup" and self.world_setup_available():
+                self.respond(HTTPStatus.OK, self.server.world.setup())
                 return
             if self.path == "/api/world" and self.world_available(actor):
                 self.respond(HTTPStatus.OK, self.server.world.roster())
@@ -336,6 +344,23 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     self.server.upload_lock.release()
                 self.respond(HTTPStatus.OK, {"audio_available": True})
+                return
+            if self.path == "/api/world/setup" and self.world_setup_available():
+                data = self.read_object()
+                action = data.get("operation")
+                world = self.server.world
+                if action == "campaign":
+                    world.create(data.get("title"))
+                elif action == "session":
+                    world.add_session(data.get("session_id"), data.get("sequence"))
+                elif action == "player":
+                    world.add_entity({"kind": "player", "name": data.get("name")})
+                elif action == "character":
+                    world.adopt_workshop_character(data.get("character_id"), role=data.get("character_role"),
+                                                   player_id=data.get("player_id"))
+                else:
+                    raise PackageError("Unknown World setup action.")
+                self.respond(HTTPStatus.OK, {"status": "saved"})
                 return
             if self.path == "/api/world/review/decision" and self.world_available(actor):
                 data = self.read_object(16 * 1024)

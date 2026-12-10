@@ -336,6 +336,36 @@ class World:
             self._touch(db)
             return self._write_assertion(db, data, actor, data.get("reason"), ident)
 
+    def setup(self):
+        """Read the library records eligible for explicit World registration."""
+        with closing(self.library.connect()) as db:
+            db.execute("BEGIN")
+            campaign = db.execute("SELECT id, title FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
+            if campaign is None:
+                return {"campaign": None, "registered": [], "unregistered": [], "characters": [], "players": []}
+            registered = db.execute(
+                """SELECT w.id, w.title, w.sequence, CASE WHEN s.id IS NULL THEN 0 ELSE 1 END AS source_available
+                   FROM world_sessions w LEFT JOIN sessions s ON w.id=s.id
+                   WHERE w.campaign_id=? ORDER BY w.sequence""", (self.id,),
+            )
+            unregistered = db.execute(
+                """SELECT s.id, s.title FROM sessions s WHERE NOT EXISTS (
+                       SELECT 1 FROM world_sessions w WHERE w.campaign_id=? AND w.id=s.id)
+                   ORDER BY s.imported_at, s.id""", (self.id,),
+            )
+            characters = db.execute(
+                """SELECT c.id, c.name FROM characters c WHERE NOT EXISTS (
+                       SELECT 1 FROM world_entities e WHERE e.campaign_id=? AND e.id=c.id)
+                   ORDER BY lower(c.name), c.id""", (self.id,),
+            )
+            players = db.execute(
+                """SELECT id, name FROM world_entities WHERE campaign_id=? AND kind='player'
+                   ORDER BY lower(name), id""", (self.id,),
+            )
+            return {"campaign": dict(campaign), "registered": [dict(row) for row in registered],
+                    "unregistered": [dict(row) for row in unregistered], "characters": [dict(row) for row in characters],
+                    "players": [dict(row) for row in players]}
+
     def roster(self):
         with closing(self.library.connect()) as db:
             campaign = db.execute("SELECT id, title, revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
