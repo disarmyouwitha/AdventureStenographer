@@ -5,15 +5,23 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import sqlite3
 from uuid import UUID, uuid4, uuid5
 
+from ..persistence.database import DatabaseError, sqlite_connection
 from ..contracts.session_package import LIMITS, PackageError, normalize_run
 
 
 class Library:
-    def __init__(self, database):
+    def __init__(self, database, *, mysql=None):
         self.database = Path(database)
+        self.mysql = mysql
+        if mysql is not None:
+            with closing(self.connect()) as db:
+                campaign = db.execute("SELECT campaign_id FROM library_settings WHERE singleton=1").fetchone()
+                if campaign is None:
+                    raise DatabaseError("Import or initialize the MySQL library before starting the app.")
+                self.campaign_id = campaign[0]
+            return
         self.database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with os.fdopen(os.open(self.database, os.O_CREAT | os.O_WRONLY, 0o600), "wb"):
             pass
@@ -75,10 +83,10 @@ class Library:
             self.campaign_id = db.execute("SELECT campaign_id FROM library_settings").fetchone()[0]
 
     def connect(self):
-        db = sqlite3.connect(self.database)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys = ON")
-        return db
+        return self.mysql.connect() if self.mysql else sqlite_connection(self.database)
+
+    def reopen(self):
+        return Library(self.database, mysql=self.mysql)
 
     def sessions(self):
         with closing(self.connect()) as db:
@@ -146,8 +154,10 @@ class Library:
 
     @staticmethod
     def record_audio(db, digest, folder_id, filename):
-        db.execute("""INSERT INTO recordings VALUES (?, ?, ?) ON CONFLICT(sha256) DO UPDATE SET
-                   folder_id=excluded.folder_id, filename=excluded.filename""", (digest, folder_id, filename))
+        if db.execute("SELECT 1 FROM recordings WHERE sha256=?", (digest,)).fetchone():
+            db.execute("UPDATE recordings SET folder_id=?, filename=? WHERE sha256=?", (folder_id, filename, digest))
+        else:
+            db.execute("INSERT INTO recordings VALUES (?, ?, ?)", (digest, folder_id, filename))
 
     @staticmethod
     def original_segment(db, session_id, segment_id, run_id=None):
@@ -184,7 +194,6 @@ class Library:
             raise PackageError("Enter dialogue between 1 and 10,000 characters.")
         text = text.strip()
         with closing(self.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             original = self.original_segment(db, session_id, segment_id, run_id)["text"]
             current = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id = ? AND segment_id = ?
                                     ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
@@ -208,7 +217,6 @@ class Library:
 
     def move_to_trash(self, session_id):
         with closing(self.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             session = db.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
             if session is None:
                 raise Missing("This session is no longer in the library.")
@@ -227,25 +235,28 @@ class Library:
 
     def restore(self, trash_id):
         with closing(self.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT * FROM session_trash WHERE id = ?", (trash_id,)).fetchone()
             if row is None:
                 raise Missing("This session is no longer in Trash.")
             session = json.loads(row["snapshot"])
             if self.matching_session(db, json.loads(session["manifest"]))["status"] != "new":
                 raise Conflict("Move the active copy to Trash before restoring this version.")
-            db.execute("""INSERT INTO sessions VALUES (:id, :package_id, :run_id, :source_sha256,
-                       :transcript_sha256, :title, :imported_at, :segment_count, :manifest, :transcript)""", session)
-            db.executemany("""INSERT INTO character_assignments VALUES (:session_id, :scope, :target,
-                           :revision, :character_id, :changed_at)""", json.loads(row["assignments"]))
-            db.executemany("""INSERT INTO dialogue_revisions VALUES (:session_id, :segment_id, :revision,
-                           :text, :changed_at, :actor)""", session.get("dialogue_revisions", []))
+            fields = ("id", "package_id", "run_id", "source_sha256", "transcript_sha256", "title",
+                      "imported_at", "segment_count", "manifest", "transcript")
+            db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       tuple(session[field] for field in fields))
+            fields = ("session_id", "scope", "target", "revision", "character_id", "changed_at")
+            db.executemany("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
+                           [tuple(row[field] for field in fields) for row in json.loads(row["assignments"])])
+            fields = ("session_id", "segment_id", "revision", "text", "changed_at", "actor")
+            db.executemany("INSERT INTO dialogue_revisions VALUES (?, ?, ?, ?, ?, ?)",
+                           [tuple(row[field] for field in fields) for row in session.get("dialogue_revisions", [])])
             db.execute("DELETE FROM session_trash WHERE id = ?", (trash_id,))
         return {"session_id": session["id"]}
 
     def characters(self):
         with closing(self.connect()) as db:
-            return [dict(row) for row in db.execute("SELECT * FROM characters ORDER BY name COLLATE NOCASE, id")]
+            return [dict(row) for row in db.execute("SELECT * FROM characters ORDER BY lower(name), id")]
 
     def save_character(self, data):
         name = data.get("name")
@@ -277,7 +288,6 @@ class Library:
             require_id(character_id)
         revision = required_revision(data)
         with closing(self.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT transcript FROM sessions WHERE id = ?", (session_id,)).fetchone()
             if row is None:
                 raise Missing("This session is no longer in the library.")
@@ -318,7 +328,6 @@ class Library:
 
     def save(self, manifest, transcript, title):
         with closing(self.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             return self.save_in_transaction(db, manifest, transcript, title)
 
     def save_in_transaction(self, db, manifest, transcript, title):

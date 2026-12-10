@@ -3,12 +3,15 @@ from contextlib import closing
 import hashlib
 from http.client import HTTPConnection
 import json
+import os
 from pathlib import Path
 import tempfile
-from threading import Thread
+from threading import Barrier, Thread
 import unittest
 
-from .library import Library, StenographerRuns
+from .library import Conflict, Library, StenographerRuns
+from ..persistence.database import MySQL
+from ..persistence.migrate import LIBRARY_TABLES
 from .server import LocalServer
 from ..contracts.session_package import PackageError
 from ..contracts.worker import JOB_API
@@ -19,7 +22,19 @@ class LocalLibraryTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.library = Library(self.root / "library.sqlite3")
+        config = os.environ.get("STENOGRAPHER_MYSQL_TEST_CONFIG")
+        mysql = MySQL.from_file(config) if config else None
+        if mysql:
+            if not mysql.settings["database"].endswith("rehearsal"):
+                raise ValueError("Tests need a dedicated MySQL schema ending in rehearsal.")
+            from uuid import uuid4
+            with closing(mysql.connect()) as db:
+                if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in LIBRARY_TABLES):
+                    raise ValueError("The rehearsal schema must be empty before testing.")
+                db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
+                db.db.commit()
+            self.addCleanup(self.clear_mysql, mysql)
+        self.library = Library(self.root / "library.sqlite3", mysql=mysql)
         self.runs = self.root / "runs"
         self.run_id = "synthetic-example"
         self.run = {
@@ -41,6 +56,12 @@ class LocalLibraryTests(unittest.TestCase):
         thread.start()
         self.addCleanup(thread.join)
         self.addCleanup(self.server.shutdown)
+
+    @staticmethod
+    def clear_mysql(mysql):
+        with closing(mysql.connect()) as db, db:
+            for table in reversed(LIBRARY_TABLES):
+                db.execute(f"DELETE FROM {table}")
 
     def write_run(self, run):
         folder = self.runs / run["run_id"]
@@ -67,7 +88,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.sessions(), [])
         result = self.save_run()
         self.assertEqual(result["status"], "saved")
-        reopened = Library(self.library.database)
+        reopened = self.library.reopen()
         self.assertEqual(reopened.campaign_id, self.library.campaign_id)
         self.assertEqual(reopened.sessions()[0]["title"], "Synthetic session")
         code, transcript = self.api("GET", f"/api/sessions/{result['session_id']}")
@@ -83,6 +104,46 @@ class LocalLibraryTests(unittest.TestCase):
             results = list(pool.map(lambda _: self.save_run(), range(2)))
         self.assertEqual(sorted(result["status"] for result in results), ["duplicate", "saved"])
         self.assertEqual(len(self.library.sessions()), 1)
+
+    def test_concurrent_claims_and_dialogue_edits_have_one_winner(self):
+        saved = self.save_run()
+        session = self.library.transcript(saved["session_id"])
+        segment = session["segments"][0]
+        gate = Barrier(2)
+
+        def edit(text):
+            gate.wait(timeout=3)
+            try:
+                self.library.revise_dialogue({
+                    "session_id": session["id"], "run_id": session["run_id"],
+                    "segment_id": segment["id"], "revision": 0, "text": text,
+                })
+            except Conflict:
+                return "conflict"
+            return "saved"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(list(pool.map(edit, ("Éowyn 🏹", "Éowyn of the Coast"))), ["saved", "conflict"])
+        self.assertEqual(len(self.library.segment_history(session["id"], segment["id"])["revisions"]), 1)
+        self.assertEqual(self.api("POST", "/api/jobs", b"synthetic", **{
+            "Content-Type": "application/octet-stream", "X-Audio-Name": "claim.wav",
+        })[0], 202)
+        self.server.jobs.prepare_waiting(self.server.jobs.list()[0]["id"])
+        gate = Barrier(2)
+
+        def claim(_):
+            gate.wait(timeout=3)
+            return self.server.jobs.claim()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            claims = list(pool.map(claim, range(2)))
+        self.assertEqual(sum(claim is not None for claim in claims), 1)
+
+    def test_database_rolls_back_a_failed_write(self):
+        with self.assertRaises(RuntimeError), closing(self.library.connect()) as db, db:
+            db.execute("INSERT INTO characters VALUES (?, ?, ?)", ("0" * 36, "Rolled back", 1))
+            raise RuntimeError("synthetic failure")
+        self.assertEqual(self.library.characters(), [])
 
     def test_different_run_for_same_recording_does_not_replace_session(self):
         saved = self.save_run()
@@ -146,7 +207,7 @@ class LocalLibraryTests(unittest.TestCase):
         headers["X-Audio-Name"] = "second.wav"
         code, second = self.api("POST", "/api/jobs", b"second synthetic test upload", **headers)
         self.assertEqual(code, 202)
-        restored = LocalServer(0, Library(self.library.database))
+        restored = LocalServer(0, self.library.reopen())
         self.addCleanup(restored.server_close)
         self.assertIsNone(restored.jobs.claim())
         restored.jobs.prepare_waiting(first["id"])

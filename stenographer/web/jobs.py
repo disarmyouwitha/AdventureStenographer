@@ -21,6 +21,8 @@ class Jobs:
         self.library = library
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if library.mysql is not None:
+            return
         with closing(library.connect()) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY, filename TEXT NOT NULL, size INTEGER NOT NULL,
@@ -77,7 +79,6 @@ class Jobs:
 
         job_id = str(uuid4())
         with closing(self.library.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             self.check_capacity(db, length)
             db.execute("""INSERT INTO jobs (id, filename, size, speakers, profile, status, message, created_at, updated_at)
                        VALUES (?, ?, ?, ?, ?, 'uploading', 'Receiving audio', ?, ?)""",
@@ -98,11 +99,11 @@ class Jobs:
 
     @staticmethod
     def check_capacity(db, length):
-        count, used = db.execute(
-            """SELECT count(*), COALESCE(sum(size), 0) FROM jobs
+        totals = db.execute(
+            """SELECT count(*) AS pending_count, COALESCE(sum(size), 0) AS pending_bytes FROM jobs
                WHERE status IN ('uploading', 'waiting', 'queued', 'processing')"""
         ).fetchone()
-        if count >= 10 or used + length > MAX_PENDING_BYTES:
+        if totals[0] >= 10 or totals[1] + length > MAX_PENDING_BYTES:
             raise Conflict("The transcription queue is full. Try again after a job finishes.")
 
     def update(self, job_id, *, status=None, message=None, warning=None, run_id=None, session_id=None):
@@ -149,7 +150,6 @@ class Jobs:
         if job["run_id"]:
             return self.save_result(job_id)
         with closing(self.library.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             self.check_capacity(db, job["size"])
             changed = db.execute("""UPDATE jobs SET status='queued', message='Waiting for Stenographer',
                                  warning=NULL, started_at=NULL, updated_at=? WHERE id=? AND status='failed'""",
@@ -175,7 +175,6 @@ class Jobs:
     def claim(self):
         lease = str(uuid4())
         with closing(self.library.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """UPDATE jobs SET status='queued', message='Worker disconnected. Waiting for Stenographer.',
                    started_at=NULL, updated_at=? WHERE status='processing' AND id IN (
@@ -190,9 +189,12 @@ class Jobs:
                 return None
             db.execute("""UPDATE jobs SET status='processing', message='Downloading recording',
                        warning=NULL, started_at=?, updated_at=? WHERE id=?""", (now(), now(), job["id"]))
-            db.execute("""INSERT INTO job_transport (job_id, lease, expires) VALUES (?, ?, ?)
-                          ON CONFLICT(job_id) DO UPDATE SET lease=excluded.lease, expires=excluded.expires""",
-                       (job["id"], lease, time() + LEASE_SECONDS))
+            expires = time() + LEASE_SECONDS
+            if db.execute("SELECT 1 FROM job_transport WHERE job_id=?", (job["id"],)).fetchone():
+                db.execute("UPDATE job_transport SET lease=?, expires=? WHERE job_id=?", (lease, expires, job["id"]))
+            else:
+                db.execute("INSERT INTO job_transport (job_id, lease, expires) VALUES (?, ?, ?)",
+                           (job["id"], lease, expires))
         digest = job["sha256"]
         if not digest:
             # Original uploads already in the library predate the digest column.
@@ -220,7 +222,6 @@ class Jobs:
         if any(value is not None and (not isinstance(value, str) or len(value) > 500) for value in (message, warning)):
             raise PackageError("Invalid worker progress.")
         with closing(self.library.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             self.active_lease(db, job_id, lease)
             db.execute("UPDATE job_transport SET expires=? WHERE job_id=?", (time() + LEASE_SECONDS, job_id))
             db.execute("""UPDATE jobs SET message=COALESCE(?, message), warning=COALESCE(?, warning),
@@ -232,7 +233,6 @@ class Jobs:
         if not isinstance(message, str) or not 1 <= len(message) <= 500:
             raise PackageError("Invalid worker failure message.")
         with closing(self.library.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
             self.active_lease(db, job_id, lease)
             db.execute("UPDATE jobs SET status='failed', message=?, updated_at=? WHERE id=?", (message, now(), job_id))
             db.execute("UPDATE job_transport SET lease=NULL, expires=NULL WHERE job_id=?", (job_id,))
@@ -277,7 +277,6 @@ class Jobs:
             (staged / "run.json").write_bytes(run_bytes)
             (staged / "transcript.json").write_bytes(original_bytes)
             with closing(self.library.connect()) as db, db:
-                db.execute("BEGIN IMMEDIATE")
                 current = self.active_lease(db, job_id, lease, completed=True)
                 if current["status"] in ("completed", "conflict"):
                     return dict(current)

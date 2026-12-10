@@ -1,0 +1,77 @@
+"""Opt-in populated round trip against an empty MySQL restore rehearsal schema."""
+
+from contextlib import closing
+from io import BytesIO
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from uuid import uuid4
+
+from .database import MySQL
+from .migrate import LIBRARY_TABLES, backup_sqlite, export_sqlite, import_sqlite
+from ..contracts.session_package import normalize_run
+from ..web.jobs import Jobs
+from ..web.library import Library
+
+
+@unittest.skipUnless(os.environ.get("STENOGRAPHER_MYSQL_RESTORE_CONFIG"), "isolated MySQL restore schema required")
+class MigrationTests(unittest.TestCase):
+    def test_populated_library_round_trip(self):
+        mysql = MySQL.from_file(os.environ["STENOGRAPHER_MYSQL_RESTORE_CONFIG"])
+        if not mysql.settings["database"].endswith("restore"):
+            raise ValueError("Migration tests require a dedicated empty schema ending in restore.")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            library = Library(root / "source.sqlite3")
+            jobs = Jobs(library, root / "audio-jobs")
+            job = jobs.upload(BytesIO(b"synthetic audio"), 15, "Étoile 🌙.wav", 2, "gpu")
+            jobs.prepare_waiting(job["id"])
+            claim = jobs.claim()
+            for index in (1, 2):
+                session_id = str(uuid4())
+                manifest, transcript = normalize_run(
+                    campaign_id=library.campaign_id, session_id=session_id,
+                    run={"run_id": f"synthetic-{index}", "completed_at": "2026-12-10T00:00:00+00:00",
+                         "model": "test", "source": {"sha256": str(index) * 64, "filename": job["filename"]}},
+                    transcript={"language": "en", "segments": [
+                        {"start": 1, "end": 2, "speaker": "SPEAKER_00", "text": "Un écu 🛡️", "words": []}]},
+                )
+                library.save(manifest, transcript, f"Synthetic {index}")
+                character = library.save_character({"name": "Étoile 🌙"})
+                library.assign_character({"session_id": session_id, "scope": "speaker", "target": "SPEAKER_00",
+                                          "character_id": character["id"], "revision": 0})
+                segment = library.transcript(session_id)["segments"][0]
+                library.revise_dialogue({"session_id": session_id, "run_id": manifest["run_id"],
+                                         "segment_id": segment["id"], "revision": 0, "text": "An iron écu 🛡️"},
+                                        actor="rehearsal")
+                library.register_recording(str(index) * 64, job["id"], job["filename"])
+                if index == 2:
+                    trash_id = library.move_to_trash(session_id)["trash_id"]
+            snapshot = root / "snapshot.sqlite3"
+            backup_sqlite(library.database, snapshot)
+            counts = import_sqlite(snapshot, mysql)
+            self.addCleanup(self.clear_destination, mysql)
+            self.assertEqual(counts["session_trash"], 1)
+            self.assertEqual(counts["dialogue_revisions"], 1)
+            self.assertEqual(counts["jobs"], 1)
+            with self.assertRaises(ValueError):
+                import_sqlite(snapshot, mysql)
+            restored = root / "restored.sqlite3"
+            self.assertEqual(export_sqlite(mysql, restored), counts)
+            recovered = Library(restored)
+            self.assertEqual(recovered.campaign_id, library.campaign_id)
+            self.assertEqual(recovered.sessions(), library.sessions())
+            self.assertEqual(recovered.characters(), library.characters())
+            self.assertEqual(Jobs(recovered, jobs.directory).worker_audio(job["id"], claim["lease"]).read_bytes(),
+                             b"synthetic audio")
+            reopened = recovered.restore(trash_id)
+            restored_session = recovered.transcript(reopened["session_id"])
+            self.assertEqual(restored_session["segments"][0]["text"], "An iron écu 🛡️")
+            self.assertEqual(restored_session["assignments"][0]["character_id"], character["id"])
+
+    @staticmethod
+    def clear_destination(mysql):
+        with closing(mysql.connect()) as db, db:
+            for table in reversed(LIBRARY_TABLES):
+                db.execute(f"DELETE FROM {table}")

@@ -21,6 +21,7 @@ from urllib.parse import unquote, urlsplit
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
+from ..persistence.database import DatabaseError, MySQL
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError
 from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
 
@@ -148,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.NOT_FOUND, {"error": str(error)})
         except PackageError as error:
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
-        except (sqlite3.Error, OSError):
+        except (sqlite3.Error, DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
 
     def audio_path(self, session_id):
@@ -329,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
         except (UnicodeError, ValueError, RecursionError):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": "Invalid request."})
-        except (socket.timeout, sqlite3.Error, OSError):
+        except (socket.timeout, sqlite3.Error, DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not complete the request."})
 
 
@@ -338,6 +339,7 @@ def main(local_worker_default=False):
     parser.add_argument("--port", type=int, default=8765)
     store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
+    parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
     parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
     parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")
@@ -364,7 +366,11 @@ def main(local_worker_default=False):
     else:
         worker_token = secrets.token_urlsafe(32) if args.local_worker else None
 
-    library = Library(args.data_dir.expanduser() / "library.sqlite3")
+    try:
+        mysql = MySQL.from_file(args.mysql_config) if args.mysql_config else None
+        library = Library(args.data_dir.expanduser() / "library.sqlite3", mysql=mysql)
+    except (DatabaseError, ImportError, OSError, ValueError):
+        parser.exit(1, "Could not open the library. Check the database settings, driver and migrations.\n")
 
     def interrupt(_signum, _frame):
         raise KeyboardInterrupt
