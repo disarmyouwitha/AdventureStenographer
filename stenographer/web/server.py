@@ -8,13 +8,15 @@ import json
 import os
 import re
 import secrets
+import shutil
 from pathlib import Path
 import signal
 import socket
 import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
-from urllib.parse import unquote
+from threading import Lock
+from urllib.parse import unquote, urlsplit
 
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
@@ -34,13 +36,26 @@ FILES = {
 
 
 class LocalServer(ThreadingHTTPServer):
-    def __init__(self, port, library, worker_token=None):
+    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.jobs = Jobs(library, library.database.parent / "audio-jobs")
         self.worker_token = worker_token
-        self.host = f"127.0.0.1:{self.server_port}"
-        self.origin = f"http://{self.host}"
+        self.public_origin = public_origin
+        self.local_origin = f"http://127.0.0.1:{self.server_port}"
+        self.origin = public_origin or self.local_origin
+        self.host = urlsplit(self.origin).netloc
+        self.storage_limit = storage_limit
+        self.upload_lock = Lock()
+
+    def check_storage(self, length):
+        if self.storage_limit is None:
+            return
+        if shutil.disk_usage(self.jobs.directory).free - length < 4 * 1024**3:
+            raise Conflict("There isn’t enough disk space to accept this recording.")
+        used = sum(path.stat().st_size for path in self.jobs.directory.rglob("*") if path.is_file())
+        if used + length > self.storage_limit:
+            raise Conflict("This recording would exceed the library’s storage limit.")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -69,8 +84,17 @@ class Handler(BaseHTTPRequestHandler):
     def trusted_host(self):
         if self.headers.get_all("Host") == [self.server.host]:
             return True
-        self.respond(HTTPStatus.FORBIDDEN, {"error": "Open Stenographer at its 127.0.0.1 address."})
+        self.respond(HTTPStatus.FORBIDDEN, {"error": "Open Stenographer at its configured address."})
         return False
+
+    def browser_user(self):
+        if not self.server.public_origin:
+            return "Local editor"
+        users = self.headers.get_all("X-Stenographer-User") or []
+        if len(users) == 1 and re.fullmatch(r"[A-Za-z0-9_.@-]{1,64}", users[0]):
+            return users[0]
+        self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
+        return None
 
     def do_GET(self):
         if not self.trusted_host():
@@ -84,6 +108,10 @@ class Handler(BaseHTTPRequestHandler):
                     path = self.server.jobs.worker_audio(job_id, self.headers.get("X-Job-Lease"))
                     self.stream_audio(path)
                     return
+                self.respond(HTTPStatus.NOT_FOUND, {"error": "Unknown worker action."})
+                return
+            if not self.browser_user():
+                return
             if self.path in FILES:
                 filename, content_type = FILES[self.path]
                 self.send_data(HTTPStatus.OK, (APP / "static" / filename).read_bytes(), content_type)
@@ -235,6 +263,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith(JOB_API + "/"):
                 self.post_worker()
                 return
+            actor = self.browser_user()
+            if not actor:
+                return
             if self.headers.get_all("Origin") != [self.server.origin]:
                 self.respond(HTTPStatus.FORBIDDEN, {"error": "Requests must come from the local Stenographer page."})
                 return
@@ -244,10 +275,17 @@ class Handler(BaseHTTPRequestHandler):
                 hint = self.headers.get("X-Speaker-Count", "")
                 if hint and (not hint.isascii() or not hint.isdigit() or len(hint) > 3):
                     raise PackageError("Enter a speaker count from 1 to 100, or leave it blank for Auto.")
-                job = self.server.jobs.upload(
-                    self.rfile, self.content_length(MAX_AUDIO_BYTES), unquote(self.headers.get("X-Audio-Name", "")),
-                    int(hint) if hint else None, self.headers.get("X-Processing-Profile", "gpu"),
-                )
+                length = self.content_length(MAX_AUDIO_BYTES)
+                if not self.server.upload_lock.acquire(blocking=False):
+                    raise Conflict("Another upload is finishing. Try again in a moment.")
+                try:
+                    self.server.check_storage(length)
+                    job = self.server.jobs.upload(
+                        self.rfile, length, unquote(self.headers.get("X-Audio-Name", "")),
+                        int(hint) if hint else None, self.headers.get("X-Processing-Profile", "gpu"),
+                    )
+                finally:
+                    self.server.upload_lock.release()
                 self.respond(HTTPStatus.ACCEPTED, job)
                 return
 
@@ -256,12 +294,19 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get_content_type() != "application/octet-stream":
                     raise PackageError("Choose the original audio to attach.")
                 session_id = self.path.removeprefix("/api/sessions/").removesuffix("/audio")
-                attach_audio(library, self.server.jobs.directory, session_id, self.rfile,
-                             self.content_length(MAX_AUDIO_BYTES), unquote(self.headers.get("X-Audio-Name", "")))
+                length = self.content_length(MAX_AUDIO_BYTES)
+                if not self.server.upload_lock.acquire(blocking=False):
+                    raise Conflict("Another upload is finishing. Try again in a moment.")
+                try:
+                    self.server.check_storage(length)
+                    attach_audio(library, self.server.jobs.directory, session_id, self.rfile,
+                                 length, unquote(self.headers.get("X-Audio-Name", "")))
+                finally:
+                    self.server.upload_lock.release()
                 self.respond(HTTPStatus.OK, {"audio_available": True})
                 return
             if self.path == "/api/dialogue":
-                self.respond(HTTPStatus.OK, library.revise_dialogue(self.read_object(128 * 1024)))
+                self.respond(HTTPStatus.OK, library.revise_dialogue(self.read_object(128 * 1024), actor=actor))
                 return
             actions = {
                 "/api/sessions/trash": lambda data: library.move_to_trash(require_id(data.get("id"))),
@@ -294,12 +339,20 @@ def main(local_worker_default=False):
     store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
+    parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
+    parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--local-worker", dest="local_worker", action="store_true")
     mode.add_argument("--no-worker", dest="local_worker", action="store_false")
     parser.set_defaults(local_worker=local_worker_default)
     parser.add_argument("--worker-python", type=Path, default=ROOT / ".venv/bin/python")
     args = parser.parse_args()
+    if args.public_origin and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]+", args.public_origin):
+        parser.error("Use the HTTPS hostname without a path as the public origin.")
+    if args.public_origin and (not args.storage_limit_gib or args.local_worker):
+        parser.error("The public web process requires a positive storage limit and a separate worker.")
+    if args.storage_limit_gib is not None and args.storage_limit_gib < 1:
+        parser.error("The storage limit must be positive.")
 
     if args.worker_token_file:
         try:
@@ -317,7 +370,8 @@ def main(local_worker_default=False):
         raise KeyboardInterrupt
 
     signal.signal(signal.SIGTERM, interrupt)
-    with LocalServer(args.port, library, worker_token) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+    storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
+    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:

@@ -41,3 +41,18 @@ the existing result.
 
 The test web server binds to loopback. Public traffic requires a separate
 HTTPS deployment with invite-only sign-in and campaign permissions.
+
+## Hosted workflow
+
+Once the authenticated HTTPS site is live, upload a recording in your browser.
+When you click **Transcribe**, the job waits for Wintermute if it is offline.
+On Wintermute, run the worker against the HTTPS origin with its private token
+file. A worker started with `--watch` picks up approved jobs as they arrive.
+
+```sh
+.venv/bin/python -m stenographer.worker \
+  --server https://stenographer.example.org --token-file /path/to/private/worker.token
+```
+
+The worker uses HTTPS for downloads and transcript submission. Its token
+cannot open the browser library.

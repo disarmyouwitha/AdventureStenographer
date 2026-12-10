@@ -172,7 +172,7 @@ class Library:
             )]
         return {"original": original["text"], "revisions": revisions}
 
-    def revise_dialogue(self, data):
+    def revise_dialogue(self, data, *, actor="Local editor"):
         session_id = require_id(data.get("session_id"))
         segment_id = require_id(data.get("segment_id"))
         revision = required_revision(data)
@@ -195,7 +195,7 @@ class Library:
             if text != prior_text.strip():
                 latest_revision += 1
                 db.execute("INSERT INTO dialogue_revisions VALUES (?, ?, ?, ?, ?, ?)",
-                           (session_id, segment_id, latest_revision, text, now(), "Local editor"))
+                           (session_id, segment_id, latest_revision, text, now(), actor))
             else:
                 text = prior_text
         return {"id": segment_id, "text": text, "revision": latest_revision, "original_text": original}

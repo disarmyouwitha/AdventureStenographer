@@ -267,6 +267,22 @@ class LocalLibraryTests(unittest.TestCase):
         })
         self.assertEqual(code, 409)
 
+    def test_hosted_browser_and_worker_authentication_are_separate(self):
+        self.server.public_origin = self.server.origin = "https://staging.example.org"
+        self.server.host = "staging.example.org"
+        host = {"Host": self.server.host}
+        self.assertEqual(self.api("GET", "/api/library", **host)[0], 401)
+        worker = {**host, "Authorization": "Bearer " + self.worker_token}
+        self.assertEqual(self.api("GET", "/api/library", **worker)[0], 401)
+        self.assertEqual(self.api("POST", JOB_API + "/claim", {}, **worker)[0], 200)
+        browser = {**host, "X-Stenographer-User": "editor"}
+        self.assertEqual(self.api("GET", "/api/library", **browser)[0], 200)
+        self.assertEqual(self.api("POST", JOB_API + "/claim", {}, **browser)[0], 401)
+        self.assertEqual(self.api("POST", "/api/characters", {"name": "Example"}, **{
+            **browser, "Origin": "https://other.example.org",
+        })[0], 403)
+        self.assertEqual(self.api("POST", "/api/characters", {"name": "Example"}, **browser)[0], 200)
+
 
 if __name__ == "__main__":
     unittest.main()
