@@ -15,6 +15,16 @@ from ..web.jobs import Jobs
 from ..web.library import Library
 
 
+def clear_test_rows(mysql):
+    if not mysql.settings["database"].endswith(("rehearsal", "restore")):
+        raise ValueError("Refusing to clear a non-test schema.")
+    with closing(mysql.connect()) as db, db:
+        for table in reversed(TRANSFER_TABLES):
+            if table == "world_entities":
+                db.execute("DELETE FROM world_entities WHERE player_id IS NOT NULL")
+            db.execute(f"DELETE FROM {table}")
+
+
 @unittest.skipUnless(os.environ.get("STENOGRAPHER_MYSQL_RESTORE_CONFIG"), "isolated MySQL restore schema required")
 class MigrationTests(unittest.TestCase):
     def test_populated_library_round_trip(self):
@@ -51,7 +61,7 @@ class MigrationTests(unittest.TestCase):
             snapshot = root / "snapshot.sqlite3"
             backup_sqlite(library.database, snapshot)
             counts = import_sqlite(snapshot, mysql)
-            self.addCleanup(self.clear_destination, mysql)
+            self.addCleanup(clear_test_rows, mysql)
             self.assertEqual(counts["session_trash"], 1)
             self.assertEqual(counts["dialogue_revisions"], 1)
             self.assertEqual(counts["jobs"], 1)
@@ -69,9 +79,3 @@ class MigrationTests(unittest.TestCase):
             restored_session = recovered.transcript(reopened["session_id"])
             self.assertEqual(restored_session["segments"][0]["text"], "An iron écu 🛡️")
             self.assertEqual(restored_session["assignments"][0]["character_id"], character["id"])
-
-    @staticmethod
-    def clear_destination(mysql):
-        with closing(mysql.connect()) as db, db:
-            for table in reversed(TRANSFER_TABLES):
-                db.execute(f"DELETE FROM {table}")

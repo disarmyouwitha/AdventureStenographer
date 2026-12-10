@@ -12,6 +12,7 @@ import unittest
 from .library import Conflict, Library, StenographerRuns
 from ..persistence.database import MySQL
 from ..persistence.migrate import TRANSFER_TABLES
+from ..persistence.test_migrate import clear_test_rows
 from .server import LocalServer
 from ..contracts.session_package import PackageError
 from ..contracts.worker import JOB_API
@@ -33,7 +34,7 @@ class LocalLibraryTests(unittest.TestCase):
                     raise ValueError("The rehearsal schema must be empty before testing.")
                 db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
                 db.db.commit()
-            self.addCleanup(self.clear_mysql, mysql)
+            self.addCleanup(clear_test_rows, mysql)
         self.library = Library(self.root / "library.sqlite3", mysql=mysql)
         self.runs = self.root / "runs"
         self.run_id = "synthetic-example"
@@ -56,12 +57,6 @@ class LocalLibraryTests(unittest.TestCase):
         thread.start()
         self.addCleanup(thread.join)
         self.addCleanup(self.server.shutdown)
-
-    @staticmethod
-    def clear_mysql(mysql):
-        with closing(mysql.connect()) as db, db:
-            for table in reversed(TRANSFER_TABLES):
-                db.execute(f"DELETE FROM {table}")
 
     def write_run(self, run):
         folder = self.runs / run["run_id"]

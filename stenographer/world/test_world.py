@@ -13,7 +13,7 @@ from .semantic import Semantic
 from ..contracts.session_package import PackageError
 from ..persistence.database import MySQL
 from ..web.library import Conflict, Library
-from ..web.test_library import LocalLibraryTests
+from ..persistence.test_migrate import clear_test_rows
 from ..web.server import LocalServer
 
 
@@ -32,7 +32,7 @@ class WorldTests(unittest.TestCase):
                     raise ValueError("World tests require an empty rehearsal schema.")
                 db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
                 db.db.commit()
-            self.addCleanup(LocalLibraryTests.clear_mysql, mysql)
+            self.addCleanup(clear_test_rows, mysql)
         self.library = Library(Path(tmp.name) / "library.sqlite3", mysql=mysql)
         self.world, self.sessions, self.entities = seed(self.library)
         self.semantic = Semantic(self.world)
