@@ -1,16 +1,15 @@
-# file: to_markdown.py
-import json, os
-from datetime import timedelta
+"""Turn an aligned WhisperX transcript into speaker-grouped Markdown."""
+
+import argparse
+import json
+from pathlib import Path
 from typing import Dict, Any, List
 
 def fmt_ts(t: float) -> str:
     # HH:MM:SS.mmm
-    td = timedelta(seconds=max(t, 0.0))
-    total = int(td.total_seconds())
-    ms = int(round((td.total_seconds() - total) * 1000))
-    hh = total // 3600
-    mm = (total % 3600) // 60
-    ss = total % 60
+    total, ms = divmod(round(max(t, 0.0) * 1000), 1000)
+    hh, remainder = divmod(total, 3600)
+    mm, ss = divmod(remainder, 60)
     return f"{hh:02d}:{mm:02d}:{ss:02d}.{ms:03d}"
 
 def collapse_by_speaker(
@@ -27,26 +26,31 @@ def collapse_by_speaker(
     # Prefer word-level timing; fall back to segment level if needed
     for seg in data.get("segments", []):
         seg_speaker = seg.get("speaker")
-        if "words" in seg and seg["words"]:
-            for w in seg["words"]:
+        segment_words = [word for word in (seg.get("words") or []) if word.get("word") is not None]
+        fully_aligned = segment_words and all(
+            word.get("start") is not None and word.get("end") is not None for word in segment_words
+        )
+        if fully_aligned:
+            for w in segment_words:
                 spk = w.get("speaker", seg_speaker)
                 if spk is None:  # if diarization missing on word, inherit from segment
                     spk = seg_speaker
-                if w.get("word") is None: 
-                    continue
                 words.append({
                     "speaker": spk or "SPK_??",
-                    "start": w.get("start", seg.get("start", 0.0)),
-                    "end": w.get("end", seg.get("end", 0.0)),
+                    "start": w["start"],
+                    "end": w["end"],
                     "text": w["word"]
                 })
         else:
-            # coarse segment fallback
+            # Keep unaligned words in their original order without adding word timestamps.
+            text = seg.get("text", "").strip() or " ".join(word["word"] for word in segment_words)
+            if seg.get("start") is None or seg.get("end") is None:
+                raise ValueError("Segment is missing its start or end timestamp.")
             words.append({
                 "speaker": seg_speaker or "SPK_??",
-                "start": seg.get("start", 0.0),
-                "end": seg.get("end", 0.0),
-                "text": seg.get("text", "").strip()
+                "start": seg["start"],
+                "end": seg["end"],
+                "text": text,
             })
 
     words.sort(key=lambda w: w["start"])
@@ -91,13 +95,14 @@ def write_markdown(blocks: List[Dict[str, Any]], out_md: str):
             f.write(b["text"].strip() + "\n\n")
 
 if __name__ == "__main__":
-    data = json.load(open("out/transcript.json", "r", encoding="utf-8"))
-    # Map model speakers to real names (edit these)
-    speaker_map = {
-        # "SPEAKER_00": "Example Speaker",
-        # add as needed...
-    }
-    blocks = collapse_by_speaker(data, speaker_map=speaker_map, max_gap=1.2)
-    out_md = "out/session_notes.md"
-    write_markdown(blocks, out_md)
-    print("Wrote", out_md)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("transcript", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--speaker-map", type=Path, help="JSON object mapping labels to display names.")
+    parser.add_argument("--max-gap", type=float, default=1.2)
+    args = parser.parse_args()
+    data = json.loads(args.transcript.read_text(encoding="utf-8"))
+    speaker_map = json.loads(args.speaker_map.read_text(encoding="utf-8")) if args.speaker_map else None
+    output = args.output or args.transcript.with_name("session_notes.md")
+    write_markdown(collapse_by_speaker(data, speaker_map, max_gap=args.max_gap), output)
+    print("Wrote", output)
