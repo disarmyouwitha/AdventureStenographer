@@ -29,7 +29,6 @@
   <div class="workspace">
     <header class="topbar">
       <span id="location">Session library</span>
-      <a class="primary action" href="#upload">Upload audio</a>
     </header>
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
@@ -53,7 +52,11 @@
         </form>
       </section>
       <section id="queue-view" aria-labelledby="queue-title" hidden>
-        <div class="page-heading"><h1 id="queue-title">Transcription queue</h1><p>Uploads wait here until you click Transcribe. Started jobs continue on Wintermute.</p></div>
+        <div class="page-heading">
+          <h1 id="queue-title">Transcription queue</h1>
+          <p>Uploads wait here until you click Transcribe. Started jobs continue on Wintermute.</p>
+          <a class="primary action" href="#upload">Upload audio</a>
+        </div>
         <div id="job-list" class="records"></div>
       </section>
       <section id="characters-view" aria-labelledby="characters-title" hidden>
