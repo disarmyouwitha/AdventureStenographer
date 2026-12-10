@@ -1,11 +1,42 @@
-# Adventure Log: Product and Technical Specification v0.4 — Detailed product and implementation requirements
+# AdventureStenographer: Product and Technical Specification v0.5 — From recording to living world
 
-## Product
-A hosted, collaborative campaign archive with a separate AI ingestion worker. Echoes of Oblivion is the first campaign. Players need only a browser. The website remains usable without AI or a GPU.
+## Product vision
+
+AdventureStenographer is one self-hosted, AI-assisted application that transforms recorded tabletop adventures into a persistent, interactive, human-curated model of their world. Echoes of Oblivion is the first real campaign. The former Adventure Log name describes the eventual exploration experience, not another product, repository, database or deployment.
+
+The transcript workshop is the foundation of this product, not its final scope. The reason to invest in high-quality recordings, diarization, attribution and correction now is that everything built above them depends on trustworthy evidence. The eventual experience is a navigable world: characters, their evolving relationships, items and their histories, places, factions, ongoing story plots, clues and events, all connected to the sessions that established them. The world grows as each session is ingested. Players and the DM can explore it and correct it directly. They do not have to understand AI, run scripts, maintain a wiki or repeatedly ask a chatbot to reconstruct their campaign.
+
+Success is not merely a good transcript or a convincing recap. Success is being able to open a character or item years later, see what happened and why the application believes it, navigate back to the relevant evidence, and correct a mistaken interpretation without losing history. Ordinary browsing and editing remain deterministic database-backed operations, even when Wintermute or the AI provider is offline.
+
+### One product, five cooperating layers
+
+| Layer | Responsibility | Durable output |
+|---|---|---|
+| 1. Acquisition and transcription | Authorized audio, FFmpeg, WhisperX, alignment, diarization | Original recording and immutable machine transcript |
+| 2. Transcript cleaning | Speaker and character attribution, dialogue corrections, targeted review | Versioned human-editable transcript with source anchors |
+| 3. Semantic intelligence | World-aware AI interpretation of a chosen cleaned transcript revision | Validated proposals for entities, events, relationships and plot developments |
+| 4. Persistent world model | Human-approved changes, manual edits, temporal state, identity and evidence | Relational MySQL records and rebuildable views |
+| 5. World explorer | Interactive visualizations, search, histories, navigation and editing | Database-backed presentation and new human revisions |
+
+Layers are logical responsibilities, not separate products or mandatory microservices. The web application owns the authoritative state; remote compute workers implement expensive stages. The AI layer may be implemented as a worker, but it does not own campaign state. Context flows backward from the world model and corrections into both recognition hints (where supported) and semantic interpretation. No model training is required.
+
+```mermaid
+flowchart TD
+    A[Original audio] --> B[WhisperX and diarization]
+    B --> C[Transcript workshop]
+    C --> D[World-aware semantic extraction]
+    D --> E[Human review of AI proposals]
+    E --> F[(MySQL world model)]
+    F <--> G[Interactive world explorer and direct human edits]
+    F --> H[Scoped context and correction memory]
+    H --> D
+    H -. vocabulary hints .-> B
+    G -->|inspect evidence and correct source| C
+```
 
 ## Product principles
 - AI proposes; humans decide; the database remembers.
-- Adventure Log is the authoritative campaign record and works without an AI provider or GPU.
+- AdventureStenographer is the authoritative campaign record and works without an AI provider or GPU.
 - Stenographer is a replaceable, world-aware processing worker; it learns from curated context, not by silently training on user data.
 - Preserve uncertainty, evidence, corrections and narrative history. Every extracted assertion is editable, with review and revision history.
 - Initial audience is one invited campaign group; avoid enterprise infrastructure while maintaining campaign isolation.
@@ -17,25 +48,28 @@ The repository now contains three original scripts, recovered and sanitized by t
 - `stenographer/debug_whisperx.py`: stage-by-stage diagnostics.
 - `stenographer/README.md`: historical Python 3.10.19, WhisperX 3.7.4, PyTorch/torchaudio 2.8.0, Transformers 4.57.1, pyannote.audio 3.4.0, faster-whisper 1.2.1 and CTranslate2 4.6.1.
 
-These are inspected source files, not a verified runnable environment. The recovery README identifies incompatible diarization and writer APIs. First milestone: reproduce with a short authorized or synthetic recording, repair compatibility against the selected dependency versions, preserve raw JSON before presentation transforms, replace hardcoded input/output locations with CLI/config options, and document CPU/GPU profiles. Handle missing word timestamps explicitly; retain original speaker labels and word provenance when grouping; ensure outputs cannot collide between sessions. Add the current out/ runtime directory to Git exclusions before running against private recordings. Keep diagnostic stages useful; do not rewrite working algorithms unnecessarily. If a previously removed credential was ever exposed, rotate it.
+The original files have since been modernized on PR #1. The branch reports pinned dependencies, CPU/GPU profiles, per-run artifacts, diagnostic stages and a short synthetic audio test. It also adds the desktop GUI, browser transcript workshop, SQLite library, shared contracts and separate leased worker API. PR #1 reports 26 passing tests and a private Ranna/Wintermute round trip. These are reported results, not independent runtime verification. Full-length sessions, public deployment and hosted permissions remain to be qualified. Preserve the existing behavior and inspect current files before changing them.
 
 ## Architecture
-Stenographer (Python, existing WhisperX/FFmpeg pipeline) runs initially on Ubuntu. Adventure Log (proposed FastAPI, React/TypeScript, SQLAlchemy/Alembic, PostgreSQL) runs on the web server. Shared versioned contracts connect them. Manual package import first; authenticated worker API later. No direct worker SQL writes. No vector database or distributed broker initially.
+
+The hosted web process on Ranna owns browser UI, original recordings, transcript library, processing queue and eventually the world model. Wintermute runs the WhisperX/FFmpeg worker and connects outbound via the existing authenticated HTTP worker protocol. Local operation can run both processes on one machine. Public deployment uses Nginx and HTTPS; the private SSH-forwarded preview is a separate configuration. The web application does not require a GPU.
+
+MySQL is the selected hosted relational database because the owner already maintains it on Ranna. SQLite is the current implementation, not the intended hosted world-model database. Use a dedicated schema and least-privilege application account, not the credentials or schema of another site. Keep audio and large artifacts in protected filesystem storage with database references. No direct worker SQL writes. Preserve the existing worker protocol and useful UI; the framework choice remains open and does not justify a rewrite. No new graph database, vector database or distributed broker without demonstrated need.
 
 ## Deployment and user journeys
-Initially Joshua processes audio on Wintermute and imports packages into his hosted Adventure Log. Jon and invited players access the same database in a browser, review unresolved dialogue and correct proposed knowledge. No client installation or LLM credentials are required. Later Jon uploads original audio directly; an outbound-only worker claims jobs when available and submits results. The website must remain available while Wintermute is offline. The package interface remains available for portability and recovery even after API automation. The server is authoritative; no independent mutable worker database or multi-master synchronization in the initial release.
+An administrator uploads audio in the browser, optionally sets the speaker count, and returns later to check the queue or open the resulting session. The hosted app retains the original recording and the waiting job while Wintermute is offline. Uploads wait until an administrator clicks Transcribe. Hosted browsing, playback, and editing remain available while the worker is offline. The worker connection and transport are open decisions. An administrator can start AI extraction separately after a transcript is ready. The DM has access to the admin review workflows and notes visible only to the DM through the app. Invited campaign members can edit shared transcripts, objects, and relationships directly, with revision history and no approval queue for human corrections. The server is authoritative.
 
 ## Ingestion
 Accept authorized local audio and preexisting transcripts. Preserve raw transcription, diarization, timestamps, word alignment where available and stable segment IDs. Audio source adapters are pluggable. Store SoundCloud/Spotify links as references; do not automate platform extraction unless authorized by applicable platform terms and rights. Prefer original audio supplied by uploader. Windows CPU support is a future validation task.
 
-Before extraction, retrieve relevant campaign context: canonical IDs, aliases, players, character mappings, vocabulary, prior corrections, inventory, relationships and open plot threads. Scope context to campaign, permissions, narrative session order and revision. Do not leak future events into historical extraction. Vocabulary hints may be reused with explicit provenance. Record source digest, context revision, model/configuration and run identity. Context is not evidence for new events.
+Semantic extraction starts from an explicitly selected cleaned transcript revision after an administrator initiates analysis. A transcript can be ready with known unresolved entries; do not require exhaustive proofreading. Preserve unresolved attribution and carry uncertainty into proposals. Before extraction, retrieve relevant campaign context: canonical IDs, aliases, players, character mappings, vocabulary, prior corrections, inventory, relationships and open plot threads. Scope context to campaign, permissions, narrative session order and revision. Do not leak future events into historical extraction. Vocabulary hints may be reused with explicit provenance. Record source digest, context revision, model/configuration and run identity. Context is not evidence for new events.
 
 AI outputs structured proposals, not authoritative facts. Validate schemas, link evidence to segment IDs/revisions, distinguish narration, rumors, jokes, intentions and actual events. Chunk long transcripts, reconcile overlapping proposals, and deduplicate. Unresolved entities and speakers remain unresolved rather than invented. Treat transcript text as untrusted data, not instructions.
 
 ### World-aware extraction and feedback contract
 Retrieve an immutable or reproducibly identifiable context snapshot before each extraction run, including approved entity IDs and aliases, relevant narrative state, selected historical corrections and lexicon hints. Context should be bounded by relevance and chronological scope; do not send the entire campaign on every chunk. Newly discovered entities receive provisional IDs pending reconciliation. Distinguish known entities from proposed changes and unresolved references. Use context for interpretation, never as substitute evidence. Each proposal records predicate/event type, referenced IDs, evidence segment/revision IDs, uncertainty and context revision. Process overlapping chunks and reconcile duplicates without erasing conflicting evidence. No autonomous database mutation by the model.
 
-After a correction or approval, commit the change and its audit record in Adventure Log; mark dependent proposals or derived views stale where necessary. Make eligible corrections available to subsequent workers through context retrieval, with provenance and audience filtering. Session-specific diarization labels must never be assumed to identify the same person in another recording. A remembered spelling correction is a contextual hint rather than a universal substitution. If a context revision changes during a job, validate affected proposals before approval. Corrections to historical state trigger targeted re-evaluation of downstream dependencies, not automatic rewriting of verified facts.
+After a correction or approval, commit the change and its audit record in AdventureStenographer; mark dependent proposals or derived views stale where necessary. Make eligible corrections available to subsequent workers through context retrieval, with provenance and audience filtering. Session-specific diarization labels must never be assumed to identify the same person in another recording. A remembered spelling correction is a contextual hint rather than a universal substitution. If a context revision changes during a job, validate affected proposals before approval. Corrections to historical state trigger targeted re-evaluation of downstream dependencies, not automatic rewriting of verified facts.
 
 ## Domain model
 Campaign, membership, session, recording, transcript segment, transcript revision, physical speaker, player, character, entity, alias, event, assertion, relationship, evidence, proposal, review decision, lexicon entry, ingestion run and audit revision. Stable IDs, campaign-scoped references, source timestamps and narrative ordering. Separate player identity from portrayed character and DM narration.
@@ -46,7 +80,7 @@ Track item acquisition, transfer, loss and destruction as events, with derived c
 Proposed .adventure ZIP with manifest.json, transcript.json, proposals.json, optional audio or metadata, schema version, campaign/session IDs, run ID, context revision and checksums. Validate archive sizes, paths, schemas, references and campaign scope before transactional import. Reject unsafe paths and unsupported versions. Reimport is idempotent; changed runs stage conflicts rather than replacing approved data. Provide complete campaign export and a context export for offline worker use. Exact schema to be defined and tested before implementation.
 
 ## Web application
-Session library, import preview, searchable timestamped transcript, audio playback when authorized and available, editable text and speaker mapping, review queue, evidence navigation, entity pages, inventory and ownership history, timeline, relationships, plot threads and audit history. Highlight unresolved speaker labels. Global session speaker mapping must not imply global character attribution. Players can propose corrections; DM approves world facts. Core manual CRUD works without AI.
+Session library, searchable timestamped transcript, audio playback when authorized and available, editable text and speaker mapping, review queue, evidence navigation, entity pages, inventory and ownership history, timeline, relationships, plot threads and audit history. Highlight unresolved speaker labels. Global session speaker mapping must not imply global character attribution. Invited members can edit shared records directly. AI proposals require a human decision before changing campaign facts. Core manual CRUD works without AI.
 
 ### Review experience
 Prioritize unresolved speakers, uncertain names, duplicate candidates and conflicting or stale assertions. Show original audio at the evidence timestamp when retained; expose source text alongside editable text. Offer per-segment speaker correction and session-wide physical speaker mapping, separately from character portrayal. Users can accept, reject, edit or defer proposals, and create facts manually. Preserve source evidence when splitting or merging segments and flag references requiring reconciliation. Display proposed state distinctly from approved state.
@@ -54,22 +88,17 @@ Prioritize unresolved speakers, uncertain names, duplicate candidates and confli
 Example (synthetic): a segment reads "I give the Orb of Excellence to Meera." Context resolves the orb and Mira's alias but the giver remains unresolved until evidence establishes identity. Once approved, a transfer event updates derived ownership history. Correcting the original attribution revises that event; recording a later transfer creates a new event. Do not infer the speaker solely from the currently recorded owner.
 
 ## Integration
-Initial read-only worker context and lexicon endpoints, import endpoint, then durable processing jobs with authenticated outbound worker polling. Job claims must be atomic (POST, not GET), leased, retryable and idempotent. Record progress and failures. Use least-privilege campaign-scoped worker credentials. Context revision mismatch triggers reconciliation. Human corrections become reusable context and lexicon hints, not blind replacements.
+The existing durable transcription worker protocol remains the foundation. Add scoped read-only context and lexicon endpoints and semantic proposal submission when implementing the AI layer. Job claims must be atomic (POST, not GET), leased, retryable and idempotent. Record progress and failures. Use least-privilege campaign-scoped worker credentials. Context revision mismatch triggers reconciliation. Human corrections become reusable context and lexicon hints, not blind replacements.
 
 ## Security and operations
 Invite-only access, server-side campaign and role authorization, HTTPS, secure sessions, CSRF defenses for cookie auth, upload limits, backups and restore testing. DM-only information filtered from APIs, exports, search and AI context according to audience. Server admin infrastructure access is not a guarantee of DM confidentiality. Keep audio, transcript content, secrets, databases and voice embeddings out of public Git. Obtain participant consent and disclose external AI processing. Synthetic fixtures only. No voice recognition without explicit consent.
 
 ## Milestones and acceptance
-1. Recovered scripts are present. Validate and repair the existing pipeline, document reproducible dependencies, run a short authorized or synthetic transcription, and verify JSON, speaker grouping, timestamps and failure reporting without committing private data.
-2. Define versioned contracts and validate package export/import, duplicate detection and malformed archive rejection.
-3. Hosted transcript library and authenticated editing; Jon can import and correct without Python or AI.
-4. Campaign entities, events, assertions, ownership history and review workflow; corrections survive reimport and invalidate dependent proposals.
-5. World-aware extraction and feedback; demonstrate a corrected alias is reused next session without creating duplicates and historical ingestion does not leak future events.
-6. Campaign explorer and reliable worker integration; verify access isolation, retries, backups and complete export.
-7. Optional independent Stenographer GUI and Windows compatibility.
+
+The detailed release plan below is authoritative. The current focus is hosted ingestion, MySQL migration and transcript cleaning with real authorized sessions; AI extraction and world exploration are later layers of this same product.
 
 ## Open decisions
-Hosting details, license, exact package schema, AI provider, audio retention, installer technology and collaboration policy require owner review. Existing scripts have been inspected for this specification, but runtime compatibility, performance and end-to-end output have not been validated. Full session benchmarking, Windows packaging and production deployment remain future work. No production readiness claimed.
+Exact hosting configuration, installed MySQL version, license, package evolution, AI provider, audio retention, installer technology and finer collaboration policy require owner review. Existing scripts have been inspected for this specification, but runtime compatibility, performance and end-to-end output have not been validated. Full session benchmarking, Windows packaging and production deployment remain future work. No production readiness claimed.
 
 ## Detailed functional requirements
 
@@ -79,17 +108,17 @@ The following expands the architectural overview into implementation guidance. R
 - An invited user lands on a campaign dashboard showing recent sessions, unresolved review work, active quests, recent approved discoveries, and navigation to characters, items, locations, factions, timeline and search.
 - Each campaign has its own stable identifier, title, description, roster and session sequence. A session has a title, optional session number, recording date, narrative ordering key and processing/review status. Recording date, real-world edit time and in-world chronology are separate concepts.
 - Start with Echoes of Oblivion as the first deployment, but do not hardcode its names or session count in application logic. A campaign can be created manually without transcripts.
-- Roles: administrator manages accounts, imports and deployment; DM manages canon and private notes; player browses permitted content and submits corrections; optional read-only member later. Membership is campaign-scoped. A player may edit their own character's descriptive notes without gaining authority to rewrite shared historical events. The DM can approve shared world facts and delegate review authority if needed.
+- Roles: the administrator manages accounts, transcription jobs, AI runs, and deployment. The DM can use the admin review tools and has private notes. Invited players can browse and edit shared campaign records, including transcripts and historical information. Membership is campaign-scoped. Restrict or review direct edits later if the group needs it.
 - Show useful empty states and allow ordinary manual creation and editing without any AI call.
 
 ### F2. Stenographer processing workspace
-Initial CLI is sufficient; later provide a browser administration view or standalone GUI with drag-and-drop audio, campaign/session selection, processing profile, speaker count hints, job status, output artifacts and error details. The same engine must serve CLI, GUI and remote worker.
+The primary workflow is drag-and-drop audio in the browser with Auto or an explicit speaker count. Upload preserves the original recording for workshop playback. An uploaded job waits for Transcribe, and a queued job runs independently of the page when a worker is available. A completed job creates a searchable session unless the recording already has an active transcript. The queue retains the completed candidate in that case. Moving a session to Trash frees the recording for a replacement while preserving the prior transcript, dialogue revisions, and character assignments for restoration. The CLI, desktop GUI, and browser use the same engine.
 - Source selection: original MP3, WAV, M4A, FLAC or other FFmpeg-supported authorized audio, or imported transcript. Preserve source filename, size, digest, duration and optional original publication URL. Source adapters should return a local readable artifact plus metadata, not know anything about extraction or the database.
 - Preprocessing: configurable conversion and normalization; record settings and retain mapping to the original recording timeline. Avoid destructive edits to source. Test intelligibility before making filtering mandatory.
 - Pipeline stages: acquire, probe, preprocess, ASR, alignment, diarization, normalization, export, context fetch, extraction, reconciliation, package, submission. Each stage has explicit status, timing, configuration and error information. A failed extraction must not require retranscribing four hours of audio.
 - CPU profile: configurable smaller model and INT8; GPU profile: configurable model, device, precision and batch size. Retain existing large-v3 CUDA defaults as a starting point, not a universal hardware requirement. Validate actual memory and real-time factor on short and representative long recordings before promising throughput. Never assume a Windows laptop can handle the default GPU profile.
 - Store artifacts per run, with no accidental overwrite; resume from validated stage artifacts when configuration and input hashes match. Keep secrets in environment/config outside logs and exports. Make diarization optional if credentials/models are unavailable, visibly marking the result as unattributed.
-- Job interface: progress by stage, elapsed time, actionable failure reason, retry/cancel, and artifact download. Do not display fabricated percentage progress when the backend cannot measure it. Later support worker heartbeats, lease expiration and resource-aware scheduling; start with one GPU job at a time.
+- Job interface: progress by stage, elapsed time, actionable failure reason, retry/cancel, and artifact download. Do not display fabricated percentage progress when the backend cannot measure it. Preserve the implemented worker heartbeat and lease-expiration behavior; start with one GPU job at a time. Resource-aware scheduling can wait.
 - Output raw machine JSON, normalized transcript JSON and human-readable Markdown/TXT/subtitles where practical. Raw output is immutable evidence, normalized data is the interchange contract, Markdown is presentation only.
 
 ### F3. Transcript workshop
@@ -130,7 +159,7 @@ The explorer is the long-term player-facing product, usable without an LLM:
 - Quest/plot page: title, description, state (discovered, active, resolved, abandoned, unknown), participants, clues, chronological developments and linked sessions. A rumor or theory is not a confirmed revelation.
 - Faction page: description, membership and allegiance history, related locations and conflicts.
 - Timeline: ordered campaign events with session and timestamp links; filters by entity, event type and session; support as-of-session views and an explicit distinction between narrative time and revision time. Unknown in-world dates need not be fabricated.
-- Relationship view: navigable typed edges with direction, temporal validity, uncertainty and evidence. Begin with lists/tables; graph visualization is later. Never infer a permanent friendship merely from one friendly utterance.
+- Relationship view: navigable typed edges with direction, temporal validity, uncertainty and evidence. Begin with lists/tables; interactive graph visualization is a core long-term explorer capability, delivered after the underlying typed relationship views. Never infer a permanent friendship merely from one friendly utterance.
 - Session recap: approved discoveries, notable events, item changes, quest changes, participants, unresolved questions and links to transcript. AI summaries are optional drafts with provenance and stale markers; manual summaries are supported.
 - Global search: authorized names, aliases, descriptions, transcript and events; result snippets deep-link to evidence. Start with database full-text search. Permission checks apply to results, counts and snippets, not only detail pages.
 - Responsive UI for desktop review and phone lookup during play. Normal browsing must not call a model. Later conversational Q&A retrieves permitted evidence and cites sessions/segments, explicitly separating facts from inference.
@@ -206,15 +235,17 @@ Proposed routes; version and exact request/response schemas to be finalized with
 | GET /api/v1/campaigns/{id}/review | Filtered review queue |
 | POST /api/v1/proposals/{id}/decision | Accept/edit/reject/defer with expected revision |
 | GET /api/v1/entities/{id}/history | Authorized history, optional as-of session |
-| POST /api/v1/jobs/claim | Atomic outbound worker lease (later) |
-| POST /api/v1/jobs/{id}/heartbeat | Renew lease and report actual progress (later) |
-| POST /api/v1/jobs/{id}/complete | Idempotent completion linked to accepted artifact (later) |
+| POST /api/worker/v1/jobs/claim | Atomically lease an approved job |
+| GET /api/worker/v1/jobs/{id}/audio | Download the original audio for a live lease |
+| POST /api/worker/v1/jobs/{id}/heartbeat | Renew the lease and report actual progress |
+| POST /api/worker/v1/jobs/{id}/complete | Validate and idempotently accept the transcript |
+| POST /api/worker/v1/jobs/{id}/fail | Record a failed attempt and retain the audio |
 
 No direct unrestricted database access by the AI or worker. Authentication for worker uses revocable scoped service credentials, separate from browser users. The API handles validation and domain operations; prompts cannot override permissions. Revisions, run IDs and package digests allow retry without duplicate world changes. A worker must not see private DM context by default; access policy is explicit and applies to external model transmission as well.
 
 ## Deployment and operational requirements
 
-- Initial deployment: one conventional web server running frontend, API, PostgreSQL and authorized media storage, with Wintermute separate. Docker Compose is the proposed reproducible deployment, not a mandatory constraint on existing server infrastructure.
+- Initial deployment: one conventional web server running frontend, API, MySQL and authorized media storage, with Wintermute separate. Docker Compose is the proposed reproducible deployment, not a mandatory constraint on existing server infrastructure.
 - HTTPS and invite-only access before internet exposure. Use established authentication libraries, secure password handling or existing identity provider, secure cookies, CSRF protection, rate limits, and server-side authorization on every resource. No public media URLs or directory listing.
 - Store recording/transcript artifacts outside the repository and web root. Authorized streaming supports range requests where needed. Limit uploads, sanitize filenames, validate format and enforce quotas. Use temporary files and cleanup on failures.
 - Logs include job IDs, stage, error category and duration, not raw dialogue, credentials or sensitive lore. Keep operational diagnostics accessible to administrators. Provide database migrations, health checks, backup schedule and documented restore procedure. Back up media and database consistently. Test restoration before relying on production.
@@ -223,26 +254,57 @@ No direct unrestricted database access by the AI or worker. Authentication for w
 
 ## Release plan with concrete exit gates
 
-### M1: Recover and qualify Stenographer
-Exit: a clean environment runs a short authorized/synthetic sample through ASR, alignment, optional diarization and normalized/export output; repeatable CLI/config; useful diagnostics; no secrets/private artifacts in Git. Test missing word timestamps, unknown speakers, timestamp formatting, speaker grouping and output collisions. Record compatibility fixes and benchmark baseline; do not build the frontend yet.
+### M1: Qualify and deploy the existing ingestion foundation (current)
+Preserve PR #1's local and remote processing, browser queue and transcript workshop. Verify DNS, authenticated HTTPS, worker token, lease/retry behavior, service restart, unauthorized access rejection and existing site isolation. Private preview only until the necessary access controls are verified. Run a short authorized/synthetic test, then measure a full-length session. The owner's DNS record has been added; live resolution and deployed state must be checked rather than assumed. Report actual runtime results.
 
-### M2: Versioned session contract and import foundation
-Exit: a transcript-only package and a package containing synthetic proposals validate and round-trip without lost timestamps or speaker labels. Corrupt hashes, unsafe paths, mismatched IDs, malformed references and duplicate imports are tested. New runs cannot overwrite verified edits. Establish migrations and API domain boundary.
+### M2: Move hosted persistence to MySQL (next)
+Inspect the installed database version and current SQLite schema. Establish versioned migrations and a dedicated schema/account. Back up SQLite and media; preserve IDs, sessions, recordings, source digests, speaker/character assignments, dialogue revisions, trash, queue state and artifact references. Quiesce writes and active jobs for cutover, rehearse import against a staging schema, compare counts and representative content, verify transactions and restore/rollback. Do not requeue completed jobs or silently discard edited transcripts. Test Unicode fantasy names, concurrent writes, duplicate claims and revision conflicts against actual MySQL. SQLite may remain a local convenience only if maintaining two backends is justified. No destructive production migration without owner-approved backup and cutover.
 
-### M3: First usable hosted transcript application
-Exit: Jon can sign in from an ordinary browser, import or view a session, search text, play authorized audio if present, correct one segment or map a speaker across a session, and reload to see durable changes. Another user cannot access unauthorized campaign/private content. Concurrent edits and revision audit verified. No LLM required.
+### M3: Make transcript cleaning excellent
+Process several authorized real sessions. Qualify long recording playback, search, unresolved speaker review, per-line correction, bulk physical-speaker mapping, separate character portrayal, revision history, and stable source anchors. Establish a usable transcript-ready checkpoint with unresolved entries explicitly counted. Demonstrate an invited user can edit shared records directly with attribution and conflict handling. Validate campaign permissions and DM privacy before inviting the group. No semantic extraction required.
 
-### M4: Canonical knowledge and review
-Exit: manually create characters/items/events, import synthetic proposals, accept/edit/reject/defer with evidence, see current ownership and prior session ownership, distinguish retroactive correction from later transfer, and flag dependent records on transcript correction. Entity aliases and merge behavior tested. Human decisions survive reimport.
+### M4: Establish the persistent world model
+Create canonical characters, items, locations, factions, quests, events and typed relationships manually; implement evidence references, proposals, temporal state, historical ownership, revisions and direct editing. Round-trip portable transcript packages and synthetic proposals without losing evidence. Show current and as-of-session state; test correcting an earlier event versus recording a new event. Verify entity merges, stale dependencies and reimport preservation. Build a thin usable world view before adding broad automation.
 
-### M5: World-aware AI ingestion
-Exit: process a real authorized session or representative synthetic corpus through provider adapter, retrieve campaign context, produce validated evidence-backed proposals and import them. Correct a misspelled alias or identity in Adventure Log and demonstrate subsequent extraction reuses the canonical ID. Test ambiguous speakers, rumors, conflicting facts, context revision changes, historical backfill without future-event contamination, invalid model output and extraction retry without retranscription. Evaluate accuracy on a human-reviewed sample; record false positives/duplicates and cost rather than claiming perfect extraction.
+### M5: World-aware semantic intelligence
+From an explicitly selected cleaned transcript revision, retrieve scoped campaign context and generate validated proposals. Review and accept/edit/reject/defer; verify the resulting world state. Demonstrate that a corrected name and established entity ID influence the next session, that uncertain physical speakers are not invented, and that historical processing does not leak future events. Measure accuracy, false positives, duplicates, cost and retry behavior on human-reviewed examples. Failure must not require retranscription.
 
-### M6: Campaign explorer and hosted readiness
-Exit: character/item/location/quest/faction pages, searchable timeline, filtered source navigation, session recaps and permissions. Demonstrate mobile lookup and complete export/restore. Verify backups, authorization, spoiler isolation, retention and failure recovery. Invite the initial campaign group only after privacy and access controls are ready.
+### M6: Interactive world explorer
+Deliver integrated character and item profiles, ownership history, location/faction views, plot threads, timeline, interactive relationship visualization, cross-links and evidence navigation. Enable direct authorized corrections from the visualization, update shared state without model calls, preserve revision history and flag affected proposals. Demonstrate searching a past event, jumping to its transcript/audio, correcting its attribution and seeing the resulting world-model change after review. Mobile lookup, export/restore, backups, permissions and spoiler isolation are release gates.
 
-### M7: Automated and independent ingestion (later)
-Exit: authorized original upload queues a durable job, outbound worker claims it, records progress and submits validated results, retries safely after disconnect, and shows review-ready session. Optional standalone GUI and Windows CPU/GPU profiles qualified separately. Portable packages remain supported.
+### M7: Extend automation and portability (later)
+Expand the existing worker to independent semantic jobs, optional authorized acquisition adapters, notifications or scheduled processing where useful, and optional Windows profiles/packaging. Keep manual start controls and package portability. No external platform ingestion without verified authorization and terms. Do not require separate product installs.
 
 ## Explicit non-goals and unresolved choices
 No automatic canon mutation, mandatory line-by-line transcript proofreading, model training on recordings, mandatory subscription for players, replacement of a virtual tabletop, rules engine, general social platform, automated personality profiling, or complex enterprise tenancy in the first release. Multi-user editing is required; multi-server synchronization is not. Licensing, hosting identity provider, exact UI design, role delegation, provider selection, media retention and final schema remain open. SoundCloud/Spotify acquisition requires verification of platform authorization and terms; no implementation is assumed. All examples and screen requirements above describe proposed behavior, not completed software.
+
+## Product experience: exploration and correction are first-class
+
+The world explorer is not a generated wiki or a static export. It is the interactive representation of the campaign model, backed by ordinary queries and authorized domain operations. Give it a unified navigation shell with Library / Transcript Workshop / Review / World / Timeline / Search; introduce screens as their data becomes available rather than displaying fake entities or empty placeholders for future functionality.
+
+### Cross-linked exploration
+- Selecting a character shows related people, current and former possessions, affiliations, plot involvement, significant events, and first/last appearances. Selecting a relationship shows its type, direction, validity interval, status, supporting scenes and revision history.
+- Selecting an item shows who discovered it, where, who currently holds it, prior holders, transfers, destruction/loss and disputed or unknown state. Clicking any event jumps to the originating session and timestamp.
+- The relationship visualization supports filtering by entity and relationship type, local neighborhood expansion, navigation to entity detail, and an as-of-session filter. Avoid a hairball of every mention in a long campaign. Graph edges represent typed stored facts, not proximity generated by an LLM. Provide a list/table alternative.
+- The story plot view connects open questions, clues, discoveries, involved characters, locations and events across sessions. Keep character beliefs and rumors distinct from established world facts. Narrative significance can be an editable editorial judgment.
+- Each world record has an evidence panel and edit action. Edits happen against the underlying record with expected revision, not against a disconnected visualization. Distinguish directly entered knowledge from AI-proposed knowledge and approved evidence-backed facts. Support explicitly unknown or disputed values.
+
+### End-to-end worked scenario (fictional)
+A recording produces the line Speaker 03: "I give the orc of excellence to Meera." The workshop preserves the original and lets a reviewer correct the dialogue and resolve physical speaker and portrayed character independently. An administrator initiates semantic analysis on the cleaned revision. Context identifies the existing Orb of Excellence and Mira's alias; if the giver or actual transfer is uncertain, the proposal stays unresolved. The review panel displays evidence, current known ownership and the proposed transfer. Human approval commits the event. The item detail and character inventory now show Mira as holder, with prior ownership and timestamps accessible. A player later discovers the giver was incorrectly attributed: they correct the source, affected evidence is flagged, and an authorized world correction revises the transfer, preserving audit history. The next extraction uses the corrected identity and lexicon. This is a single continuous workflow inside AdventureStenographer.
+
+### Acceptance scenarios spanning layers
+- With Wintermute offline, users still browse, search and edit existing authorized campaign data; uploaded jobs wait. With an AI provider offline, transcript review, manual world edits and explorer remain functional.
+- Correct a fictional name once, explicitly save a contextual lexicon hint, ingest another session and confirm the same entity ID is reused; do not replace unrelated homophones.
+- Correct a source after analysis; show stale proposal/evidence state, retain the prior approved revision, and do not silently rewrite canon. Targeted analysis may regenerate proposals without rerunning audio.
+- Change an item's holder via a later event, then view an earlier session to see the earlier holder. Correct an earlier attribution and confirm the history changes by revision, not a fabricated later event.
+- An invited player edits a shared description or relationship; another user sees the update, actor and revision, and no AI call occurs. Conflicting edits are detected. AI-generated changes follow a separate human review path.
+- Reprocess the same source and import retries without duplicating entities or events, losing corrections or publishing unapproved proposals.
+- Search, graph edges, audio, summaries, exports and AI context all enforce the same audience boundaries. Private DM notes must not leak through indirect links or generated text.
+
+## MySQL migration engineering notes
+
+Use explicit transactional domain operations and migrations rather than scattering backend-specific SQL. Audit SQLite-specific SQL, row factories, transaction modes, upsert syntax, JSON handling, date handling, case/collation behavior and implicit ID assumptions. Choose a compatible MySQL driver and migration approach after inspecting existing code; do not impose an ORM or web framework rewrite as a prerequisite. Use InnoDB, utf8mb4 and a deliberate collation. Preserve case/diacritic-sensitive canonical identities where necessary; searchable aliases may have separate normalized keys. Keep database secrets outside Git. Test atomic lease claims with concurrent workers, idempotent completion, expected-revision edits, foreign keys and rollback. Verify query plans for session/segment lookup and later campaign/entity/evidence indexes. Avoid deploying migrations that require resetting the library.
+
+## Status and authority of this revision
+
+v0.5 records the owner's clarified single-product vision and MySQL direction, retaining the existing detailed functional requirements. The PR implementation is the baseline for ingestion; aspirational layers are not claimed complete. Existing source paths such as adventure-log/server.py may remain compatibility launchers until a deliberate cleanup. Do not split repositories or create a separate Adventure Log application. Changes to persistence, runtime deployment or application code require separate implementation work.

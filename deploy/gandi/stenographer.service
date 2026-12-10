@@ -1,0 +1,23 @@
+[Unit]
+Description=Stenographer web and queue
+After=network.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@ROOT@/web-current
+ExecStart=@ROOT@/venv/bin/python -m stenographer.web --port 18766 --public-origin https://@HOST@ --data-dir @ROOT@/production --worker-token-file @ROOT@/production/worker.token --storage-limit-gib 4
+Restart=on-failure
+RestartSec=4
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=@ROOT@/production
+Environment=PYTHONDONTWRITEBYTECODE=1
+MemoryMax=192M
+OOMScoreAdjust=500
+
+[Install]
+WantedBy=multi-user.target
