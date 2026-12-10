@@ -1,0 +1,273 @@
+"""Run the local Stenographer transcript library on the loopback interface."""
+
+import argparse
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import sqlite3
+import sys
+from urllib.parse import unquote
+
+APP = Path(__file__).resolve().parent
+ROOT = APP.parent
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+
+from audio import AUDIO_TYPES, MAX_AUDIO_BYTES, attach_audio, byte_range, recording_path
+from jobs import Jobs
+from library import Conflict, Library, Missing, require_id
+from shared.session_package import PackageError
+
+
+FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
+
+
+class LocalServer(ThreadingHTTPServer):
+    def __init__(self, port, library, worker_python=ROOT / ".venv/bin/python"):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.library = library
+        self.jobs = Jobs(library, library.database.parent / "audio-jobs", worker_python)
+        self.host = f"127.0.0.1:{self.server_port}"
+        self.origin = f"http://{self.host}"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(20)
+        super().setup()
+
+    def log_message(self, _template, *_args):
+        pass
+
+    def send_data(self, status, body, content_type):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none';")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def respond(self, status, data):
+        self.send_data(status, json.dumps(data, ensure_ascii=True).encode(), "application/json; charset=utf-8")
+
+    def trusted_host(self):
+        if self.headers.get_all("Host") == [self.server.host]:
+            return True
+        self.respond(HTTPStatus.FORBIDDEN, {"error": "Open Stenographer at its 127.0.0.1 address."})
+        return False
+
+    def do_GET(self):
+        if not self.trusted_host():
+            return
+        try:
+            if self.path in FILES:
+                filename, content_type = FILES[self.path]
+                self.send_data(HTTPStatus.OK, (APP / "static" / filename).read_bytes(), content_type)
+                return
+            if self.path == "/api/library":
+                self.respond(HTTPStatus.OK, {
+                    "campaign_id": self.server.library.campaign_id,
+                    "sessions": self.server.library.sessions(),
+                    "characters": self.server.library.characters(),
+                    "trash": self.server.library.trash(),
+                })
+                return
+            if self.path == "/api/jobs":
+                self.respond(HTTPStatus.OK, {"jobs": self.server.jobs.list()})
+                return
+            if self.path.startswith("/api/sessions/"):
+                route = self.path.removeprefix("/api/sessions/").split("/")
+                if len(route) == 2 and route[1] == "audio":
+                    self.send_audio(route[0])
+                    return
+                if len(route) == 4 and route[1] == "segments" and route[3] == "history":
+                    self.respond(HTTPStatus.OK, self.server.library.segment_history(route[0], route[2]))
+                    return
+                if len(route) == 1:
+                    session = self.server.library.transcript(route[0])
+                    if session is not None:
+                        session["audio_available"] = self.audio_path(route[0]) is not None
+                        self.respond(HTTPStatus.OK, session)
+                        return
+            self.respond(HTTPStatus.NOT_FOUND, {"error": "This page or session was not found."})
+        except Missing as error:
+            self.respond(HTTPStatus.NOT_FOUND, {"error": str(error)})
+        except PackageError as error:
+            self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+        except (sqlite3.Error, OSError):
+            self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
+
+    def audio_path(self, session_id):
+        return (recording_path(self.server.library, self.server.jobs.directory, session_id)
+                or self.server.jobs.saved_audio(session_id))
+
+    def send_audio(self, session_id):
+        if self.headers.get("Sec-Fetch-Site") in ("same-site", "cross-site"):
+            self.respond(HTTPStatus.FORBIDDEN, {"error": "Open the recording in Stenographer."})
+            return
+        path = self.audio_path(session_id)
+        if path is None or path.suffix.lower() not in AUDIO_TYPES:
+            raise Missing("This session has no attached recording.")
+        with path.open("rb") as audio:
+            size = os.fstat(audio.fileno()).st_size
+            start, end = 0, size - 1
+            requested = self.headers.get("Range")
+            status = HTTPStatus.OK
+            if requested:
+                try:
+                    start, end = byte_range(requested, size)
+                except ValueError:
+                    self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                status = HTTPStatus.PARTIAL_CONTENT
+            self.send_response(status)
+            self.send_header("Content-Type", AUDIO_TYPES[path.suffix.lower()])
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if requested:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            audio.seek(start)
+            remaining = end - start + 1
+            try:
+                while remaining:
+                    block = audio.read(min(remaining, 256 * 1024))
+                    if not block:
+                        break
+                    self.wfile.write(block)
+                    remaining -= len(block)
+            except (ConnectionError, socket.timeout):
+                return
+
+    def content_length(self, limit):
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get("Transfer-Encoding") or len(lengths) != 1:
+            raise PackageError("The request must include one content length.")
+        length = lengths[0]
+        if not length.isascii() or not length.isdigit() or len(length) > 10:
+            raise PackageError("Invalid request length.")
+        length = int(length)
+        if not 0 < length <= limit:
+            raise PackageError("The request is empty or exceeds the size limit.")
+        return length
+
+    def read_body(self, limit):
+        length = self.content_length(limit)
+        body = self.rfile.read(length)
+        if len(body) != length:
+            raise PackageError("The request ended before the body was received.")
+        return body
+
+    def read_object(self, limit=4096):
+        if self.headers.get_content_type() != "application/json":
+            raise PackageError("Expected a JSON request.")
+        data = json.loads(self.read_body(limit))
+        if not isinstance(data, dict):
+            raise PackageError("Expected a JSON object.")
+        return data
+
+    def do_POST(self):
+        if not self.trusted_host():
+            return
+        if self.headers.get_all("Origin") != [self.server.origin]:
+            self.respond(HTTPStatus.FORBIDDEN, {"error": "Requests must come from the local Stenographer page."})
+            return
+        try:
+            if self.path == "/api/jobs":
+                if self.headers.get_content_type() != "application/octet-stream":
+                    raise PackageError("Choose an audio file to upload.")
+                hint = self.headers.get("X-Speaker-Count", "")
+                if hint and (not hint.isascii() or not hint.isdigit() or len(hint) > 3):
+                    raise PackageError("Enter a speaker count from 1 to 100, or leave it blank for Auto.")
+                job = self.server.jobs.upload(
+                    self.rfile, self.content_length(MAX_AUDIO_BYTES), unquote(self.headers.get("X-Audio-Name", "")),
+                    int(hint) if hint else None, self.headers.get("X-Processing-Profile", "gpu"),
+                )
+                self.respond(HTTPStatus.ACCEPTED, job)
+                return
+
+            library = self.server.library
+            if self.path.startswith("/api/sessions/") and self.path.endswith("/audio"):
+                if self.headers.get_content_type() != "application/octet-stream":
+                    raise PackageError("Choose the original audio to attach.")
+                session_id = self.path.removeprefix("/api/sessions/").removesuffix("/audio")
+                attach_audio(library, self.server.jobs.directory, session_id, self.rfile,
+                             self.content_length(MAX_AUDIO_BYTES), unquote(self.headers.get("X-Audio-Name", "")))
+                self.respond(HTTPStatus.OK, {"audio_available": True})
+                return
+            if self.path == "/api/dialogue":
+                self.respond(HTTPStatus.OK, library.revise_dialogue(self.read_object(128 * 1024)))
+                return
+            actions = {
+                "/api/sessions/trash": lambda data: library.move_to_trash(require_id(data.get("id"))),
+                "/api/sessions/restore": lambda data: library.restore(require_id(data.get("id"))),
+                "/api/characters": library.save_character,
+                "/api/assignments": library.assign_character,
+                "/api/jobs/start": lambda data: self.server.jobs.prepare_waiting(data.get("id")),
+                "/api/jobs/retry": lambda data: self.server.jobs.retry(data.get("id")),
+                "/api/jobs/save": lambda data: self.server.jobs.save_result(data.get("id")),
+            }
+            if self.path in actions:
+                self.respond(HTTPStatus.OK, actions[self.path](self.read_object()))
+                return
+            self.respond(HTTPStatus.NOT_FOUND, {"error": "Unknown action."})
+        except Missing as error:
+            self.respond(HTTPStatus.NOT_FOUND, {"error": str(error)})
+        except Conflict as error:
+            self.respond(HTTPStatus.CONFLICT, {"error": str(error)})
+        except PackageError as error:
+            self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+        except (UnicodeError, ValueError, RecursionError):
+            self.respond(HTTPStatus.BAD_REQUEST, {"error": "Invalid request."})
+        except (socket.timeout, sqlite3.Error, OSError):
+            self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not complete the request."})
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
+    parser.add_argument("--worker-python", type=Path, default=ROOT / ".venv/bin/python")
+    parser.add_argument("--no-worker", action="store_true", help="Store uploads and browse the library without running transcription.")
+    args = parser.parse_args()
+    library = Library(args.data_dir.expanduser() / "library.sqlite3")
+    def interrupt(_signum, _frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    with LocalServer(args.port, library, args.worker_python.expanduser().absolute()) as server:
+        try:
+            if not args.no_worker:
+                server.jobs.start()
+        except Conflict as error:
+            parser.exit(1, f"{error}\n")
+        print(f"Stenographer is ready at {server.origin}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.jobs.stop()
+
+
+if __name__ == "__main__":
+    main()

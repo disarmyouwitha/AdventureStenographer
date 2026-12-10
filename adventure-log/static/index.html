@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Stenographer</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      Stenographer
+    </a>
+    <div class="sidebar-heading">
+      <h2>Sessions</h2>
+      <span id="session-count"></span>
+    </div>
+    <nav id="sessions" aria-label="Saved sessions"></nav>
+    <p id="empty-sessions" class="muted">Your saved transcripts will appear here.</p>
+    <nav class="workspace-nav" aria-label="Workspace">
+      <a href="#queue">Transcription queue <span id="queue-count"></span></a>
+      <a href="#characters">Characters</a>
+      <a href="#trash">Trash</a>
+    </nav>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <span id="location">Session library</span>
+      <a class="primary action" href="#upload">Upload audio</a>
+    </header>
+    <main id="main">
+      <p id="notice" class="notice" role="status" hidden></p>
+      <section id="upload-view" aria-labelledby="upload-title">
+        <div class="page-heading">
+          <h1 id="upload-title">Upload a recording</h1>
+          <p>Upload your recording, then click Transcribe in the queue when you’re ready.</p>
+        </div>
+        <form class="card audio-form" id="audio-form">
+          <div class="audio-drop" id="audio-drop">
+            <strong id="audio-name">Drop audio here</strong>
+            <label class="secondary file-button" for="audio-file">Choose audio</label>
+            <input id="audio-file" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" class="sr-only">
+          </div>
+          <div class="filters">
+            <label for="audio-speakers">Speaker count <input id="audio-speakers" type="number" min="1" max="100" step="1" placeholder="Auto"></label>
+            <label for="audio-profile">Processing profile <select id="audio-profile"><option value="gpu">GPU · Large v3</option><option value="cpu">CPU · Small</option></select></label>
+          </div>
+          <button class="primary" id="queue-audio" type="submit" disabled>Upload to queue</button>
+          <p id="upload-status" class="muted" role="status" hidden></p>
+        </form>
+      </section>
+      <section id="queue-view" aria-labelledby="queue-title" hidden>
+        <div class="page-heading"><h1 id="queue-title">Transcription queue</h1><p>Uploads wait here until you click Transcribe. Started jobs continue on Wintermute.</p></div>
+        <div id="job-list" class="records"></div>
+      </section>
+      <section id="characters-view" aria-labelledby="characters-title" hidden>
+        <div class="page-heading"><h1 id="characters-title">Characters</h1></div>
+        <form class="card" id="character-form">
+          <label for="character-name">Character name</label>
+          <input id="character-name" maxlength="120" autocomplete="off" required>
+          <div class="toolbar">
+            <button class="primary" id="save-character" type="submit">Add character</button>
+            <button class="secondary" id="cancel-character" type="button" hidden>Cancel edit</button>
+          </div>
+        </form>
+        <div id="character-list" class="records separated"></div>
+      </section>
+      <section id="trash-view" aria-labelledby="trash-title" hidden>
+        <div class="page-heading"><h1 id="trash-title">Trash</h1><p>Restore a session with its transcript and character assignments.</p></div>
+        <div id="trash-list" class="records"></div>
+      </section>
+      <section id="transcript-view" aria-labelledby="transcript-title" hidden>
+        <div class="page-heading">
+          <h1 id="transcript-title" tabindex="-1"></h1>
+          <p id="transcript-meta"></p>
+          <div class="toolbar transcript-actions">
+            <button id="map-speakers" class="secondary" type="button">Assign speakers</button>
+            <button id="trash-session" class="subtle danger" type="button">Move to Trash</button>
+          </div>
+        </div>
+        <section class="card recording-player" aria-labelledby="recording-title">
+          <h2 id="recording-title">Session recording</h2>
+          <div id="player-controls" hidden>
+            <audio id="recording" controls preload="metadata"></audio>
+            <div class="toolbar playback-options">
+              <label for="playback-speed">Speed</label>
+              <select id="playback-speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+              <label class="check"><input id="play-line" type="checkbox"> Play only the selected line</label>
+            </div>
+          </div>
+          <div id="audio-unavailable" hidden>
+            <p class="muted">Attach the original recording to play audio from transcript timestamps.</p>
+            <label class="secondary file-button" for="attach-file">Attach recording</label>
+            <input id="attach-file" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" class="sr-only">
+          </div>
+        </section>
+        <section id="speaker-mappings" class="card separated" aria-labelledby="speaker-map-title" hidden>
+          <h2 id="speaker-map-title">Session speaker defaults</h2>
+          <p class="muted">Set a default character for a detected voice. Individual lines can override it.</p>
+          <div id="mapping-list" class="records"></div>
+        </section>
+        <div class="filters">
+          <label for="search">Search transcript
+            <input id="search" type="search" placeholder="Search dialogue">
+          </label>
+          <label for="speakers">Speaker
+            <select id="speakers"></select>
+          </label>
+          <label for="character-filter">Character
+            <select id="character-filter"></select>
+          </label>
+        </div>
+        <form id="jump-form" class="toolbar separated">
+          <label for="jump-time">Jump to timestamp</label>
+          <input id="jump-time" placeholder="HH:MM:SS" size="12" required>
+          <button class="secondary" type="submit">Jump</button>
+        </form>
+        <p id="match-count" class="muted match-count" role="status"></p>
+        <div id="transcript-lines" class="lines transcript"></div>
+        <button id="more" class="secondary more" type="button" hidden>Show more</button>
+      </section>
+      <dialog id="dialogue-editor" aria-labelledby="edit-title">
+        <form id="dialogue-form">
+          <h2 id="edit-title">Edit dialogue</h2>
+          <label for="edit-text">Dialogue</label>
+          <textarea id="edit-text" rows="5" maxlength="10000" required></textarea>
+          <details><summary>Original transcription and revision history</summary>
+            <div id="dialogue-history" class="records separated"></div>
+          </details>
+          <p id="edit-notice" class="muted" role="status" hidden></p>
+          <div class="toolbar">
+            <button class="primary" id="save-dialogue" type="submit">Save dialogue</button>
+            <button class="secondary" id="close-editor" type="button">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  </div>
+</body>
+</html>
