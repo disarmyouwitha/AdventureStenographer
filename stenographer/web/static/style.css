@@ -18,7 +18,7 @@ button:disabled { cursor: default; opacity: .48; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .sidebar { background: #efefe9; padding: 28px 18px; border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 11px; color: #202820; font-weight: 720; font-size: 1.1rem; text-decoration: none; padding: 0 7px; }
-.brand-mark { display: flex; flex-direction: column; justify-content: center; gap: 3px; align-items: center; width: 30px; height: 32px; border-radius: 6px; background: var(--accent); }
+.brand-mark { display: flex; flex-shrink: 0; flex-direction: column; justify-content: center; gap: 3px; align-items: center; width: 30px; height: 32px; border-radius: 6px; background: var(--accent); }
 .brand-mark i { width: 12px; height: 1px; background: #f6f6ef; }
 .brand-mark i:last-child { width: 8px; margin-right: 4px; }
 .sidebar-heading { display: flex; justify-content: space-between; align-items: baseline; padding: 0 8px; margin-top: 42px; }

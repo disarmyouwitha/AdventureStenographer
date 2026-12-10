@@ -7,7 +7,7 @@ let sessionSequence = 0;
 async function api(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Stenographer could not complete the request.");
+  if (!response.ok) throw new Error(data.error || "Adventure Stenographer could not complete the request.");
   return data;
 }
 
