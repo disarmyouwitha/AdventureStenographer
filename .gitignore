@@ -1,0 +1,42 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+secrets/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.echoes-whisper/
+.pytest_cache/
+# Frontend
+node_modules/
+dist/
+# Private runtime data
+audio/
+data/
+recordings/
+transcripts/
+outputs/
+output/
+imports/
+exports/
+models/
+*.mp3
+*.wav
+*.m4a
+*.flac
+*.ogg
+*.opus
+*.mp4
+*.srt
+*.vtt
+*.adventure
+*.db
+*.sqlite*
+*.log
+.DS_Store
