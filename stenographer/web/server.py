@@ -16,13 +16,14 @@ import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Lock
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
 from ..persistence.database import DatabaseError, MySQL
-from ..world.model import World
+from ..world.model import World, number
+from ..world.semantic import Semantic
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError
 from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
 
@@ -33,6 +34,7 @@ ROOT = APP.parent.parent
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/review.js": ("review.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 
@@ -43,6 +45,7 @@ class LocalServer(ThreadingHTTPServer):
         self.library = library
         self.jobs = Jobs(library, library.database.parent / "audio-jobs")
         self.world = World(library) if world else None
+        self.semantic = Semantic(self.world) if self.world else None
         self.worker_token = worker_token
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
@@ -135,6 +138,20 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/world" and self.world_available(actor):
                 self.respond(HTTPStatus.OK, self.server.world.roster())
                 return
+            if self.path.startswith("/api/world/review") and self.world_available(actor):
+                review = urlsplit(self.path)
+                if review.path == "/api/world/review":
+                    filters = parse_qs(review.query)
+                    page = filters.get("page", ["0"])[0]
+                    if not re.fullmatch(r"[0-9]{1,7}", page):
+                        raise PackageError("Invalid review page.")
+                    status = filters.get("status", ["open"])[0]
+                    self.respond(HTTPStatus.OK, self.server.semantic.review_queue(status, int(page)))
+                    return
+                if review.path.startswith("/api/world/review/"):
+                    ident = review.path.removeprefix("/api/world/review/")
+                    self.respond(HTTPStatus.OK, self.server.semantic.review_detail(ident))
+                    return
             if self.path.startswith("/api/world/entities/") and self.world_available(actor):
                 ident = require_id(self.path.removeprefix("/api/world/entities/"))
                 self.respond(HTTPStatus.OK, self.server.world.detail(ident))
@@ -319,6 +336,15 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     self.server.upload_lock.release()
                 self.respond(HTTPStatus.OK, {"audio_available": True})
+                return
+            if self.path == "/api/world/review/decision" and self.world_available(actor):
+                data = self.read_object(16 * 1024)
+                target = self.server.semantic.decide(
+                    data.get("id"), data.get("decision"), actor=actor, reason=data.get("reason", ""),
+                    context_revision=data.get("context_revision"), decision_revision=number(data.get("decision_revision")),
+                    replace=data.get("replace"),
+                )
+                self.respond(HTTPStatus.OK, {"target_id": target})
                 return
             if self.path == "/api/world/events/correct" and self.world_available(actor):
                 data = self.read_object()

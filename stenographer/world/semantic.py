@@ -18,6 +18,16 @@ def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
 
+IDENTITIES = {"item_id", "giver_id", "recipient_id", "subject_id", "object_id", "player_id"}
+EDITABLE = {
+    "entity": {"name", "description", "player_id"},
+    "event": {"title", "item_id", "giver_id", "recipient_id"},
+    "relationship": {"subject_id", "object_id", "state"},
+}
+REVIEW_FILTERS = {"open": ("pending", "deferred"), "accepted": ("accepted",), "rejected": ("rejected",)}
+REVIEW_PAGE_SIZE = 24
+
+
 class Semantic:
     def __init__(self, world):
         self.world = world
@@ -25,6 +35,13 @@ class Semantic:
     @property
     def id(self):
         return self.world.id
+
+    def _visible_entities(self, db, sequence):
+        return [dict(row) for row in db.execute(
+            """SELECT e.id, e.kind, e.name, e.character_role, e.player_id FROM world_entities e
+               LEFT JOIN world_sessions s ON e.campaign_id=s.campaign_id AND e.introduced_session_id=s.id
+               WHERE e.campaign_id=? AND (e.introduced_session_id IS NULL OR s.sequence <= ?)
+               ORDER BY lower(e.name), e.id""", (self.id, sequence))]
 
     def _context(self, db, session_id, segment_ids):
         session = self.world._session(db, session_id)
@@ -67,11 +84,7 @@ class Semantic:
                LEFT JOIN world_sessions s ON t.campaign_id=s.campaign_id AND t.session_id=s.id
                WHERE t.campaign_id=? AND (t.session_id IS NULL OR s.sequence <= ?) ORDER BY t.term_key, t.id""",
             (self.id, session["sequence"]))]
-        candidates = [dict(row) for row in db.execute(
-            """SELECT e.id, e.kind, e.name, e.character_role, e.player_id FROM world_entities e
-               LEFT JOIN world_sessions s ON e.campaign_id=s.campaign_id AND e.introduced_session_id=s.id
-               WHERE e.campaign_id=? AND (e.introduced_session_id IS NULL OR s.sequence <= ?) ORDER BY e.id""",
-            (self.id, session["sequence"]))]
+        candidates = self._visible_entities(db, session["sequence"])
         visible = {row["id"] for row in candidates}
         for segment in selected:
             segment["workshop_character_id"] = segment["portrayed_character_id"]
@@ -148,10 +161,9 @@ class Semantic:
             "event": {"kind", "title", "item_id", "giver_id", "recipient_id", "at_ms", "ordinal"},
             "relationship": {"subject_id", "predicate", "object_id", "state"},
         }[kind]
-        identity_fields = {"item_id", "giver_id", "recipient_id", "subject_id", "object_id", "player_id"}
         if (not isinstance(payload, dict) or set(payload) - fields or not isinstance(anchors, list)
                 or not 1 <= len(anchors) <= 12 or not isinstance(unresolved, dict)
-                or set(unresolved) - fields.intersection(identity_fields)):
+                or set(unresolved) - fields.intersection(IDENTITIES)):
             raise PackageError("Invalid proposal fields or evidence.")
         for field, mention in unresolved.items():
             if payload.get(field) is not None:
@@ -160,14 +172,10 @@ class Semantic:
         if uncertainty != "":
             text(uncertainty, 1000)
         references = set()
-        for field in fields.intersection(identity_fields):
+        for field in fields.intersection(IDENTITIES):
             if payload.get(field) is not None:
                 references.add(require_id(payload[field]))
-        visible = db.execute("""SELECT e.id FROM world_entities e LEFT JOIN world_sessions s
-                              ON e.campaign_id=s.campaign_id AND e.introduced_session_id=s.id
-                              WHERE e.campaign_id=? AND (e.introduced_session_id IS NULL OR s.sequence <= ?)""",
-                             (self.id, context["sequence"]))
-        if not references <= {row[0] for row in visible}:
+        if not references <= {row["id"] for row in self._visible_entities(db, context["sequence"])}:
             raise PackageError("Canonical references must belong to this campaign and narrative context.")
         evidence = []
         for entry in anchors:
@@ -231,10 +239,85 @@ class Semantic:
                 row["context_changed"] = current[0] != run[0]
             return result
 
-    def decide(self, ident, decision, *, actor, reason, context_revision, replace=None):
+    def review_queue(self, status, page):
+        statuses = REVIEW_FILTERS[choice(status, REVIEW_FILTERS)]
+        page = number(page, 1_000_000)
+        alternatives = ", ".join("?" for _ in statuses)
+        with closing(self.world.library.connect()) as db:
+            rows = db.execute(
+                f"""SELECT p.id, p.kind, p.status, p.payload, p.needs_review, s.title AS session_title
+                    FROM world_proposals p JOIN world_runs r ON r.campaign_id=p.campaign_id AND r.id=p.run_id
+                    JOIN world_sessions s ON s.campaign_id=r.campaign_id AND s.id=r.session_id
+                    WHERE p.campaign_id=? AND p.status IN ({alternatives})
+                    ORDER BY s.sequence DESC, p.id LIMIT ? OFFSET ?""",
+                (self.id, *statuses, REVIEW_PAGE_SIZE + 1, page * REVIEW_PAGE_SIZE),
+            ).fetchall()
+        entries = []
+        for row in rows[:REVIEW_PAGE_SIZE]:
+            entry = dict(row)
+            payload = json.loads(entry.pop("payload"))
+            entry["title"] = payload.get("title") or payload.get("name") or payload["predicate"].replace("_", " ").capitalize()
+            entries.append(entry)
+        return {"entries": entries, "has_more": len(rows) > REVIEW_PAGE_SIZE}
+
+    def _review_choices(self, kind, payload):
+        if kind == "event":
+            return {"item_id": {"item"}, "giver_id": {"character"}, "recipient_id": {"character"}}
+        if kind == "entity":
+            return {"player_id": {"player"}}
+        subjects, objects = PREDICATES[payload["predicate"]]
+        return {"subject_id": subjects, "object_id": objects}
+
+    def review_detail(self, ident):
+        ident = require_id(ident)
+        with closing(self.world.library.connect()) as db:
+            db.execute("BEGIN")
+            row = db.execute(
+                """SELECT p.id, p.kind, p.payload, p.status, p.uncertainty, p.needs_review, r.extractor,
+                          r.context_revision AS staged_context_revision, s.id AS session_id, s.sequence,
+                          s.title AS session_title, c.revision AS context_revision
+                   FROM world_proposals p JOIN world_runs r ON r.campaign_id=p.campaign_id AND r.id=p.run_id
+                   JOIN world_sessions s ON s.campaign_id=r.campaign_id AND s.id=r.session_id
+                   JOIN world_campaigns c ON c.id=p.campaign_id
+                   WHERE p.campaign_id=? AND p.id=?""", (self.id, ident),
+            ).fetchone()
+            if row is None:
+                raise Missing("This proposal is outside the campaign world.")
+            detail = dict(row)
+            payload = detail["payload"] = json.loads(row["payload"])
+            uncertainty = detail["uncertainty"] = json.loads(row["uncertainty"])
+            entities = {entity["id"]: {"id": entity["id"], "name": entity["name"], "kind": entity["kind"]}
+                        for entity in self._visible_entities(db, row["sequence"])}
+            detail["evidence"] = self.world._citations(db, "proposal", ident, 0)
+            fields = (payload.keys() | uncertainty["unresolved"].keys()) & EDITABLE[row["kind"]]
+            detail["editable"] = sorted(fields)
+            detail["references"] = {field: entities.get(payload[field]) for field in payload.keys() & IDENTITIES}
+            detail["choices"] = {
+                field: [entity for entity in entities.values() if entity["kind"] in kinds]
+                for field, kinds in self._review_choices(row["kind"], payload).items() if field in fields
+            }
+            detail["ownership"] = None
+            if row["kind"] == "event" and payload.get("item_id"):
+                position = (row["sequence"], payload["at_ms"], payload.get("ordinal", 0))
+                prior = [event for event in self.world._item_events(db, payload["item_id"])
+                         if (event["sequence"], event["at_ms"], event["ordinal"]) < position]
+                ownership = self.world._project(prior)
+                detail["ownership"] = {"state": ownership["ownership_state"],
+                                       "holder": entities.get(ownership["holder_id"]),
+                                       "needs_review": any(event["needs_review"] for event in prior)}
+            detail["decisions"] = [dict(item) for item in db.execute(
+                """SELECT revision, decision, actor, reason, target_id, decided_at FROM world_decisions
+                   WHERE campaign_id=? AND proposal_id=? ORDER BY revision DESC""", (self.id, ident))]
+            detail["decision_revision"] = detail["decisions"][0]["revision"] if detail["decisions"] else 0
+            return detail
+
+    def decide(self, ident, decision, *, actor, reason, context_revision, replace=None, decision_revision=None):
         """Only the caller's human review path can publish canonical records."""
-        actor, reason = text(actor, 120), text(reason, 1000)
+        actor = text(actor, 120)
         choice(decision, {"accepted", "rejected", "deferred"})
+        reason = "" if reason == "" and decision != "accepted" else text(reason, 1000)
+        if replace is not None and decision != "accepted":
+            raise PackageError("Only an approval can include edits.")
         with closing(self.world.library.connect()) as db, db:
             row = db.execute("""SELECT p.*, r.session_id FROM world_proposals p JOIN world_runs r
                               ON r.campaign_id=p.campaign_id AND r.id=p.run_id WHERE p.campaign_id=? AND p.id=?""",
@@ -246,6 +329,10 @@ class Semantic:
             context = db.execute("SELECT revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()[0]
             if number(context_revision) != context:
                 raise Conflict("Review the current campaign context before deciding.")
+            previous = db.execute("SELECT COALESCE(max(revision), 0) FROM world_decisions WHERE campaign_id=? AND proposal_id=?",
+                                  (self.id, ident)).fetchone()[0]
+            if decision_revision is not None and number(decision_revision) != previous:
+                raise Conflict("Another reviewer acted on this proposal. Open its latest decision first.")
             target = None
             if decision == "accepted":
                 if row["needs_review"]:
@@ -258,9 +345,14 @@ class Semantic:
                 if unresolved and (not isinstance(replace, dict) or any(replace.get(field) is None for field in unresolved)):
                     raise PackageError("Resolve uncertain identities explicitly before approving.")
                 if replace is not None:
-                    if not isinstance(replace, dict) or set(replace) - (set(payload) | set(unresolved)):
-                        raise PackageError("Review edits must use proposal fields.")
+                    editable = (payload.keys() | unresolved.keys()) & EDITABLE[row["kind"]]
+                    if not isinstance(replace, dict) or set(replace) - editable:
+                        raise PackageError("Review edits must use editable proposal fields.")
                     payload.update(replace)
+                session = self.world._session(db, row["session_id"])
+                visible = {item["id"] for item in self._visible_entities(db, session["sequence"])}
+                if any(payload.get(field) is not None and require_id(payload[field]) not in visible for field in IDENTITIES):
+                    raise PackageError("Select identities available in this session's narrative context.")
                 evidence = self.world._citations(db, "proposal", ident, 0)
                 evidence = [{key: entry[key] for key in ("segment_id", "segment_revision", "run_id")} for entry in evidence]
                 for entry in evidence:
@@ -278,8 +370,6 @@ class Semantic:
                 else:
                     target = self.world._write_assertion(db, data, actor, reason)
                 self.world._touch(db)
-            previous = db.execute("SELECT COALESCE(max(revision), 0) FROM world_decisions WHERE campaign_id=? AND proposal_id=?",
-                                  (self.id, ident)).fetchone()[0]
             db.execute("INSERT INTO world_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                        (self.id, ident, previous + 1, decision, actor, reason, target, now()))
             db.execute("UPDATE world_proposals SET status=? WHERE campaign_id=? AND id=?", (decision, self.id, ident))

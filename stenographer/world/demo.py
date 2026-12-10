@@ -89,7 +89,7 @@ def seed(library):
     return world, sessions, entities
 
 
-def demo(library):
+def demo(library, *, pending_transfer=False):
     world, sessions, _ = seed(library)
     semantic = Semantic(world)
     for ident in sessions.values():
@@ -97,7 +97,7 @@ def demo(library):
         context = semantic.context(ident, [entry["id"] for entry in transcript["segments"]])
         run = semantic.stage(context, "fixture-rules-v1", mock_extract(context))
         # These authored decisions apply exclusively to the isolated demo.
-        if context["sequence"] < 3:
+        if context["sequence"] == 1 or (context["sequence"] == 2 and not pending_transfer):
             proposal, = semantic.proposals(run)
             options = {"giver_id": next(row["id"] for row in world.roster()["characters"] if row["name"] == "Ivo")}
             semantic.decide(proposal["id"], "accepted", actor="Synthetic fixture",
@@ -108,9 +108,11 @@ def demo(library):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("new_data_directory", type=Path)
-    path = parser.parse_args().new_data_directory.expanduser()
+    parser.add_argument("--pending-transfer", action="store_true", help="Leave the ambiguous transfer in the review queue.")
+    args = parser.parse_args()
+    path = args.new_data_directory.expanduser()
     path.mkdir(mode=0o700, parents=True, exist_ok=False)
-    demo(Library(path / "library.sqlite3"))
+    demo(Library(path / "library.sqlite3"), pending_transfer=args.pending_transfer)
     print("Created the isolated synthetic Signal at Low Tide campaign.")
 
 

@@ -25,6 +25,7 @@ async function refreshLibrary() {
   state.trash = data.trash;
   state.worldEnabled = Boolean(data.world_enabled);
   byId("world-link").hidden = !state.worldEnabled;
+  byId("review-link").hidden = !state.worldEnabled;
   renderNavigation();
   renderCharacters();
   renderTrash();
@@ -54,7 +55,7 @@ function showView(view) {
 
 function setView(view) {
   const labels = { upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
-    trash: "Trash", transcript: "Transcript", world: "World" };
+    trash: "Trash", transcript: "Transcript", review: "Review", world: "World" };
   state.view = view;
   for (const name of Object.keys(labels)) byId(`${name}-view`).hidden = name !== view;
   byId("location").textContent = labels[view];
@@ -183,6 +184,8 @@ function navigate() {
   if (id) {
     const line = params.get("line");
     openSession(id, line ? { line, run: params.get("run") } : null);
+  } else if (state.worldEnabled && params.has("review")) {
+    openReview(params);
   } else if (state.worldEnabled && (route === "world" || params.has("world"))) {
     openWorld(params.get("world"));
   } else showView(["characters", "queue", "trash"].includes(route) ? route : "upload");

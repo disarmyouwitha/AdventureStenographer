@@ -1,8 +1,10 @@
 """Exercise the synthetic world and its human review boundary on either backend."""
 
 from contextlib import closing
+from http.client import HTTPConnection
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 import json
 import os
 import unittest
@@ -137,9 +139,6 @@ class WorldTests(unittest.TestCase):
 
     def test_public_proxy_identity_cannot_access_world(self):
         with LocalServer(0, self.library, public_origin="https://example.test", world=True) as server:
-            from threading import Thread
-            from http.client import HTTPConnection
-
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             self.addCleanup(thread.join)
@@ -152,3 +151,57 @@ class WorldTests(unittest.TestCase):
                             self.assertEqual(response.status, status)
             finally:
                 server.shutdown()
+
+    def test_review_api_requires_current_human_decision_and_scoped_identities(self):
+        first, = self.semantic.proposals(self.stage(self.scene(1)))
+        self.accept(first)
+        proposal, = self.semantic.proposals(self.stage(self.scene(2)))
+        ident = proposal["id"]
+        future = self.world.add_entity({"kind": "character", "name": "Future visitor", "character_role": "npc",
+                                        "session_id": self.sessions[3]})
+        with LocalServer(0, self.library, public_origin="https://review.example", world=True) as server:
+            thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
+            thread.start()
+
+            def request(path, method="GET", data=None, *, actor="reviewer", origin=server.origin):
+                headers = {"Host": server.host, "X-Stenographer-User": actor, "Origin": origin,
+                           "Content-Type": "application/json"}
+                with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
+                    conn.request(method, "/api/world/review" + path, json.dumps(data) if data is not None else None, headers)
+                    with conn.getresponse() as response:
+                        return response.status, json.load(response)
+
+            try:
+                self.assertEqual(request("", actor="public")[0], 404)
+                status, queue = request("?status=open&page=0")
+                self.assertEqual(status, 200)
+                self.assertEqual([entry["id"] for entry in queue["entries"]], [ident])
+                status, detail = request("/" + ident)
+                self.assertEqual(status, 200)
+                self.assertTrue(detail["evidence"])
+                self.assertEqual(detail["ownership"]["holder"]["id"], self.entities["Ivo"])
+                self.assertNotIn(future, {choice["id"] for choice in detail["choices"]["giver_id"]})
+                decision = {"id": ident, "decision": "deferred", "context_revision": detail["context_revision"],
+                            "decision_revision": detail["decision_revision"]}
+                self.assertEqual(request("/decision", "POST", decision, actor="public")[0], 404)
+                self.assertEqual(request("/decision", "POST", decision, origin="https://unsafe.test")[0], 403)
+                self.assertEqual(request("/decision", "POST", decision)[0], 200)
+                self.assertEqual(request("/decision", "POST", decision)[0], 409)
+                decision.update(decision="accepted", decision_revision=1, reason="Confirmed with the table.",
+                                actor="fake body actor")
+                self.assertEqual(request("/decision", "POST", decision)[0], 400)
+                decision["replace"] = {"giver_id": future}
+                self.assertEqual(request("/decision", "POST", decision)[0], 400)
+                decision["replace"] = {"giver_id": self.entities["Ivo"], "at_ms": 0}
+                self.assertEqual(request("/decision", "POST", decision)[0], 400)
+                decision["replace"] = {"giver_id": self.entities["Ivo"], "title": "Ivo lends the compass to Mira"}
+                self.assertEqual(request("/decision", "POST", decision)[0], 200)
+                status, detail = request("/" + ident)
+                self.assertEqual(status, 200)
+                self.assertEqual([(entry["decision"], entry["actor"]) for entry in detail["decisions"]],
+                                 [("accepted", "reviewer"), ("deferred", "reviewer")])
+                self.assertEqual(self.world.detail(self.entities["Tide Compass"])["holder_id"], self.entities["Mira"])
+                self.assertEqual(request("?status=accepted")[1]["entries"][0]["id"], ident)
+            finally:
+                server.shutdown()
+                thread.join()

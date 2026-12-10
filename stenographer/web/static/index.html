@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>Adventure Stenographer</title>
   <link rel="stylesheet" href="/style.css">
+  <script src="/review.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -24,6 +25,7 @@
       <a href="#queue">Transcription queue <span id="queue-count"></span></a>
       <a href="#characters">Characters</a>
       <a href="#trash">Trash</a>
+      <a id="review-link" href="#review" hidden>Review</a>
       <a id="world-link" href="#world" hidden>World</a>
     </nav>
   </aside>
@@ -75,6 +77,10 @@
       <section id="trash-view" aria-labelledby="trash-title" hidden>
         <div class="page-heading"><h1 id="trash-title">Trash</h1><p>Restore a session with its transcript and character assignments.</p></div>
         <div id="trash-list" class="records"></div>
+      </section>
+      <section id="review-view" aria-labelledby="review-title" hidden>
+        <div class="page-heading"><h1 id="review-title" tabindex="-1">Review</h1></div>
+        <div id="review-content" class="records"></div>
       </section>
       <section id="world-view" aria-labelledby="world-title" hidden>
         <div class="page-heading"><h1 id="world-title">World</h1></div>
