@@ -1,0 +1,3 @@
+# Development guidance
+
+Read docs/SPEC.md before changing architecture. Recover and inspect existing Stenographer scripts before rewriting. Keep changes small and runnable. AI proposes; humans retain authority. Preserve source evidence, stable IDs, revisions and verified corrections. Never commit actual campaign data, secrets, audio or databases; use synthetic fixtures. Do not introduce unnecessary services or dependencies. Test changed behavior and critical import/security boundaries; avoid redundant documentation and speculative infrastructure. Record unresolved decisions rather than inventing requirements.
