@@ -1,0 +1,237 @@
+"""Pull and process approved transcription jobs on Wintermute."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+from time import sleep
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import UUID
+
+from ..contracts.session_package import ARCHIVE_LIMIT
+from ..contracts.worker import EVENT_PREFIX, JOB_API, MAX_AUDIO_BYTES
+
+
+class WorkerError(Exception):
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+class NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, *args, **kwargs):
+        return None
+
+
+class Worker:
+    def __init__(self, base, token):
+        self.base = base.rstrip("/") + JOB_API
+        self.token = token
+        self.opener = build_opener(ProxyHandler({}), NoRedirects())
+
+    def request(self, action, *, payload=None, job=None, timeout=20):
+        headers = {"Authorization": "Bearer " + self.token}
+        if job is not None:
+            headers["X-Job-Lease"] = job["lease"]
+            action = f'{job["id"]}/{action}'
+        body = None
+        if payload is not None:
+            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+            if len(body) > ARCHIVE_LIMIT:
+                raise WorkerError("The transcript exceeds the server result size limit.")
+            headers["Content-Type"] = "application/json"
+        try:
+            return self.opener.open(Request(f"{self.base}/{action}", data=body, headers=headers), timeout=timeout)
+        except HTTPError as error:
+            try:
+                data = json.loads(error.read(4096))
+                detail = data.get("error")
+            except (OSError, ValueError, AttributeError):
+                detail = None
+            finally:
+                error.close()
+            raise WorkerError(detail or f"Stenographer returned HTTP {error.code}.", error.code) from error
+        except (URLError, OSError) as error:
+            raise WorkerError("Could not reach the Stenographer server.") from error
+
+    def post(self, action, payload, job=None):
+        with self.request(action, payload=payload, job=job, timeout=90 if action == "complete" else 20) as result:
+            try:
+                value = json.load(result)
+            except (ValueError, OSError) as error:
+                raise WorkerError("Stenographer returned an invalid response.") from error
+        return value
+
+    def download(self, job, directory):
+        filename = job["filename"]
+        size = job["size"]
+        if (not isinstance(filename, str) or filename in ("", ".", "..") or "\0" in filename
+                or Path(filename).name != filename):
+            raise WorkerError("The server provided an invalid recording name.")
+        if type(size) is not int or not 0 < size <= MAX_AUDIO_BYTES:
+            raise WorkerError("The server provided an invalid recording size.")
+        source = directory / filename
+        digest = hashlib.sha256()
+        with self.request("audio", job=job) as response, source.open("xb") as recording:
+            remaining = size
+            while remaining:
+                chunk = response.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                recording.write(chunk)
+                digest.update(chunk)
+            if remaining or response.read(1) or digest.hexdigest() != job["sha256"]:
+                raise WorkerError("The downloaded audio did not match the hosted recording.")
+        return source
+
+    def keep_lease(self, job, finished):
+        while not finished.wait(25):
+            try:
+                self.post("heartbeat", {}, job)
+            except WorkerError as error:
+                if error.status in (401, 409):
+                    return
+
+    def run_engine(self, job, source, output):
+        args = [
+            sys.executable, "-m", "stenographer.wisp", str(source),
+            "--output", str(output), "--profile", job["profile"], "--json-events",
+        ]
+        if job["speakers"] is not None:
+            speakers = str(job["speakers"])
+            args.extend(["--min-speakers", speakers, "--max-speakers", speakers])
+        error = None
+        completed = None
+        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   text=True, errors="replace", start_new_session=True)
+        try:
+            with process.stdout:
+                for line in process.stdout:
+                    if not line.startswith(EVENT_PREFIX):
+                        continue
+                    event = json.loads(line[len(EVENT_PREFIX):])
+                    kind = event["event"]
+                    if kind in ("stage", "warning"):
+                        key = "message" if kind == "stage" else "warning"
+                        try:
+                            self.post("heartbeat", {key: event["message"][:500]}, job)
+                        except WorkerError as exc:
+                            if exc.status in (401, 409):
+                                raise
+                    elif kind == "complete":
+                        completed = Path(event["path"])
+                    elif kind == "error":
+                        error = event["message"]
+            if process.wait() or completed is None or completed.parent != output:
+                raise WorkerError(error or "WhisperX stopped before producing a transcript.")
+        finally:
+            if process.poll() is None:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+        return completed
+
+    def run(self, job):
+        try:
+            valid_claim = all(str(UUID(job[key])) == job[key] for key in ("id", "lease"))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            valid_claim = False
+        if not valid_claim:
+            raise WorkerError("The server provided an invalid job claim.")
+        print(f'Processing job {job["id"]}.', flush=True)
+        finished = Event()
+        heartbeat = Thread(target=self.keep_lease, args=(job, finished), daemon=True)
+        heartbeat.start()
+        try:
+            with TemporaryDirectory(prefix="stenographer-worker-") as scratch:
+                directory = Path(scratch)
+                source = self.download(job, directory)
+                completed = self.run_engine(job, source, directory / "runs")
+                payload = {key: json.loads((completed / f"{key}.json").read_text(encoding="utf-8"))
+                           for key in ("run", "transcript")}
+                for attempt in range(3):
+                    try:
+                        result = self.post("complete", payload, job)
+                        break
+                    except WorkerError as exc:
+                        if attempt == 2 or (exc.status is not None and exc.status < 500):
+                            raise
+                        sleep(2 ** attempt)
+                print(f'Job {job["id"]}: {result["status"]}.', flush=True)
+                return True
+        except (WorkerError, OSError, ValueError, KeyError, KeyboardInterrupt) as error:
+            message = ("Worker stopped. The original audio is still in the queue." if isinstance(error, KeyboardInterrupt)
+                       else str(error) if isinstance(error, WorkerError) else "The worker could not process the recording.")
+            try:
+                self.post("fail", {"message": message[:500]}, job)
+            except WorkerError:
+                pass  # The host can reclaim an expired lease after a disconnect.
+            if isinstance(error, KeyboardInterrupt):
+                raise
+            print(message, file=sys.stderr, flush=True)
+            return False
+        finally:
+            finished.set()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", required=True, help="HTTPS base URL or the loopback end of an SSH tunnel.")
+    parser.add_argument("--token-file", type=Path, required=True)
+    parser.add_argument("--watch", action="store_true", help="Keep pulling approved jobs until stopped.")
+    args = parser.parse_args()
+    parsed = urlsplit(args.server)
+    if (not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment
+            or (parsed.scheme != "https" and not (parsed.scheme == "http"
+                    and parsed.hostname in ("127.0.0.1", "::1", "localhost")))):
+        parser.error("Use an HTTPS server URL or HTTP on the loopback end of a trusted tunnel.")
+    try:
+        token = args.token_file.expanduser().read_text().strip()
+    except (OSError, UnicodeError):
+        parser.error("Could not read the private worker token file.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+        parser.error("Invalid worker token file.")
+
+    def interrupt(_signum, _frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    worker = Worker(args.server, token)
+    try:
+        while True:
+            try:
+                job = worker.post("claim", {})["job"]
+                if job is not None:
+                    succeeded = worker.run(job)
+                    if not args.watch:
+                        return 0 if succeeded else 1
+                elif not args.watch:
+                    print("No approved transcription jobs are waiting.")
+                    return 0
+            except WorkerError as error:
+                print(str(error), file=sys.stderr, flush=True)
+                if not args.watch or error.status in (401, 403):
+                    return 1
+            sleep(3)
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

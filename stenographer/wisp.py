@@ -16,17 +16,14 @@ from tempfile import mkdtemp
 from time import monotonic
 
 if __package__:
+    from .contracts.worker import EVENT_PREFIX, PROFILES
     from .post import collapse_by_speaker, write_markdown
 else:
+    from contracts.worker import EVENT_PREFIX, PROFILES
     from post import collapse_by_speaker, write_markdown
 
 
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "out"
-PROFILES = {
-    "gpu": ("large-v3", "cuda", "float16", 8),
-    "cpu": ("small", "cpu", "int8", 4),
-}
-EVENT_PREFIX = "STENOGRAPHER "
 
 
 def public_error(error):

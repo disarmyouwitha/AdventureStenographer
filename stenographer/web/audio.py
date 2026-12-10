@@ -5,11 +5,10 @@ from pathlib import Path
 import re
 from uuid import uuid4
 
-from library import require_id
-from shared.session_package import PackageError
+from .library import require_id
+from ..contracts.session_package import PackageError
 
 
-MAX_AUDIO_BYTES = 2 * 1024**3
 AUDIO_TYPES = {
     ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4",
     ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aac": "audio/aac",

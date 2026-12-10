@@ -8,9 +8,10 @@ import tempfile
 from threading import Thread
 import unittest
 
-from library import Library, StenographerRuns
-from server import LocalServer
-from shared.session_package import PackageError
+from .library import Library, StenographerRuns
+from .server import LocalServer
+from ..contracts.session_package import PackageError
+from ..contracts.worker import JOB_API
 
 
 class LocalLibraryTests(unittest.TestCase):
@@ -33,7 +34,8 @@ class LocalLibraryTests(unittest.TestCase):
             {"start": 1.3, "end": 2.4, "text": "Goodbye", "words": []},
         ]}
         self.write_run(self.run)
-        self.server = LocalServer(0, self.library)
+        self.worker_token = "synthetic-test-token-for-the-worker"
+        self.server = LocalServer(0, self.library, self.worker_token)
         self.addCleanup(self.server.server_close)
         thread = Thread(target=self.server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
         thread.start()
@@ -149,7 +151,10 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertIsNone(restored.jobs.claim())
         restored.jobs.prepare_waiting(first["id"])
         restored.jobs.prepare_waiting(second["id"])
-        self.assertEqual(restored.jobs.claim()["id"], first["id"])
+        first_claim = restored.jobs.claim()
+        self.assertEqual(first_claim["id"], first["id"])
+        self.assertIsNone(restored.jobs.claim())
+        restored.jobs.fail(first_claim["id"], first_claim["lease"], {"message": "Synthetic failure"})
         self.assertEqual(restored.jobs.claim()["id"], second["id"])
         self.assertIsNone(restored.jobs.claim())
         self.assertEqual(first["speakers"], 5)
@@ -213,6 +218,54 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(history["original"], "<em>hello</em>")
         self.assertEqual([r["text"] for r in history["revisions"]], ["<em>hello</em>", "Corrected dialogue"])
+
+    def test_remote_worker_lease_and_result_are_bound_to_the_original_audio(self):
+        original = b"synthetic recording"
+        upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav", "X-Speaker-Count": "2"}
+        _, queued = self.api("POST", "/api/jobs", original, **upload)
+        auth = {"Authorization": "Bearer " + self.worker_token}
+        self.assertEqual(self.api("POST", JOB_API + "/claim", {})[0], 401)
+        self.assertIsNone(self.api("POST", JOB_API + "/claim", {}, **auth)[1]["job"])
+        self.api("POST", "/api/jobs/start", {"id": queued["id"]})
+        _, result = self.api("POST", JOB_API + "/claim", {}, **auth)
+        job = result["job"]
+        self.assertEqual(job["sha256"], hashlib.sha256(original).hexdigest())
+        self.assertIsNone(self.api("POST", JOB_API + "/claim", {}, **auth)[1]["job"])
+        self.assertNotIn("lease", self.api("GET", "/api/jobs")[1]["jobs"][0])
+        job_url = f"{JOB_API}/{job['id']}"
+        self.assertEqual(self.api("GET", job_url + "/audio")[0], 401)
+        auth["X-Job-Lease"] = job["lease"]
+        with closing(HTTPConnection(*self.server.server_address, timeout=3)) as client:
+            client.request("GET", job_url + "/audio", headers=auth)
+            response = client.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), original)
+        self.assertEqual(self.api("POST", job_url + "/heartbeat", {"message": "Aligning words"}, **auth)[0], 200)
+        result = {"run": {**self.run, "source": {"filename": job["filename"], "bytes": len(original), "sha256": "0" * 64},
+                          "min_speakers": 2, "max_speakers": 2, "model": "large-v3", "device": "cuda", "compute_type": "float16"},
+                  "transcript": self.transcript}
+        self.assertEqual(self.api("POST", job_url + "/complete", result, **auth)[0], 400)
+        result["run"]["source"]["sha256"] = job["sha256"]
+        code, saved = self.api("POST", job_url + "/complete", result, **auth)
+        self.assertEqual((code, saved["status"]), (200, "completed"))
+        self.assertEqual(self.api("POST", job_url + "/complete", result, **auth)[1]["session_id"], saved["session_id"])
+        self.assertEqual(len(self.library.sessions()), 1)
+        self.assertTrue(self.api("GET", f"/api/sessions/{saved['session_id']}")[1]["audio_available"])
+
+    def test_worker_can_reclaim_an_expired_lease_and_stale_worker_cannot_mutate(self):
+        upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav"}
+        _, queued = self.api("POST", "/api/jobs", b"synthetic recording", **upload)
+        self.server.jobs.prepare_waiting(queued["id"])
+        previous = self.server.jobs.claim()
+        with closing(self.library.connect()) as db, db:
+            db.execute("UPDATE job_transport SET expires=0 WHERE job_id=?", (previous["id"],))
+        resumed = self.server.jobs.claim()
+        self.assertEqual(previous["id"], resumed["id"])
+        self.assertNotEqual(previous["lease"], resumed["lease"])
+        code, _ = self.api("POST", f"{JOB_API}/{previous['id']}/fail", {"message": "stale worker"}, **{
+            "Authorization": "Bearer " + self.worker_token, "X-Job-Lease": previous["lease"],
+        })
+        self.assertEqual(code, 409)
 
 
 if __name__ == "__main__":

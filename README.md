@@ -8,15 +8,15 @@ Stenographer turns tabletop recordings into searchable, timestamped transcripts.
 
 ## Repository
 
-- `stenographer/` — Python transcription worker and desktop app.
-- [`adventure-log/`](adventure-log/README.md) — browser app and launch instructions.
-- `shared/` — versioned interchange contracts and synthetic fixtures.
+- [`stenographer/web/`](stenographer/web/README.md) — browser app, queue, and library.
+- [`stenographer/worker/`](stenographer/worker/README.md) — Wintermute worker and connection instructions.
+- `stenographer/contracts/` — shared worker and transcript contracts. The desktop app and transcription engine live in `stenographer/`.
 - [Technical specification](docs/SPEC.md)
 - [Development instructions](AGENTS.md)
 
 ## Status
 
-The browser app runs locally on Wintermute. Hosted collaboration and AI extraction are future milestones.
+The web and worker run as separate processes. Hosted collaboration and AI extraction are future milestones.
 
 Never commit real campaign recordings, transcripts, private lore, databases, credentials or voice embeddings. Use synthetic fixtures. Obtain participant consent before recording or processing sessions.
 

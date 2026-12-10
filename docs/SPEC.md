@@ -20,7 +20,7 @@ The repository now contains three original scripts, recovered and sanitized by t
 These are inspected source files, not a verified runnable environment. The recovery README identifies incompatible diarization and writer APIs. First milestone: reproduce with a short authorized or synthetic recording, repair compatibility against the selected dependency versions, preserve raw JSON before presentation transforms, replace hardcoded input/output locations with CLI/config options, and document CPU/GPU profiles. Handle missing word timestamps explicitly; retain original speaker labels and word provenance when grouping; ensure outputs cannot collide between sessions. Add the current out/ runtime directory to Git exclusions before running against private recordings. Keep diagnostic stages useful; do not rewrite working algorithms unnecessarily. If a previously removed credential was ever exposed, rotate it.
 
 ## Architecture
-Stenographer (Python, existing WhisperX/FFmpeg pipeline) runs initially on Ubuntu. Adventure Log owns the browser, library, and transcription queue. The local version runs the existing worker on Wintermute behind the browser workflow. For hosted multi-user use, the worker connects through an authenticated outbound API. The worker has no direct database access. Shared transcript validation applies to browser jobs and portable imports. No vector database or distributed broker initially.
+The Stenographer web process owns the browser, library, original recordings, and transcription queue. The Stenographer worker runs WhisperX and FFmpeg on Wintermute. It connects through an authenticated outbound API and has no direct database access. Local operation can run both processes on Wintermute. The Gandi preview uses a loopback listener reached by SSH forwarding. Public deployment requires authenticated browser sessions and campaign permissions.
 
 ## Deployment and user journeys
 An administrator uploads audio in the browser, optionally sets the speaker count, and returns later to check the queue or open the resulting session. The hosted app retains the original recording and the waiting job while Wintermute is offline. Uploads wait until an administrator clicks Transcribe. Hosted browsing, playback, and editing remain available while the worker is offline. The worker connection and transport are open decisions. An administrator can start AI extraction separately after a transcript is ready. The DM has access to the admin review workflows and notes visible only to the DM through the app. Invited campaign members can edit shared transcripts, objects, and relationships directly, with revision history and no approval queue for human corrections. The server is authoritative.
@@ -206,9 +206,11 @@ Proposed routes; version and exact request/response schemas to be finalized with
 | GET /api/v1/campaigns/{id}/review | Filtered review queue |
 | POST /api/v1/proposals/{id}/decision | Accept/edit/reject/defer with expected revision |
 | GET /api/v1/entities/{id}/history | Authorized history, optional as-of session |
-| POST /api/v1/jobs/claim | Atomic outbound worker lease (later) |
-| POST /api/v1/jobs/{id}/heartbeat | Renew lease and report actual progress (later) |
-| POST /api/v1/jobs/{id}/complete | Idempotent completion linked to accepted artifact (later) |
+| POST /api/worker/v1/jobs/claim | Atomically lease an approved job |
+| GET /api/worker/v1/jobs/{id}/audio | Download the original audio for a live lease |
+| POST /api/worker/v1/jobs/{id}/heartbeat | Renew the lease and report actual progress |
+| POST /api/worker/v1/jobs/{id}/complete | Validate and idempotently accept the transcript |
+| POST /api/worker/v1/jobs/{id}/fail | Record a failed attempt and retain the audio |
 
 No direct unrestricted database access by the AI or worker. Authentication for worker uses revocable scoped service credentials, separate from browser users. The API handles validation and domain operations; prompts cannot override permissions. Revisions, run IDs and package digests allow retry without duplicate world changes. A worker must not see private DM context by default; access policy is explicit and applies to external model transmission as well.
 

@@ -1,9 +1,9 @@
 # Stenographer web app
 
-Run the local browser app on Wintermute from the repository root:
+Run the browser app and a separate local worker on Wintermute from the repository root:
 
 ```sh
-python3 adventure-log/server.py
+python3 -m stenographer.web --local-worker
 ```
 
 Open [Stenographer](http://127.0.0.1:8765). Under **Upload audio**, drop a
@@ -11,9 +11,8 @@ recording, choose a processing profile, and enter the number of audible
 speakers or leave the count blank for Auto. Click **Upload to queue** and
 wait for the upload to finish. Recordings wait in **Transcription queue**
 until you click **Transcribe**. After that, you can close the page and return
-to check progress or open the completed session. Use `--no-worker` to run the local web server
-without starting a transcription worker. The remote worker connection for
-a separately hosted server is a later deployment step.
+to check progress or open the completed session. To run only the web app,
+omit `--local-worker` and configure the [worker connection](../worker/README.md).
 The server processes one job at a time. Waiting jobs survive a server restart.
 If the server stops during transcription, retry that job from the queue.
 
@@ -36,7 +35,7 @@ to Trash and use **Save this transcript** in the queue.
 The app stores its SQLite library and browser-uploaded audio and artifacts
 under `$XDG_DATA_HOME/adventure-log` (default `~/.local/share/adventure-log`).
 Use `--data-dir` for an isolated test library. The worker defaults to `.venv/bin/python`
-with the [Stenographer dependencies](../stenographer/README.md). Use
+with the [Stenographer dependencies](../README.md). Use
 `--worker-python` to select a different installation.
 
 The server listens on loopback. Hosted use requires invite-only accounts

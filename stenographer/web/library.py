@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 from uuid import UUID, uuid4, uuid5
 
-from shared.session_package import LIMITS, PackageError, normalize_run
+from ..contracts.session_package import LIMITS, PackageError, normalize_run
 
 
 class Library:
@@ -142,8 +142,12 @@ class Library:
 
     def register_recording(self, digest, folder_id, filename):
         with closing(self.connect()) as db, db:
-            db.execute("""INSERT INTO recordings VALUES (?, ?, ?) ON CONFLICT(sha256) DO UPDATE SET
-                       folder_id=excluded.folder_id, filename=excluded.filename""", (digest, folder_id, filename))
+            self.record_audio(db, digest, folder_id, filename)
+
+    @staticmethod
+    def record_audio(db, digest, folder_id, filename):
+        db.execute("""INSERT INTO recordings VALUES (?, ?, ?) ON CONFLICT(sha256) DO UPDATE SET
+                   folder_id=excluded.folder_id, filename=excluded.filename""", (digest, folder_id, filename))
 
     @staticmethod
     def original_segment(db, session_id, segment_id, run_id=None):
@@ -313,22 +317,25 @@ class Library:
         return {"status": "duplicate" if same_run else "conflict", "session_id": row["id"], "title": row["title"]}
 
     def save(self, manifest, transcript, title):
-        if manifest["campaign_id"] != self.campaign_id:
-            raise PackageError("Package targets a different campaign.")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            result = self.matching_session(db, manifest)
-            if result["status"] != "new":
-                return result
-            db.execute(
-                "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    manifest["session_id"], manifest["package_id"], manifest["run_id"],
-                    manifest["source_sha256"], manifest["files"]["transcript.json"], title,
-                    datetime.now(timezone.utc).isoformat(), len(transcript["segments"]),
-                    json.dumps(manifest, ensure_ascii=True), json.dumps(transcript, ensure_ascii=True),
-                ),
-            )
+            return self.save_in_transaction(db, manifest, transcript, title)
+
+    def save_in_transaction(self, db, manifest, transcript, title):
+        if manifest["campaign_id"] != self.campaign_id:
+            raise PackageError("Package targets a different campaign.")
+        result = self.matching_session(db, manifest)
+        if result["status"] != "new":
+            return result
+        db.execute(
+            "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                manifest["session_id"], manifest["package_id"], manifest["run_id"],
+                manifest["source_sha256"], manifest["files"]["transcript.json"], title,
+                now(), len(transcript["segments"]), json.dumps(manifest, ensure_ascii=True),
+                json.dumps(transcript, ensure_ascii=True),
+            ),
+        )
         return {"status": "saved", "session_id": manifest["session_id"], "title": title}
 
 
