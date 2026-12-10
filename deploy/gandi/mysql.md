@@ -1,6 +1,8 @@
 # MySQL migration and rollback on Ranna
 
-The live web service still uses SQLite. The production schema `adventurestenographer` and localhost-only application credentials were provisioned separately on Ranna. The runtime account has schema-scoped SELECT, INSERT, UPDATE and DELETE. The service still uses its existing worker token, loopback listener and audio storage. The MySQL server is 8.0.42, with InnoDB and a Unix socket. Migrations use a binary utf8mb4 collation to preserve case and diacritics on identifiers.
+The live web service uses MySQL as of December 10, 2026. Ranna runs application release `beb0ce2` with the `90-mysql.conf` systemd drop-in. The owner approved initializing a fresh database. Existing SQLite rows were skipped, and the verified SQLite and audio archive was retained in `mysql/sqlite-before-cutover.OGg5di` under the Stenographer runtime directory. The current media directory is `production-mysql/audio-jobs`.
+
+The production schema `adventurestenographer` and localhost-only application credentials were provisioned separately on Ranna. The runtime account has schema-scoped SELECT, INSERT, UPDATE and DELETE. The service still uses its existing worker token, loopback listener and filesystem-backed audio storage. The MySQL server is 8.0.42, with InnoDB and a Unix socket. Migrations use a binary utf8mb4 collation to preserve case and diacritics on identifiers.
 
 ## Rehearse
 
@@ -16,7 +18,7 @@ python -m unittest stenographer.web.test_library stenographer.world.test_world \
 
 The tests require dedicated empty schemas ending in `rehearsal` and `restore`. During the test run they populate and clear only those schemas. Apply both migrations to both test schemas first. A rehearsal can also be run with `--mysql-config` and a separate loopback port, data directory and worker token. The worker continues using its HTTP API.
 
-## Approved cutover
+## Cutover when preserving SQLite rows
 
 1. Agree on a maintenance window. Keep the old release, unit and Nginx site configuration. Pause workers and ensure there are no active uploads or leases. Pending, failed, and completed jobs are preserved.
 2. Stop the web service and block incoming traffic while validating the candidate. Check free disk space for the media copy and permissions on the backup destination. Use a new private backup directory, on a separate filesystem or backed up to a protected location. Capture checksums and verify the SQLite snapshot and media archive as a pair while mutations are paused.
@@ -47,4 +49,4 @@ Before MySQL accepts any app writes, stop the candidate, remove the MySQL argume
 
 After any MySQL writes, stop the service and worker clients and preserve the current MySQL and media snapshots. Export to a new filename with `python -m stenographer.persistence.migrate export-sqlite "$runtime_config" "$rollback/library.sqlite3"`. This verifies the same rows and keys on export. Pair the export with the current media path or a verified copy. Run the candidate code in SQLite mode on a private port to verify it, then promote the rollback file and restart the service without the MySQL argument. Keep the original SQLite backup for recovery. Use a version that understands the World tables if World writes have occurred. Never simply point the service back to a pre-cutover snapshot after it has accepted new writes.
 
-The initial app keeps one writer transaction at a time using an InnoDB row lock at the same point SQLite takes its write lock. This preserves lease and compare-and-revise semantics without changing the worker protocol. Measure real recording sizes, throughput and query plans before broad rollout. No production cutover was performed as part of this rehearsal.
+The initial app keeps one writer transaction at a time using an InnoDB row lock at the same point SQLite takes its write lock. This preserves lease and compare-and-revise semantics without changing the worker protocol. Measure real recording sizes, throughput and query plans before broad rollout. The production cutover used a private listener to verify an empty library, queue, and worker authentication before switching the live service.
