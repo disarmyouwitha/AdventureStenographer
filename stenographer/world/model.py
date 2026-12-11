@@ -2,6 +2,7 @@
 
 from contextlib import closing
 import json
+from unicodedata import normalize
 from uuid import uuid4
 
 from .evidence import flag_source
@@ -35,6 +36,10 @@ def text(value, limit=160):
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit or "\0" in value:
         raise PackageError(f"Enter text between 1 and {limit} characters.")
     return value.strip()
+
+
+def search_key(value):
+    return normalize("NFC", value).casefold()
 
 
 def number(value, maximum=2**31 - 1):
@@ -432,6 +437,50 @@ class World:
                     "items": [row for row in entities if row["kind"] == "item"],
                     "relationship_types": {name: {"subjects": sorted(subjects), "objects": sorted(objects)}
                                            for name, (subjects, objects) in PREDICATES.items()}}
+
+    def search(self, query, *, through=None):
+        term = search_key(text(query, 160))
+        with closing(self.library.connect()) as db:
+            db.execute("BEGIN")
+            sequence = self._session(db, through)["sequence"] if through is not None else None
+            params = (self.id,) if sequence is None else (self.id, sequence)
+            alias_scope = "" if sequence is None else " AND (t.session_id IS NULL OR s.sequence<=?)"
+            aliases = {}
+            for row in db.execute(
+                """SELECT t.entity_id, t.term FROM world_terms t LEFT JOIN world_sessions s
+                   ON s.campaign_id=t.campaign_id AND s.id=t.session_id WHERE t.campaign_id=? AND t.entity_id IS NOT NULL"""
+                + alias_scope + " ORDER BY t.term_key, t.id", params,
+            ):
+                alias = search_key(row["term"])
+                if alias == term:
+                    aliases[row["entity_id"]] = row["term"]
+                elif term in alias:
+                    aliases.setdefault(row["entity_id"], row["term"])
+            entity_scope = "" if sequence is None else " AND (e.introduced_session_id IS NULL OR s.sequence<=?)"
+            hits = []
+            for row in db.execute(
+                """SELECT e.id, e.name, e.kind, e.description FROM world_entities e LEFT JOIN world_sessions s
+                   ON s.campaign_id=e.campaign_id AND s.id=e.introduced_session_id WHERE e.campaign_id=? AND e.kind<>'player'"""
+                + entity_scope, params,
+            ):
+                name, alias = search_key(row["name"]), aliases.get(row["id"])
+                if name == term:
+                    rank = 0
+                elif alias and search_key(alias) == term:
+                    rank = 1
+                elif name.startswith(term):
+                    rank = 2
+                elif term in name or alias or term in search_key(row["description"]):
+                    rank = 3
+                else:
+                    continue
+                hits.append((rank, name, row["id"], {"id": row["id"], "name": row["name"],
+                                                    "kind": row["kind"], "alias": alias}))
+            sessions = [session for session in self._narrative_sessions(db) if session["source_available"]
+                        and (sequence is None or session["sequence"] <= sequence)
+                        and term in search_key(session["title"])]
+        return {"records": [entry[-1] for entry in sorted(hits)[:30]], "sessions": sessions[:30],
+                "has_more": len(hits) > 30 or len(sessions) > 30}
 
     def _assertions(self, db, ident=None, before=None, *, include_retracted=False):
         sql = """SELECT a.id, a.session_id, a.revision, a.needs_review, r.subject_id, r.predicate, r.object_id, r.state

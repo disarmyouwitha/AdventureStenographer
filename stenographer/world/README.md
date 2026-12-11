@@ -28,3 +28,5 @@ In a local `--world` preview, open **World → Set up your campaign**. Create th
 An alias can be limited to its source session in the narrative. Add a confirmed spelling or alias on its World record. Subsequent AI context includes matching aliases appropriate to that point in the story. A correction form can retain current citations or cite a fresh transcript line when the previous evidence has changed.
 
 For an entity proposal that matches an existing record, select the canonical record in **Review**. The decision links the proposal to that identity and leaves the canonical record intact. General merge and redirect tooling remains separate.
+
+**Search World** searches shared canonical records, aliases, and saved session titles. Results link to the underlying record or transcript. Transcript dialogue remains searchable within the Workshop.

@@ -370,3 +370,12 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(self.semantic.review_detail(ident)["result_entity"]["id"], target)
         self.assertEqual(self.world.detail(target), canonical_before)
         self.assertEqual(self.world.roster()["campaign"]["revision"], context["context_revision"])
+
+    def test_world_search_matches_normalized_aliases_and_respects_narrative_scope(self):
+        aliases = self.world.search("LOW LANTURN")["records"]
+        self.assertEqual([row["id"] for row in aliases], [self.entities["Low Lantern"]])
+        self.assertEqual(aliases[0]["alias"], "Low Lanturn")
+        future = self.world.add_entity({"kind": "location", "name": "Étoile Tower", "session_id": self.sessions[3]})
+        self.assertEqual(self.world.search("ÉTOILE", through=self.sessions[2])["records"], [])
+        self.assertEqual(self.world.search("ÉTOILE")["records"][0]["id"], future)
+        self.assertEqual(self.world.search("bell at glass")["sessions"][0]["id"], self.sessions[1])

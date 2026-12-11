@@ -223,6 +223,10 @@ class Handler(BaseHTTPRequestHandler):
                 route = urlsplit(self.path)
                 filters = parse_qs(route.query)
                 through = filters.get("through", [None])[0]
+                if route.path == "/api/world/search":
+                    query = filters.get("q", [""])[0]
+                    self.respond(HTTPStatus.OK, self.server.world.search(query, through=through))
+                    return
                 if route.path == "/api/world/timeline":
                     page = filters.get("page", ["0"])[0]
                     if not re.fullmatch(r"[0-9]{1,6}", page):

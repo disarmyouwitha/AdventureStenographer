@@ -122,7 +122,8 @@ class AccessTests(unittest.TestCase):
                 self.assertEqual(private["latest"]["actor"], "operator")
                 self.assertEqual(private["history"][0]["body"], marker)
                 self.assertEqual(request("GET", note_url, "member")[0], 404)
-                for path in ("/api/library", f"/api/sessions/{ident}", "/api/world", "/api/world/timeline"):
+                for path in ("/api/library", f"/api/sessions/{ident}", "/api/world", "/api/world/timeline",
+                             f"/api/world/search?q={marker}"):
                     self.assertNotIn(marker.encode(), request("GET", path, "member")[1])
                 ai = AIJobs(library)
                 ai.enqueue({"task": "proofread", "session_id": ident})

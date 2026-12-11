@@ -212,7 +212,7 @@ function navigate() {
   } else if (state.worldEnabled && params.has("timeline")) {
     openTimeline(params);
   } else if (state.worldEnabled && params.has("world")) {
-    openWorld(params.get("world"), params.get("through"));
+    openWorld(params.get("world"), params.get("through"), params.get("query"));
   } else if (route === "characters" || (state.operatorEnabled && ["queue", "trash"].includes(route))) {
     showView(route);
   } else {
@@ -870,18 +870,58 @@ function renderWorldDetail(container, roster, data) {
   worldList(container, "Ownership history", events, "No ownership events recorded.");
 }
 
-async function openWorld(id, through) {
+function worldSearch(container, query, result) {
+  const form = worldNode("form", "", "toolbar");
+  const label = worldNode("label", "Search World");
+  const input = worldNode("input");
+  input.type = "search";
+  input.id = "world-search";
+  input.maxLength = 160;
+  input.required = true;
+  input.value = query || "";
+  label.htmlFor = input.id;
+  const search = worldNode("button", "Search", "secondary");
+  search.type = "submit";
+  form.append(label, input, search);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (input.value.trim()) location.hash = `#${new URLSearchParams({ world: "", query: input.value.trim() })}`;
+  });
+  container.append(form);
+  if (!result) return;
+  const reset = worldNode("a", "Back to World");
+  reset.href = "#world";
+  container.append(reset);
+  const records = result.records.map(record => {
+    const row = worldNode("span");
+    row.append(worldLink(record));
+    if (record.alias) row.append(document.createTextNode(` · Alias: ${record.alias}`));
+    return row;
+  });
+  const sessions = result.sessions.map(session => {
+    const link = worldNode("a", session.title);
+    link.href = `#session=${encodeURIComponent(session.id)}`;
+    return link;
+  });
+  worldList(container, "World records", records, "No matching World records.");
+  worldList(container, "Saved sessions", sessions, "No matching saved sessions.");
+  if (result.has_more) container.append(worldNode("p", "Refine your search to see additional results.", "muted"));
+}
+
+async function openWorld(id, through, query) {
   showView("world");
   const sequence = sessionSequence;
   const container = byId("world-content");
   byId("world-title").textContent = "World";
   container.replaceChildren();
   try {
-    const [roster, detail] = await Promise.all([
-      api("/api/world"), id ? api(`/api/world/entities/${encodeURIComponent(id)}${through ? `?through=${encodeURIComponent(through)}` : ""}`) : null,
+    const [roster, detail, result] = await Promise.all([
+      api("/api/world"),
+      id ? api(`/api/world/entities/${encodeURIComponent(id)}${through ? `?through=${encodeURIComponent(through)}` : ""}`) : null,
+      !id && query ? api(`/api/world/search?${new URLSearchParams({ q: query })}`) : null,
     ]);
     if (sequence !== sessionSequence) return;
-    if (!detail && state.worldSetupEnabled) {
+    if (!detail && !result && state.worldSetupEnabled) {
       const setup = worldNode("a", roster.campaign ? "Manage World setup" : "Set up your campaign");
       setup.href = "#world-setup";
       container.append(setup);
@@ -890,6 +930,8 @@ async function openWorld(id, through) {
       renderWorldDetail(container, roster, detail);
     } else if (roster.campaign) {
       byId("world-title").textContent = roster.campaign.title;
+      worldSearch(container, query, result);
+      if (result) return;
       worldList(container, "Characters", roster.characters.map(worldLink), "No characters recorded.");
       worldList(container, "Items", roster.items.map(worldLink), "No items recorded.");
       const groups = [
