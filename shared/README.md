@@ -16,7 +16,21 @@ python3 -m shared preview session.adventure --campaign-id "$CAMPAIGN_ID" --sessi
 ```
 
 Preview checks scope, version, size, archive entries, checksum, and transcript
-data without extracting files or writing application state. Only transcript
-packages are supported so far. Media, proposals, authorization, duplicate
-import tracking and revision staging belong to later work. Use synthetic
+data without extracting files or writing application state. Use synthetic
 fixtures in Git.
+
+To bring an authorized transcript package into an existing library, use the
+operator command below. For MySQL, add `--mysql-config "$runtime_config"`
+before the subcommand.
+
+```sh
+python3 -m stenographer.web.import_transcript --data-dir "$library_dir" target
+python3 -m stenographer.web.import_transcript --data-dir "$library_dir" preview session.adventure
+python3 -m stenographer.web.import_transcript --data-dir "$library_dir" save session.adventure --title "Session title"
+```
+
+The target command provides the current campaign ID and a fresh session ID for
+export. Preview reports whether the package is new, already present, or
+in conflict. Repeated imports preserve the active transcript and its edits.
+A competing run is reported for human reconciliation. Audio and World
+proposals use separate workflows.

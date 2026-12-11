@@ -9,12 +9,13 @@ import tempfile
 from threading import Barrier, Thread
 import unittest
 
+from .import_transcript import apply_package, preview_package
 from .library import Conflict, Library, StenographerRuns
 from ..persistence.database import MySQL
 from ..persistence.migrate import TRANSFER_TABLES
 from ..persistence.test_migrate import clear_test_rows
 from .server import LocalServer
-from ..contracts.session_package import PackageError
+from ..contracts.session_package import PackageError, write_package
 from ..contracts.worker import JOB_API
 
 
@@ -148,6 +149,32 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(conflict["status"], "conflict")
         self.assertEqual(conflict["session_id"], saved["session_id"])
         self.assertEqual(len(self.library.sessions()), 1)
+
+    def test_operator_package_import_preview_idempotence_and_conflict(self):
+        from uuid import uuid4
+
+        package = self.root / "session.adventure"
+        session = str(uuid4())
+        identity = {"campaign_id": self.library.campaign_id, "session_id": session}
+        write_package(package, **identity, run=self.run, transcript=self.transcript)
+        storage = {"mysql": self.library.mysql, "session_id": session}
+        preview, _, _ = preview_package(self.library.database, package, **storage)
+        self.assertEqual(preview["status"], "new")
+        self.assertEqual(self.library.sessions(), [])
+        with self.assertRaises(PackageError):
+            preview_package(self.library.database, package, mysql=self.library.mysql, session_id=str(uuid4()))
+        accepted = apply_package(self.library.database, package, "Imported", **storage)
+        self.assertEqual(accepted["session_id"], session)
+        source = self.library.transcript(session)
+        line = source["segments"][0]
+        self.library.revise_dialogue({"session_id": session, "run_id": source["run_id"], "segment_id": line["id"],
+                                     "revision": 0, "text": "Human correction."})
+        self.assertEqual(apply_package(self.library.database, package, "Another title", **storage)["status"], "duplicate")
+        changed = self.root / "different.adventure"
+        write_package(changed, **identity, run={**self.run, "run_id": "different-import"}, transcript=self.transcript)
+        self.assertEqual(apply_package(self.library.database, changed, "Alternate", **storage)["status"], "conflict")
+        self.assertEqual(self.library.sessions()[0]["title"], "Imported")
+        self.assertEqual(self.library.segment_history(session, line["id"])["revisions"][0]["text"], "Human correction.")
 
     def test_legacy_import_routes_are_unavailable(self):
         for route in ("/api/import/preview", "/api/import/save"):
