@@ -141,6 +141,12 @@ class AITests(unittest.TestCase):
         (proposal,) = self.jobs.semantic.proposals(run_id)
         self.assertEqual(proposal["status"], "pending")
         self.assertEqual(world.detail(entities["Tide Compass"])["ownership_state"], "unknown")
+        worker.post("complete", {"suggestions": FixtureProvider().generate(GenerationRequest(
+            "proofread", editorial["context"], editorial["schema_version"], editorial["prompt_version"], editorial["model"],
+        ))}, editorial)
+        hints = self.jobs.detail(editorial["id"])["suggestions"]
+        self.assertTrue(any(item["patch"] and item["patch"]["original"] == "Low Lanturn"
+                            and item["patch"]["replacement"] == "Low Lantern" for item in hints))
 
     def test_claim_recovery_retry_and_cancellation(self):
         session = self.add_transcript([(100, 500, "SPEAKER_00", "A synthetic line.")])

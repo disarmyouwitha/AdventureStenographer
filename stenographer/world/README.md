@@ -24,3 +24,5 @@ In a local `--world` preview, open **World → Set up your campaign**. Create th
 ## Follow the story in narrative order
 
 **Timeline** shows confirmed events with their timestamps and transcript citations. Filter by a character, an item, an event type, or the last session you have reached. An event links to the related World record as it stood after that session. Change **View through session** on a character or item page to inspect possessions or ownership at another point. The present view retains retracted events and prior revisions in item history. Use **Record an event** to enter a human-confirmed event with a transcript line or a manual source note. Record later ownership changes as new events and use the original event's correction form for historical mistakes.
+
+An alias can be limited to its source session in the narrative. Add a confirmed spelling or alias on its World record. Subsequent AI context includes matching aliases appropriate to that point in the story. A correction form can retain current citations or cite a fresh transcript line when the previous evidence has changed.

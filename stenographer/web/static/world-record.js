@@ -204,6 +204,23 @@ function manualWorldEvent(container, roster) {
   finish();
 }
 
+function replacementEvidence(form, roster, key, existing) {
+  const keep = worldNode("input");
+  keep.type = "checkbox";
+  keep.checked = existing.evidence.every(cite => !cite.needs_review);
+  manualField(form, "Keep the current evidence", keep, key + "-existing-source");
+  const source = manualSource(form, roster, key, { fixedSession: existing.session_id });
+  source.setVisible(false);
+  const update = () => source.setVisible(form.parentElement.open && !keep.checked);
+  keep.addEventListener("change", update);
+  form.parentElement.addEventListener("toggle", update);
+  return () => keep.checked ? {
+    evidence: existing.evidence.map(cite => cite.segment_id
+      ? { run_id: cite.run_id, segment_id: cite.segment_id, segment_revision: cite.segment_revision }
+      : { note: cite.excerpt }),
+  } : source.value();
+}
+
 function manualWorldRelationship(container, roster, entity, existing = null) {
   const subject = existing ? roster.records.find(record => record.id === existing.subject_id) : entity;
   if (!subject) return;
@@ -234,19 +251,11 @@ function manualWorldRelationship(container, roster, entity, existing = null) {
   const reason = worldNode("textarea");
   reason.required = Boolean(existing);
   reason.maxLength = 1000;
-  const useEvidence = worldNode("input");
-  useEvidence.type = "checkbox";
-  useEvidence.checked = Boolean(existing && existing.evidence.every(cite => !cite.needs_review));
-
   const { form, finish } = manualForm(container, existing ? "Correct relationship" : "Add a relationship",
     existing ? "Save correction" : "Save relationship", async () => {
       const shared = { subject_id: subject.id, object_id: related.value, predicate: predicate.value, state: stateField.value };
       if (reason.value.trim()) shared.reason = reason.value;
-      const evidence = useEvidence.checked ? {
-        evidence: existing.evidence.map(cite => cite.segment_id
-          ? { run_id: cite.run_id, segment_id: cite.segment_id, segment_revision: cite.segment_revision }
-          : { note: cite.excerpt }),
-      } : source.value();
+      const evidence = source();
       const endpoint = "/api/world/relationships" + (existing ? "/correct" : "");
       await post(endpoint, { ...shared, ...evidence, ...(existing ? { id: existing.id, revision: existing.revision } : {}) });
       if (form.isConnected) {
@@ -259,14 +268,30 @@ function manualWorldRelationship(container, roster, entity, existing = null) {
   manualField(form, "Related record", related, key + "-target");
   manualField(form, "State", stateField, key + "-state");
   manualField(form, existing ? "Reason for correction" : "Reason (optional)", reason, key + "-reason");
-  if (existing) manualField(form, "Keep the current evidence", useEvidence, key + "-existing-source");
-  const source = manualSource(form, roster, key, { fixedSession: existing?.session_id });
-  if (existing) {
-    useEvidence.addEventListener("change", () => source.setVisible(!useEvidence.checked));
-    source.setVisible(!useEvidence.checked);
-    form.parentElement.addEventListener("toggle", () => {
-      if (form.parentElement.open && !useEvidence.checked) source.setVisible(true);
-    });
-  }
+  const source = existing ? replacementEvidence(form, roster, key, existing)
+    : manualSource(form, roster, key).value;
+  finish();
+}
+
+function manualWorldAlias(container, roster, entity) {
+  const phrase = worldNode("input");
+  phrase.required = true;
+  phrase.maxLength = 160;
+  const preferred = worldNode("input");
+  preferred.required = true;
+  preferred.maxLength = 160;
+  preferred.value = entity.name;
+  const session = recordDropdown("Campaign-wide", roster.sessions);
+  const { form, finish } = manualForm(container, "Add a spelling or alias", "Save alias", async () => {
+    await post("/api/world/aliases", {entity_id: entity.id, term: phrase.value, preferred: preferred.value,
+                                     session_id: session.value || null});
+    if (form.isConnected) {
+      await openWorld(entity.id);
+      notice("Alias saved.");
+    }
+  });
+  manualField(form, "Observed phrase", phrase, "world-alias-observed");
+  manualField(form, "Preferred spelling", preferred, "world-alias-preferred");
+  manualField(form, "Source session (optional)", session, "world-alias-session");
   finish();
 }

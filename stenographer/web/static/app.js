@@ -734,15 +734,12 @@ function eventCorrection(event, roster, item, parent) {
   const reason = worldNode("textarea");
   reason.required = true;
   reason.maxLength = 1000;
-  const manual = worldNode("textarea");
-  manual.maxLength = 1000;
   const status = worldNode("p", "", "muted");
   status.setAttribute("role", "status");
   const save = worldNode("button", "Save correction", "primary");
   save.type = "submit";
   for (const [key, name, field] of [["title", "Title", title], ["type", "Event type", kind],
-    ["state", "State", eventState], ["from", "Previous holder", from], ["to", "Recipient", to], ["reason", "Reason for correction", reason],
-    ["evidence", "Manual evidence (optional)", manual]]) {
+    ["state", "State", eventState], ["from", "Previous holder", from], ["to", "Recipient", to], ["reason", "Reason for correction", reason]]) {
     const wrapper = worldNode("div");
     const label = worldNode("label", name);
     field.id = `event-${event.id}-${key}`;
@@ -750,18 +747,16 @@ function eventCorrection(event, roster, item, parent) {
     wrapper.append(label, field);
     form.append(wrapper);
   }
+  disclosure.append(form);
+  const source = replacementEvidence(form, roster, `event-${event.id}`, event);
   form.append(save, status);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     save.disabled = true;
     try {
-      const evidence = manual.value.trim() ? [{ note: manual.value }] : event.evidence.map(source => (
-        source.segment_id ? { segment_id: source.segment_id, segment_revision: source.segment_revision, run_id: source.run_id }
-          : { note: source.excerpt }
-      ));
       await post("/api/world/events/correct", {
         id: event.id, revision: event.revision, title: title.value, kind: kind.value, state: eventState.value, item_id: item.id,
-        giver_id: from.value || null, recipient_id: to.value || null, reason: reason.value, evidence,
+        giver_id: from.value || null, recipient_id: to.value || null, reason: reason.value, ...source(),
       });
       if (state.view === "world") {
         await openWorld(item.id);
@@ -773,7 +768,6 @@ function eventCorrection(event, roster, item, parent) {
       save.disabled = false;
     }
   });
-  disclosure.append(form);
   parent.append(disclosure);
 }
 
@@ -839,7 +833,10 @@ function renderWorldDetail(container, roster, data) {
     });
     worldList(container, "Relationships", relations, "No recorded relationships.");
   }
-  if (!through) manualWorldRelationship(container, roster, entity);
+  if (!through) {
+    manualWorldAlias(container, roster, entity);
+    manualWorldRelationship(container, roster, entity);
+  }
   if (entity.kind !== "item") return;
   const holder = roster.characters.find(character => character.id === data.holder_id);
   const role = data.through ? "Holder at this point " : "Current holder ";

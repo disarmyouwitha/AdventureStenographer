@@ -21,17 +21,23 @@ class FixtureProvider:
 def proofread(context):
     proposals = []
     lines = context["segments"]
+    place_hint = next((row["preferred"] for row in context["aliases"] if row["term"].casefold() == "low lanturn"), None)
     for index, line in enumerate(lines):
         if not line["editable"]:
             continue
         segment = line["segment_id"]
         common = {"segment_id": segment, "segment_revision": line["segment_revision"]}
-        # Only the synthetic fixture's particular mishearing is recognized.
+        # These rules are deliberately specific to the fictional fixture.
         match = re.search(r"\btide compas\b", line["text"], re.IGNORECASE)
+        replacement = "tide compass"
+        reason = "The synthetic scene describes a navigational instrument."
+        if not match and place_hint and line["text"].casefold().startswith("my notes say "):
+            match = re.search(r"\blow lanturn\b", line["text"], re.IGNORECASE)
+            replacement = place_hint
+            reason = "The scoped campaign alias supplies the spelling of this location."
         if match:
             proposals.append({**common, "kind": "word_correction", "start": match.start(), "end": match.end(),
-                              "original": match.group(), "replacement": "tide compass", "evidence": [segment],
-                              "reason": "The synthetic scene describes a navigational instrument."})
+                              "original": match.group(), "replacement": replacement, "evidence": [segment], "reason": reason})
         if index and line["speaker_label"] and line["speaker_label"] == lines[index - 1]["speaker_label"]:
             previous = lines[index - 1]
             if previous["text"].endswith("?") and line["text"].lower().startswith(("yes", "no,", "no.")):

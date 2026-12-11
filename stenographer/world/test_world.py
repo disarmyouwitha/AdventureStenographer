@@ -273,6 +273,14 @@ class WorldTests(unittest.TestCase):
                                                               "session_id": self.sessions[1]})
                 self.assertEqual(status, 201)
                 self.assertEqual(self.world.detail(record["id"])["entity"]["kind"], "location")
+                alias = {"entity_id": record["id"], "term": "Lantern steps", "preferred": "The lantern stairs",
+                         "session_id": self.sessions[1]}
+                alias_status, alias_result = post("/api/world/aliases", alias)
+                self.assertEqual(alias_status, 200)
+                last_revision = self.world.roster()["campaign"]["revision"]
+                self.assertEqual(post("/api/world/aliases", alias), (200, alias_result))
+                self.assertEqual(self.world.roster()["campaign"]["revision"], last_revision)
+
                 status, event = post("/api/world/events", {
                     "session_id": source["id"], "kind": "occurrence", "title": "The fog bell rings",
                     "at_ms": line["start_ms"], "evidence": [{"run_id": source["run_id"], "segment_id": line["id"],

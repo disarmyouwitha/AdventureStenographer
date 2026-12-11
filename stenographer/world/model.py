@@ -132,16 +132,22 @@ class World:
                                          "player_id": player_id}, ident)
 
     def add_term(self, term, preferred, *, actor, entity_id=None, session_id=None):
-        term, preferred = text(term), text(preferred)
-        ident = str(uuid4())
+        term, preferred, actor = text(term), text(preferred), text(actor, 120)
+        key = term.casefold()
         with closing(self.library.connect()) as db, db:
-            self._touch(db)
             if entity_id is not None:
                 self._entity(db, entity_id)
             if session_id is not None:
                 self._session(db, session_id)
+            prior = db.execute("""SELECT id FROM world_terms WHERE campaign_id=? AND term_key=? AND preferred=?
+                                  AND COALESCE(entity_id, '')=? AND COALESCE(session_id, '')=? LIMIT 1""",
+                               (self.id, key, preferred, entity_id or "", session_id or "")).fetchone()
+            if prior:
+                return prior["id"]
+            self._touch(db)
+            ident = str(uuid4())
             db.execute("INSERT INTO world_terms VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                       (self.id, ident, term, term.casefold(), preferred, entity_id, session_id, text(actor, 120)))
+                       (self.id, ident, term, key, preferred, entity_id, session_id, actor))
         return ident
 
     def map_speaker(self, session_id, speaker, player_id):
