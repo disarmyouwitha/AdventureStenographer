@@ -20,6 +20,8 @@ from uuid import UUID
 from ..contracts.session_package import ARCHIVE_LIMIT
 from ..contracts.worker import EVENT_PREFIX, JOB_API, MAX_AUDIO_BYTES
 
+DOWNLOAD_RANGE_BYTES = 64 * 1024 * 1024
+
 
 class WorkerError(Exception):
     def __init__(self, message, status=None):
@@ -38,8 +40,10 @@ class Worker:
         self.token = token
         self.opener = build_opener(ProxyHandler({}), NoRedirects())
 
-    def request(self, action, *, payload=None, job=None, timeout=20):
+    def request(self, action, *, payload=None, job=None, timeout=20, byte_range=None):
         headers = {"Authorization": "Bearer " + self.token}
+        if byte_range is not None:
+            headers["Range"] = byte_range
         if job is not None:
             headers["X-Job-Lease"] = job["lease"]
             action = f'{job["id"]}/{action}'
@@ -81,17 +85,26 @@ class Worker:
             raise WorkerError("The server provided an invalid recording size.")
         source = directory / filename
         digest = hashlib.sha256()
-        with self.request("audio", job=job) as response, source.open("xb") as recording:
-            remaining = size
-            while remaining:
-                chunk = response.read(min(remaining, 1024 * 1024))
-                if not chunk:
-                    break
-                remaining -= len(chunk)
-                recording.write(chunk)
-                digest.update(chunk)
-            if remaining or response.read(1) or digest.hexdigest() != job["sha256"]:
-                raise WorkerError("The downloaded audio did not match the hosted recording.")
+        with source.open("xb") as recording:
+            # Bound each response so a reverse proxy can stream large recordings
+            # without reaching its response-buffer limit.
+            for start in range(0, size, DOWNLOAD_RANGE_BYTES):
+                end = min(start + DOWNLOAD_RANGE_BYTES, size) - 1
+                with self.request("audio", job=job, byte_range=f"bytes={start}-{end}") as response:
+                    remaining = end - start + 1
+                    if (response.status != 206
+                            or response.headers.get("Content-Range") != f"bytes {start}-{end}/{size}"
+                            or response.headers.get("Content-Length") != str(remaining)):
+                        raise WorkerError("The server returned an unexpected recording range.")
+                    while remaining:
+                        chunk = response.read(min(remaining, 1024 * 1024))
+                        if not chunk:
+                            raise WorkerError("The recording download ended early.")
+                        remaining -= len(chunk)
+                        recording.write(chunk)
+                        digest.update(chunk)
+        if digest.hexdigest() != job["sha256"]:
+            raise WorkerError("The downloaded audio did not match the hosted recording.")
         return source
 
     def keep_lease(self, job, finished):

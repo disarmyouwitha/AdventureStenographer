@@ -7,11 +7,13 @@ from pathlib import Path
 import tempfile
 from threading import Thread
 import unittest
+from unittest.mock import patch
 
 from .library import Library, StenographerRuns
 from .server import LocalServer
 from ..contracts.session_package import PackageError
 from ..contracts.worker import JOB_API
+from ..worker.__main__ import Worker, WorkerError
 
 
 class LocalLibraryTests(unittest.TestCase):
@@ -240,6 +242,14 @@ class LocalLibraryTests(unittest.TestCase):
             response = client.getresponse()
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), original)
+        worker = Worker(self.server.local_origin, self.worker_token)
+        with patch("stenographer.worker.__main__.DOWNLOAD_RANGE_BYTES", 5):
+            with tempfile.TemporaryDirectory() as directory:
+                downloaded = worker.download(job, Path(directory))
+                self.assertEqual(downloaded.read_bytes(), original)
+            with tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(WorkerError, "did not match"):
+                    worker.download({**job, "sha256": "0" * 64}, Path(directory))
         self.assertEqual(self.api("POST", job_url + "/heartbeat", {"message": "Aligning words"}, **auth)[0], 200)
         result = {"run": {**self.run, "source": {"filename": job["filename"], "bytes": len(original), "sha256": "0" * 64},
                           "min_speakers": 2, "max_speakers": 2, "model": "large-v3", "device": "cuda", "compute_type": "float16"},
