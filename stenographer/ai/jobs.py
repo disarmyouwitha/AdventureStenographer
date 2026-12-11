@@ -181,17 +181,19 @@ class AIJobs:
                 return {"status": "completed", "world_run_id": row["world_run_id"]}
             snapshot = json.loads(row["snapshot"])
             context, prompt = snapshot["context"], snapshot["prompt_version"]
-            world_run = None
+            world_run, warning = None, None
             if row["task"] == "proofread":
                 if prompt == FULL_PROMPT_VERSIONS["proofread"]:
-                    complete_review(db, self.library, ident, context, output)
+                    if complete_review(db, self.library, ident, context, output):
+                        warning = "partial_result"
                 else:
                     stage_editorial(db, ident, context, output)
             else:
                 extractor = f'{row["provider"]}/{row["model"]}/{prompt}'
                 world_run = self.semantic.stage_in_transaction(db, context, extractor, output)
             db.execute("""UPDATE ai_jobs SET status='completed', result_digest=?, world_run_id=?,
-                          lease_expires=NULL, updated_at=? WHERE id=?""", (checksum, world_run, now(), ident))
+                          lease_expires=NULL, error_code=?, updated_at=? WHERE id=?""",
+                       (checksum, world_run, warning, now(), ident))
         return {"status": "completed", "world_run_id": world_run}
 
     def change_status(self, ident, action):

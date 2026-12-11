@@ -1,6 +1,8 @@
 """Apply routine cleanup and keep uncertain attribution reviewable in the transcript."""
 
+from collections import Counter
 import json
+import logging
 from uuid import uuid4
 
 from ..contracts.session_package import PackageError
@@ -18,6 +20,44 @@ def cleanup_actor(job_id):
     return f"AI cleanup {job_id}"
 
 
+def validate_record(record, lines, roster):
+    if not isinstance(record, dict):
+        raise PackageError("Expected a transcript edit or review item.")
+    kind = choice(record.get("kind"), {"cleanup", "listen", "player"} | CHARACTER_KINDS)
+    target = require_id(record.get("segment_id"))
+    line = lines.get(target)
+    if line is None or number(record.get("segment_revision")) != line["segment_revision"]:
+        raise PackageError("Review must cite a current transcript line.")
+    speaker = line["speaker_label"]
+    key = (kind, speaker if kind in SPEAKER_SCOPED else target)
+    if kind == "cleanup":
+        if set(record) != {"kind", "segment_id", "segment_revision", "text"} or not line["editable"]:
+            raise PackageError("Automatic cleanup must target an untouched line.")
+        updated = text(record["text"], 10000)
+        if any(char in updated for char in ("\n", "\r", "\0")):
+            raise PackageError("Cleanup must preserve the transcript line boundary.")
+        return key, updated
+    expected = {"kind", "segment_id", "segment_revision", "reason", "evidence"}
+    identity = None
+    if kind != "listen":
+        expected.add("identity_id")
+        identity = roster["character" if kind in CHARACTER_KINDS else kind].get(require_id(record.get("identity_id")))
+        if (identity is None or kind in SPEAKER_SCOPED and not speaker
+                or kind == "player" and line["physical_player"]
+                or kind in CHARACTER_KINDS and line["portrayed_character"]):
+            raise PackageError("An identity suggestion needs an available roster entry and unresolved target.")
+    if set(record) != expected:
+        raise PackageError("Invalid transcript review fields.")
+    evidence = record["evidence"]
+    if not isinstance(evidence, list) or not 1 <= len(evidence) <= 8:
+        raise PackageError("Cite the target and up to seven supporting lines.")
+    cited = {require_id(ident) for ident in evidence}
+    if len(cited) != len(evidence) or target not in cited or not cited <= lines.keys():
+        raise PackageError("Review evidence must cite distinct lines from this transcript.")
+    return key, ({"kind": kind, "segment_id": target, "speaker_label": speaker,
+                  "identity": identity, "reason": text(record["reason"], 500)}, evidence)
+
+
 def complete_review(db, library, job_id, context, output):
     session, run = context["session_id"], context["run_id"]
     if library.transcript_version(db, session) != context["source_version"]:
@@ -25,47 +65,29 @@ def complete_review(db, library, job_id, context, output):
     lines = {line["segment_id"]: line for line in context["segments"]}
     roster = {kind: {entry["id"]: entry for entry in context[kind + "s"]} for kind in ("character", "player")}
     revisions = {ident: line["segment_revision"] for ident, line in lines.items()}
-    edits, pending, seen = {}, [], set()
+    valid, conflicts, rejected = {}, set(), Counter()
     for record in output:
-        if not isinstance(record, dict):
-            raise PackageError("Expected a transcript edit or review item.")
-        kind = choice(record.get("kind"), {"cleanup", "listen", "player"} | CHARACTER_KINDS)
-        target = require_id(record.get("segment_id"))
-        line = lines.get(target)
-        if line is None or number(record.get("segment_revision")) != line["segment_revision"]:
-            raise PackageError("Review must cite a current transcript line.")
-        speaker = line["speaker_label"]
-        key = (kind, speaker if kind in SPEAKER_SCOPED else target)
-        if key in seen:
-            raise PackageError("Provide one result for each line or speaker and action.")
-        seen.add(key)
-        if kind == "cleanup":
-            if set(record) != {"kind", "segment_id", "segment_revision", "text"} or not line["editable"]:
-                raise PackageError("Automatic cleanup must target an untouched line.")
-            updated = text(record["text"], 10000)
-            if any(char in updated for char in ("\n", "\r", "\0")):
-                raise PackageError("Cleanup must preserve the transcript line boundary.")
-            edits[target] = updated
+        try:
+            key, value = validate_record(record, lines, roster)
+        except PackageError as error:
+            rejected[str(error)] += 1
             continue
-        expected = {"kind", "segment_id", "segment_revision", "reason", "evidence"}
-        identity = None
-        if kind != "listen":
-            expected.add("identity_id")
-            identity = roster["character" if kind in CHARACTER_KINDS else kind].get(require_id(record.get("identity_id")))
-            if (identity is None or kind in SPEAKER_SCOPED and not speaker
-                    or kind == "player" and line["physical_player"]
-                    or kind in CHARACTER_KINDS and line["portrayed_character"]):
-                raise PackageError("An identity suggestion needs an available roster entry and unresolved target.")
-        if set(record) != expected:
-            raise PackageError("Invalid transcript review fields.")
-        evidence = record["evidence"]
-        if not isinstance(evidence, list) or not 1 <= len(evidence) <= 8:
-            raise PackageError("Cite the target and up to seven supporting lines.")
-        cited = {require_id(ident) for ident in evidence}
-        if len(cited) != len(evidence) or target not in cited or not cited <= lines.keys():
-            raise PackageError("Review evidence must cite distinct lines from this transcript.")
-        pending.append(({"kind": kind, "segment_id": target, "speaker_label": speaker,
-                         "identity": identity, "reason": text(record["reason"], 500)}, evidence))
+        if key in valid:
+            if key[0] == "cleanup" and valid[key] != value:
+                conflicts.add(key)
+            elif key[0] not in {"cleanup", "listen"} and valid[key][0]["identity"] != value[0]["identity"]:
+                conflicts.add(key)
+        valid.setdefault(key, value)
+    for key in conflicts:
+        del valid[key]
+    if conflicts:
+        rejected["Conflicting results for a line or speaker"] += len(conflicts)
+    if rejected:
+        logging.getLogger(__name__).warning("Transcript review %s skipped proposals: %s", job_id, dict(rejected))
+        if not valid:
+            raise PackageError("The full-session review returned no valid records.")
+    edits = {target: item for (kind, target), item in valid.items() if kind == "cleanup"}
+    pending = [item for (kind, _), item in valid.items() if kind != "cleanup"]
 
     for target, content in edits.items():
         result = library.revise_dialogue_in_transaction(db, {
@@ -82,6 +104,7 @@ def complete_review(db, library, job_id, context, output):
             db.execute("INSERT INTO ai_attribution VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, NULL)",
                        (str(uuid4()), job_id, signature, session, run, encode(item)))
 
+    return bool(rejected)
 
 def review_items(db, library, session_id, run_id):
     rows = db.execute("""SELECT a.id, a.payload, a.status FROM ai_attribution a JOIN ai_jobs j ON j.id=a.job_id

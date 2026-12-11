@@ -5,7 +5,6 @@ import unittest
 from . import test_ai
 from .contracts import CODEX_CONFIG, GenerationRequest
 from .jobs import AIJobs
-from ..contracts.session_package import PackageError
 from ..web.library import Conflict
 
 
@@ -55,12 +54,12 @@ class FullReviewTests(unittest.TestCase):
             {"kind": "speaker_character", "identity_id": self.character, **response, **evidence},
             {"kind": "player", "identity_id": self.player, **response, **evidence},
         ]
-        with self.assertRaises(PackageError):
-            self.finish(job, [*output, {"kind": "cleanup", "segment_id": last["id"],
-                                        "segment_revision": 1, "text": "Overwrite a human"}])
-        self.assertEqual(self.library.transcript(self.session)["segments"][0]["text"], first["text"])
+        output.append({"kind": "cleanup", "segment_id": last["id"],
+                       "segment_revision": 1, "text": "Overwrite a human"})
+        with self.assertLogs("stenographer.ai.full_review", level="WARNING"):
+            self.finish(job, output)
         self.finish(job, output)
-        self.finish(job, output)
+        self.assertEqual(self.jobs.detail(job["id"])["error_code"], "partial_result")
         result = self.library.transcript(self.session)
         self.assertEqual(result["segments"][0]["text"], "Take the key 0.")
         self.assertEqual(result["segments"][0]["original_text"], first["text"])

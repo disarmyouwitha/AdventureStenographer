@@ -5,6 +5,7 @@ let refreshAIList = null;
 const aiErrors = {
   provider_failed: "The provider failed. Retry this job when ready.",
   invalid_result: "The result failed validation. Review the provider configuration before retrying.",
+  partial_result: "Some AI proposals failed validation and were skipped. Valid results are available in the transcript.",
   source_changed: "The source or campaign context changed. Queue a new selection.",
   lease_expired: "The worker did not renew its lease. Check the worker before retrying.",
 };
