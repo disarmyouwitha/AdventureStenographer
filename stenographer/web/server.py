@@ -22,7 +22,7 @@ from .access import Membership, valid_username
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
-from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API, CODEX_CONFIG
+from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API, configured_codex
 from ..ai.jobs import AIJobs
 from ..persistence.database import DatabaseError, MySQL
 from ..world.notes import DMNotes
@@ -70,7 +70,7 @@ class LocalServer(ThreadingHTTPServer):
         self.semantic = Semantic(self.world) if self.world else None
         self.dm_notes = DMNotes(library) if world else None
         self.membership = Membership(library) if invite_only else None
-        self.ai = AIJobs(library, CODEX_CONFIG if codex_ai else None) if ai_token else None
+        self.ai = AIJobs(library, configured_codex() if codex_ai else None) if ai_token else None
         self.ai_token = ai_token
         self.worker_token = worker_token
         self.public_origin = public_origin
@@ -265,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
                     session = self.server.library.transcript(route[0])
                     if session is not None:
                         session["audio_available"] = self.audio_path(route[0]) is not None
+                        if self.server.ai and role in {"admin", "dm"}:
+                            session["ai_review"] = self.server.ai.transcript_review(session["id"], session["run_id"])
                         self.respond(HTTPStatus.OK, session)
                         return
             self.respond(HTTPStatus.NOT_FOUND, {"error": "This page or session was not found."})
@@ -475,6 +477,9 @@ class Handler(BaseHTTPRequestHandler):
                 path = self.path.removeprefix("/api/ai/jobs/")
                 ident, _, action = path.partition("/")
                 self.respond(HTTPStatus.OK, self.server.ai.change_status(ident, action))
+                return
+            if self.server.ai and self.path == "/api/ai/attribution/decision":
+                self.respond(HTTPStatus.OK, self.server.ai.decide_attribution(self.read_object(), actor))
                 return
             if self.server.ai and self.path == "/api/ai/editorial/decision":
                 self.respond(HTTPStatus.OK, self.server.ai.decide_editorial(self.read_object(), actor))

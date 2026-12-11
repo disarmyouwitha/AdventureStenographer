@@ -1,6 +1,18 @@
-# AI processing preview
+# Transcript cleanup and World AI
 
-The existing app has a separate queue for proofreading and World extraction. A small HTTP worker receives an immutable transcript snapshot and returns structured suggestions. The web process validates the result, stores its provenance, and applies a correction only after human review. Proofreading can run with an empty World. Extraction uses the registered session and existing World context for a selected excerpt. Both tasks can run while Wintermute is offline.
+**Clean transcript with AI** sends the complete saved session to a long-context
+Codex model. The Workshop applies routine corrections as audited dialogue
+revisions and preserves original transcription and human edits. The transcript's
+**Review suggestions** filter shows uncertain lines and proposed speaker
+identities. Accept a player mapping for a diarization label, a default character
+for that speaker, or a character on one line. Play the source audio or edit
+dialogue when needed. The model uses the Workshop character directory, eligible
+World players, confirmed mappings, and campaign spellings as reference.
+
+**Analyze session for World** sends the current transcript, including applied
+cleanup and accepted attribution, with chronologically scoped campaign context.
+Sol traces context across the full session. Humans still approve new World
+records. Both tasks can run while Wintermute is offline.
 
 ## Try it with synthetic data
 
@@ -32,15 +44,26 @@ The fixture provider is deterministic and runs locally. It uses bounded chunks, 
 
 Use a Codex CLI installation signed in as the worker's OS user. On the invite-only web service, add `--codex-ai --ai-token-file /path/to/ai.token`. Use a mode-0600 token distinct from the transcription token. Run the [AI service template](../../deploy/gandi/stenographer-ai.service) with the same token. The worker connects to the app's loopback listener. The public host cannot claim AI jobs.
 
-Run the hosted Codex integration test with `STENOGRAPHER_TEST_CODEX=1 python -m unittest stenographer.ai.test_ai.AITests.test_hosted_codex_keeps_worker_access_local_and_requires_review`. It submits synthetic dialogue and checks human approval of a transcript correction and a World acquisition.
+The worker uses `gpt-6.1-sol` by default. Set `STENOGRAPHER_CODEX_MODEL` on the
+web service to queue jobs with a different long-context Codex model available to
+the worker's account. Use an approved external processing account. New jobs use
+one request per session. The serialized input budget is 800,000 UTF-8 bytes.
+Oversized sessions stop at queue submission with an explanation. Performance
+and correction coverage on real long sessions still need qualification.
 
-Only administrators and DMs can queue and review jobs. Proofreading sends selected dialogue and nearby context to Codex. World extraction sends an excerpt from a registered session along with relevant campaign context. Results remain pending until reviewed.
+Run `STENOGRAPHER_TEST_CODEX=1 python3 -m unittest stenographer.ai.test_ai.AITests.test_hosted_codex_keeps_worker_access_local_and_requires_review`
+to check synthetic live cleanup and World proposal approval. Run
+`python3 -m unittest stenographer.ai.test_full_review` for deterministic coverage
+of full-session snapshots, cleanup, stale revisions and inline attribution.
 
-The live release predates migration 003 and checks for its exact migration set on startup. Coordinate migration 003 with an approved release change. Provider selection, resource budgets, hosted authorization, and external processing of real transcripts remain owner decisions.
+For a hosted upgrade, back up the library and apply migration 006 for MySQL
+using the existing migration command before restarting the web and AI worker
+services together. SQLite initializes the additional table when the library
+opens. Existing jobs keep their saved prompts and review behavior.
 
 ## Provider contract
 
-Each queued snapshot records a task, prompt version, output schema version, provider and model. A provider receives a `GenerationRequest` and can call `instructions()` and `output_schema()`. It returns the list in the structured `suggestions` envelope. The server independently checks IDs, revisions, exact text spans, and World invariants before staging any result.
+Each queued snapshot records a task, prompt version, output schema version, provider and model. A provider receives a `GenerationRequest` and can call `instructions()` and `output_schema()`. It returns the list in the structured `suggestions` envelope. The server independently checks IDs, revisions, text revision and edit scope, and World invariants before staging any result.
 
 ```sh
 python3 -m stenographer.ai.schema proofread prompt

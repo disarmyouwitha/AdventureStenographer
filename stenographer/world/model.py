@@ -157,24 +157,27 @@ class World:
 
     def map_speaker(self, session_id, speaker, player_id):
         with closing(self.library.connect()) as db, db:
-            self._session(db, session_id)
-            self._entity(db, player_id, {"player"})
-            source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
-            segments = [segment["id"] for segment in json.loads(source["transcript"])["segments"]
-                        if segment.get("speaker") == speaker] if source else []
-            if not segments:
-                raise PackageError("Choose a physical speaker label from this transcription run.")
-            key = (self.id, session_id, source["run_id"], text(speaker))
-            old = db.execute("""SELECT player_id FROM world_speakers
-                              WHERE campaign_id=? AND session_id=? AND run_id=? AND speaker_label=?""", key).fetchone()
-            if old and old[0] == player_id:
-                return
-            if old:
-                db.execute("""UPDATE world_speakers SET player_id=?
-                              WHERE campaign_id=? AND session_id=? AND run_id=? AND speaker_label=?""", (player_id, *key))
-            else:
-                db.execute("INSERT INTO world_speakers VALUES (?, ?, ?, ?, ?)", (*key, player_id))
-            flag_source(db, self.id, session_id, segments)
+            self.map_speaker_in_transaction(db, session_id, speaker, player_id)
+
+    def map_speaker_in_transaction(self, db, session_id, speaker, player_id):
+        self._session(db, session_id)
+        self._entity(db, player_id, {"player"})
+        source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
+        segments = [segment["id"] for segment in json.loads(source["transcript"])["segments"]
+                    if segment.get("speaker") == speaker] if source else []
+        if not segments:
+            raise PackageError("Choose a physical speaker label from this transcription run.")
+        key = (self.id, session_id, source["run_id"], text(speaker))
+        old = db.execute("""SELECT player_id FROM world_speakers
+                          WHERE campaign_id=? AND session_id=? AND run_id=? AND speaker_label=?""", key).fetchone()
+        if old and old[0] == player_id:
+            return
+        if old:
+            db.execute("""UPDATE world_speakers SET player_id=?
+                          WHERE campaign_id=? AND session_id=? AND run_id=? AND speaker_label=?""", (player_id, *key))
+        else:
+            db.execute("INSERT INTO world_speakers VALUES (?, ?, ?, ?, ?)", (*key, player_id))
+        flag_source(db, self.id, session_id, segments)
 
     def _source_evidence(self, db, entry, session_id):
         if not isinstance(entry, dict):

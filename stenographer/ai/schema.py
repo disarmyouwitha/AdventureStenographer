@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .contracts import PROMPT_VERSIONS, SCHEMA_VERSION, task_name
+from .contracts import FULL_PROMPT_VERSIONS, FULL_RESULT_COUNT, PROMPT_VERSIONS, SCHEMA_VERSION, task_name
 from ..contracts.session_package import MAX_TIMESTAMP
 from ..world.model import EVENT_KINDS, KINDS, PREDICATES
 
@@ -64,20 +64,32 @@ def semantic():
     return {"oneOf": [entity, event, relation]}
 
 
-def schema_for(task, version=SCHEMA_VERSION):
+def full_proofreading():
+    line = {"segment_id": UUID, "segment_revision": REVISION}
+    cited = {**line, "evidence": collection(UUID, 1, 8, unique=True), "reason": string(500)}
+    return {"oneOf": [
+        record({"kind": enumeration({"cleanup"}), **line, "text": string(10000)}),
+        record({"kind": enumeration({"character", "speaker_character", "player"}), **cited, "identity_id": UUID}),
+        record({"kind": enumeration({"listen"}), **cited}),
+    ]}
+
+
+def schema_for(task, version=SCHEMA_VERSION, prompt_version=None):
     if version != SCHEMA_VERSION:
         raise ValueError("Unsupported structured result schema version.")
-    variant = proofreading() if task_name(task) == "proofread" else semantic()
-    document = record({"suggestions": collection(variant, 0, 48)})
+    task = task_name(task)
+    full = prompt_version == FULL_PROMPT_VERSIONS[task]
+    variant = (full_proofreading() if full else proofreading()) if task == "proofread" else semantic()
+    document = record({"suggestions": collection(variant, 0, FULL_RESULT_COUNT if full else 48)})
     return {"$schema": "https://json-schema.org/draft/2020-12/schema",
             "title": f"AdventureStenographer {task} v{version}", **document}
 
 
 def prompt_for(task, version=None):
     expected = PROMPT_VERSIONS[task_name(task)]
-    if version is not None and version != expected:
+    if version is not None and version not in {expected, FULL_PROMPT_VERSIONS[task]}:
         raise ValueError("Unsupported task prompt version.")
-    return (Path(__file__).with_name("prompts") / (expected + ".txt")).read_text(encoding="utf-8")
+    return (Path(__file__).with_name("prompts") / ((version or expected) + ".txt")).read_text(encoding="utf-8")
 
 
 def main():

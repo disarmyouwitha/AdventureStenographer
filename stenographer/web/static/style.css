@@ -128,3 +128,10 @@ dialog::backdrop { background: #20282066; }
   .filters, #transcript-view .filters { grid-template-columns: minmax(0, 1fr); }
   .line { grid-template-columns: minmax(0, 1fr); gap: 3px; }
 }
+
+.inline-ai-review {
+  margin-top: .7rem;
+  padding: .75rem;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+}

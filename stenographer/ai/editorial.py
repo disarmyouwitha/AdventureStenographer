@@ -40,7 +40,32 @@ def _people_for(line, assignments, people):
     return {"physical_player": people.get(speaker), "portrayed_character": character}
 
 
-def editorial_contexts(db, campaign, session_id, first=None, last=None):
+def campaign_roster(db, campaign, session_id):
+    session = db.execute("SELECT sequence FROM world_sessions WHERE campaign_id=? AND id=?",
+                         (campaign, session_id)).fetchone()
+    entities = [dict(row) for row in db.execute(
+        """SELECT e.id, e.name, e.kind, e.player_id FROM world_entities e
+           LEFT JOIN world_sessions s ON s.campaign_id=e.campaign_id AND s.id=e.introduced_session_id
+           WHERE e.campaign_id=? AND e.kind IN ('character','player')
+           AND (e.introduced_session_id IS NULL OR s.sequence<=?) ORDER BY e.name, e.id""",
+        (campaign, session["sequence"] if session else -1))]
+    directory = {row["id"]: {"id": row["id"], "name": row["name"], "player_id": None} for row in db.execute(
+        """SELECT c.id, c.name FROM characters c LEFT JOIN world_entities e ON e.campaign_id=? AND e.id=c.id
+           LEFT JOIN world_sessions s ON s.campaign_id=e.campaign_id AND s.id=e.introduced_session_id
+           WHERE e.introduced_session_id IS NULL OR s.sequence<=? ORDER BY c.name, c.id""",
+        (campaign, session["sequence"] if session else -1))}
+    # A name already in the Workshop takes precedence when it shares a canonical ID.
+    for entry in entities:
+        if entry["kind"] != "character" or len(entry["name"]) > 120:
+            continue
+        identity = directory.setdefault(entry["id"], {"id": entry["id"], "name": entry["name"]})
+        identity["player_id"] = entry["player_id"]
+    return {"characters": list(directory.values()),
+            "players": [{"id": entry["id"], "name": entry["name"]} for entry in entities
+                        if entry["kind"] == "player" and session is not None]}
+
+
+def editorial_contexts(db, campaign, session_id, first=None, last=None, *, full=False):
     """Chunk the requested range, retaining adjacent lines only as reading context."""
     source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
     if source is None:
@@ -70,6 +95,13 @@ def editorial_contexts(db, campaign, session_id, first=None, last=None):
 
     context_revision = db.execute("SELECT revision FROM world_campaigns WHERE id=?", (campaign,)).fetchone()
     terms = _terms(db, campaign, session_id)
+    if full:
+        roster = campaign_roster(db, campaign, session_id)
+        yield {"campaign_id": campaign, "session_id": session_id, "run_id": source["run_id"],
+               "segments": [read_line(i, segments[i]["id"] not in revisions) for i in range(start, end)],
+               **roster, "aliases": terms,
+               "context_revision": context_revision["revision"] if context_revision else None}
+        return
     # Individual unusually long lines can be inspected using a human edit.
     # Counting and iteration preserve the exact span of every submitted line.
     chunks = 0
@@ -185,15 +217,7 @@ def editorial_source(db, library, session_id, run_id, evidence_ids):
         return {}
     lines = [line for line in json.loads(source["transcript"])["segments"] if line["id"] in evidence_ids]
     assignments, people = _attribution(db, library.campaign_id, session_id, run_id)
-    params = tuple(sorted(evidence_ids))
-    placeholders = ", ".join("?" for _ in params)
-    edits = {row["segment_id"]: row for row in db.execute(
-        f"""SELECT r.segment_id, r.revision, r.text FROM dialogue_revisions r JOIN (
-                SELECT segment_id, max(revision) AS revision FROM dialogue_revisions
-                WHERE session_id=? AND segment_id IN ({placeholders}) GROUP BY segment_id
-            ) latest ON latest.segment_id=r.segment_id AND latest.revision=r.revision WHERE r.session_id=?""",
-        (session_id, *params, session_id),
-    )}
+    _, edits = library._latest_transcript_changes(db, session_id)
     return {line["id"]: {"revision": edits[line["id"]]["revision"] if line["id"] in edits else 0,
                          "text": edits[line["id"]]["text"] if line["id"] in edits else line["text"],
                          **_people_for(line, assignments, people)} for line in lines}

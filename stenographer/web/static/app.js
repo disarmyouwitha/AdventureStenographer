@@ -110,7 +110,10 @@ function transcriptLine(segment) {
   if (segment.end_ms !== undefined) time.title = `Ends at ${timestamp(segment.end_ms)}`;
   const details = document.createElement("div");
   const speaker = document.createElement("strong");
-  speaker.textContent = speakerName(segment.speaker);
+  const character = characterName(segmentCharacter(segment));
+  const player = state.transcript.speaker_players?.[segment.speaker];
+  const names = [character, player].filter(Boolean);
+  speaker.textContent = speakerName(segment.speaker) + (names.length ? ` (${names.join(" · ")})` : "");
   speaker.classList.toggle("unknown", !segment.speaker);
   const text = document.createElement("p");
   text.textContent = segment.text.trim();
@@ -132,6 +135,7 @@ function transcriptLine(segment) {
     lineActions.append(options);
   }
   details.append(lineActions);
+  for (const suggestion of transcriptReview(segment)) details.append(inlineAIReview(segment, suggestion));
   row.append(time, details);
   return row;
 }
@@ -142,7 +146,14 @@ function renderTranscript() {
   const speakerOption = byId("speakers").selectedOptions[0];
   const filter = speakerOption.dataset.speaker;
   const characterFilter = byId("character-filter").value;
+  const reviewButton = byId("ai-review-lines");
+  const count = state.transcript.ai_review?.length || 0;
+  reviewButton.hidden = !count && !state.reviewOnly;
+  reviewButton.textContent = state.reviewOnly ? "Show full transcript" : `Review suggestions (${count})`;
+  reviewButton.setAttribute("aria-pressed", String(Boolean(state.reviewOnly)));
   const segments = state.transcript.segments.filter((segment) => (
+    (!state.reviewOnly || transcriptReview(segment).length > 0)
+    &&
     (filter === undefined || (segment.speaker || "") === filter)
     && (!characterFilter || segmentCharacter(segment) === characterFilter)
     && (!query || segment.text.toLocaleLowerCase().includes(query)
@@ -165,6 +176,10 @@ async function openSession(id, citation) {
     if (sequence !== sessionSequence) return;
     state.active = id;
     state.transcript = transcript;
+    state.reviewOnly = false;
+    indexTranscriptReview();
+    byId("ai-clean-transcript").hidden = state.aiProvider !== "codex";
+    byId("ai-analyze-world").hidden = state.aiProvider !== "codex" || !state.worldEnabled;
     state.page = 120;
     const sameRun = citation?.run === transcript.run_id;
     const evidenceIndex = sameRun ? transcript.segments.findIndex(segment => segment.id === citation.line) : -1;
@@ -236,6 +251,17 @@ byId("search").addEventListener("input", resetTranscriptPage);
 byId("speakers").addEventListener("change", resetTranscriptPage);
 byId("character-filter").addEventListener("change", resetTranscriptPage);
 byId("more").addEventListener("click", () => { state.page += 120; renderTranscript(); });
+
+byId("ai-review-lines").addEventListener("click", () => {
+  state.reviewOnly = !state.reviewOnly;
+  byId("search").value = "";
+  byId("speakers").selectedIndex = 0;
+  byId("character-filter").value = "";
+  resetTranscriptPage();
+});
+
+byId("ai-clean-transcript").addEventListener("click", event => queueSessionAI("proofread", event.currentTarget));
+byId("ai-analyze-world").addEventListener("click", event => queueSessionAI("extract", event.currentTarget));
 
 function post(path, data) {
   return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
@@ -684,6 +710,16 @@ function recordHistory(entry) {
 
 byId("close-editor").addEventListener("click", () => editor.close());
 editor.addEventListener("close", () => { editing = null; });
+async function saveDialogueRevision(transcript, segment, text) {
+  const saved = await post("/api/dialogue", { session_id: transcript.id, run_id: transcript.run_id,
+    segment_id: segment.id, revision: segment.revision || 0, text });
+  if (state.transcript !== transcript) return;
+  Object.assign(segment, saved);
+  await refreshTranscriptReview(transcript);
+  renderTranscript();
+  notice("Dialogue saved.");
+}
+
 byId("dialogue-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const record = editing;
@@ -691,13 +727,7 @@ byId("dialogue-form").addEventListener("submit", async (event) => {
   const save = byId("save-dialogue");
   save.disabled = true;
   try {
-    const saved = await post("/api/dialogue", { session_id: record.transcript.id, run_id: record.transcript.run_id,
-      segment_id: record.segment.id, revision: record.segment.revision || 0, text: byId("edit-text").value });
-    if (state.transcript === record.transcript) {
-      Object.assign(record.segment, saved);
-      renderTranscript();
-      notice("Dialogue saved.");
-    }
+    await saveDialogueRevision(record.transcript, record.segment, byId("edit-text").value);
     if (editing === record) editor.close();
   } catch (error) {
     if (editing === record) editNotice(error.message);

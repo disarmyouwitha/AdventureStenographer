@@ -7,7 +7,7 @@ import signal
 import subprocess
 from tempfile import TemporaryDirectory
 
-from .contracts import AI_RESULT_LIMIT, CODEX_CONFIG, PROVIDER_TASKS
+from .contracts import AI_CONTEXT_LIMIT, AI_RESULT_LIMIT, CODEX_CONFIG, FULL_PROMPT_VERSIONS, PROVIDER_TASKS, valid_codex_model
 
 
 def _codex_schema(value):
@@ -42,7 +42,7 @@ class CodexProvider:
     name = CODEX_CONFIG["provider"]
 
     def generate(self, request):
-        if request.task not in PROVIDER_TASKS[self.name] or request.model != CODEX_CONFIG["model"]:
+        if request.task not in PROVIDER_TASKS[self.name] or not valid_codex_model(request.model):
             raise ValueError("Unsupported Codex task or model.")
         guidance = {
             "proofread": "Count exact-span offsets from the start of the target text, including spaces and punctuation.",
@@ -50,11 +50,12 @@ class CodexProvider:
                        "Use a short literal mention for each genuinely unresolved identity. "
                        "Do not output an ownership change for hypothetical, rumored or planned actions.",
         }
-        prompt = (
-            request.instructions()
-            + "\nReview only the supplied JSON. Do not use tools. " + guidance[request.task] + "\n\n"
-            + json.dumps(request.context, ensure_ascii=False, allow_nan=False)
-        )
+        full = request.prompt_version == FULL_PROMPT_VERSIONS[request.task]
+        context = json.dumps(request.context, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if len(context.encode("utf-8")) > AI_CONTEXT_LIMIT:
+            raise ValueError("The full context is too large.")
+        extra = "" if full and request.task == "proofread" else guidance[request.task]
+        prompt = f"{request.instructions()}\nReview only the supplied JSON. Do not use tools. {extra}\n\n{context}"
         with TemporaryDirectory(prefix="stenographer-codex-") as directory:
             root = Path(directory)
             schema = root / "schema.json"
@@ -66,10 +67,12 @@ class CodexProvider:
                 "--disable", "unified_exec", "--disable", "multi_agent", "-c", 'web_search="disabled"',
                 "--output-schema", str(schema), "--output-last-message", str(result), "-",
             ]
+            if request.model != "cli-default":
+                command[-1:-1] = ["--model", request.model]
             process = subprocess.Popen(command, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, text=True, encoding="utf-8", start_new_session=True)
             try:
-                process.communicate(prompt, timeout=150)
+                process.communicate(prompt, timeout=1200 if full else 150)
             finally:
                 if process.poll() is None:
                     try:

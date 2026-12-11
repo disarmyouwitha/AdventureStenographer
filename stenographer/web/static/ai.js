@@ -9,6 +9,77 @@ const aiErrors = {
   lease_expired: "The worker did not renew its lease. Check the worker before retrying.",
 };
 
+function indexTranscriptReview() {
+  const index = new Map();
+  for (const item of state.transcript.ai_review || []) {
+    if (!index.has(item.segment_id)) index.set(item.segment_id, []);
+    index.get(item.segment_id).push(item);
+  }
+  state.transcript.reviewIndex = index;
+}
+
+function transcriptReview(segment) {
+  return state.transcript.reviewIndex?.get(segment.id) || [];
+}
+
+async function refreshTranscriptReview(transcript) {
+  if (!state.aiEnabled) return;
+  const latest = await api(`/api/sessions/${encodeURIComponent(transcript.id)}`);
+  if (state.transcript !== transcript) return;
+  Object.assign(transcript, latest);
+  indexTranscriptReview();
+  renderTranscript();
+}
+
+function inlineAIReview(segment, item) {
+  const transcript = state.transcript;
+  const panel = worldNode("div", "", "inline-ai-review");
+  const name = item.identity?.name;
+  const labels = { player: "Player for this speaker", speaker_character: "Default character for this speaker",
+    character: "Character on this line" };
+  const heading = item.kind === "listen" ? "Check this line"
+    : `${speakerName(segment.speaker)} (${name}) · ${labels[item.kind]}`;
+  panel.append(worldNode("strong", heading), worldNode("p", item.reason));
+  const actions = worldNode("div", "", "toolbar");
+  const decide = async (decision) => {
+    await post("/api/ai/attribution/decision", { id: item.id, decision });
+    if (decision === "accepted" && item.kind !== "player" && !characterName(item.identity.id)) {
+      await refreshLibrary();
+    }
+    await refreshTranscriptReview(transcript);
+  };
+  if (item.kind !== "listen") actions.append(action("Accept suggestion", () => decide("accepted")));
+  if (transcript.audio_available) actions.append(action("Play line", () => playAt(segment.start_ms, segment.end_ms)));
+  actions.append(action("Dismiss", () => decide("rejected")));
+  if (item.kind !== "listen") {
+    actions.append(action("Edit line", () => editDialogue(segment)));
+  } else {
+    const editor = worldNode("textarea");
+    editor.value = segment.text;
+    editor.rows = 2;
+    editor.maxLength = 10000;
+    editor.setAttribute("aria-label", "Correction for the flagged line");
+    panel.append(editor);
+    actions.prepend(action("Save correction", () => saveDialogueRevision(transcript, segment, editor.value)));
+  }
+  panel.append(actions);
+  return panel;
+}
+
+async function queueSessionAI(task, button) {
+  const transcript = state.transcript;
+  if (!transcript) return;
+  button.disabled = true;
+  try {
+    const latest = await api(`/api/sessions/${encodeURIComponent(transcript.id)}`);
+    if (state.transcript !== transcript) return;
+    const result = await post("/api/ai/jobs", { task, session_id: transcript.id, expected_source: latest.snapshot_version });
+    location.hash = `#ai=${encodeURIComponent(result.jobs[0].id)}`;
+  } catch (error) {
+    if (state.transcript === transcript) notice(error.message, true);
+  } finally { button.disabled = false; }
+}
+
 function aiField(parent, label, input, id) {
   input.id = id;
   const caption = worldNode("label", label);
@@ -23,9 +94,10 @@ function renderAIEnqueue(container) {
     container.append(worldNode("p", "Save a transcript before queuing AI work.", "muted"));
     return;
   }
+  const whole = state.aiProvider === "codex";
   const form = worldNode("form", "", "card");
   form.append(worldNode("h2", "Queue analysis"), worldNode("p", state.aiProvider === "codex"
-    ? "Selected dialogue and relevant context are sent to Codex. Suggestions and proposals need human approval."
+    ? "Sol reads the full session. Transcript cleanup is applied with revision history. Speaker suggestions and World proposals stay open for review."
     : "Provider: synthetic fixture", "muted"));
   const task = worldNode("select");
   for (const name of state.aiTasks) {
@@ -44,8 +116,10 @@ function renderAIEnqueue(container) {
   }
   aiField(form, "Task", task, "ai-task");
   aiField(form, "Saved transcript", session, "ai-session");
-  aiField(form, "First line", first, "ai-first");
-  aiField(form, "Last line", last, "ai-last");
+  if (!whole) {
+    aiField(form, "First line", first, "ai-first");
+    aiField(form, "Last line", last, "ai-last");
+  }
   const range = worldNode("p", "", "muted");
   const setup = worldNode("a", "World setup");
   setup.href = "#world-setup";
@@ -63,6 +137,7 @@ function renderAIEnqueue(container) {
   function updateRange() {
     const extraction = task.value === "extract";
     setup.hidden = !extraction || !state.worldSetupEnabled;
+    if (whole) { range.textContent = transcript ? `Full session · ${transcript.segments.length} lines` : ""; return; }
     first.required = extraction;
     last.required = extraction;
     if (transcript && extraction && !last.value) last.value = Math.min(24, transcript.segments.length);
@@ -102,12 +177,12 @@ function renderAIEnqueue(container) {
     const begin = first.value ? Number(first.value) - 1 : 0;
     const end = last.value ? Number(last.value) : source.length;
     if (!Number.isInteger(begin) || !Number.isInteger(end) || begin < 0 || begin >= end || end > source.length
-        || (task.value === "extract" && end - begin > 48)) {
+        || (!whole && task.value === "extract" && end - begin > 48)) {
       message.textContent = "Choose a valid range within this transcript.";
       return;
     }
     const data = { task: task.value, session_id: session.value, expected_source: transcript.snapshot_version };
-    if (task.value === "extract") {
+    if (!whole && task.value === "extract") {
       data.segment_ids = source.slice(begin, end).map(line => line.id);
     } else {
       if (first.value) data.first_segment = source[begin].id;
@@ -117,6 +192,7 @@ function renderAIEnqueue(container) {
     try {
       const result = await post("/api/ai/jobs", data);
       if (form.isConnected) {
+        if (whole) { location.hash = `#ai=${encodeURIComponent(result.jobs[0].id)}`; return; }
         await openAI();
         notice(`${result.jobs.length} ${result.jobs.length === 1 ? "chunk ready" : "chunks ready"} in AI jobs.`);
       }
@@ -308,7 +384,11 @@ function renderAIJob(container, job) {
     review.href = "#review";
     container.append(review);
   }
-  if (job.status === "completed" && job.task === "proofread" && !job.suggestions.length) {
+  if (job.status === "completed" && job.cleaned_lines !== undefined) {
+    const link = worldNode("a", "Review in transcript");
+    link.href = `#session=${encodeURIComponent(job.session_id)}`;
+    container.append(worldNode("p", `Cleaned ${job.cleaned_lines} lines. Original wording is available in the edit history.`), link);
+  } else if (job.status === "completed" && job.task === "proofread" && !job.suggestions.length) {
     container.append(worldNode("p", "No new proofreading suggestions for this chunk.", "muted"));
   }
   for (const suggestion of job.suggestions) renderAISuggestion(container, job, suggestion);
@@ -325,8 +405,22 @@ async function openAI(id) {
   try {
     const data = await api(id ? `/api/ai/jobs/${encodeURIComponent(id)}` : "/api/ai/jobs");
     if (sequence !== sessionSequence) return;
-    if (id) renderAIJob(container, data);
-    else renderAIList(container, data.jobs);
+    if (id) {
+      renderAIJob(container, data);
+      if (["queued", "processing"].includes(data.status)) {
+        setTimeout(async function poll() {
+          if (sequence !== sessionSequence) return;
+          try {
+            const latest = await api(`/api/ai/jobs/${encodeURIComponent(id)}`);
+            if (sequence !== sessionSequence) return;
+            if (latest.status === data.status) setTimeout(poll, 4000);
+            else await openAI(id);
+          } catch (error) {
+            if (sequence === sessionSequence) notice(error.message, true);
+          }
+        }, 4000);
+      }
+    } else renderAIList(container, data.jobs);
     byId("ai-title").focus();
   } catch (error) {
     if (sequence === sessionSequence) notice(error.message, true);

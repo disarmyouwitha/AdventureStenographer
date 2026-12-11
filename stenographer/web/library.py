@@ -106,6 +106,11 @@ class Library:
                 "SELECT id, run_id, title, imported_at, manifest, transcript FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
             assignments, edits = self._latest_transcript_changes(db, session_id)
+            players = {} if row is None else {entry["speaker_label"]: entry["name"] for entry in db.execute(
+                """SELECT s.speaker_label, e.name FROM world_speakers s JOIN world_entities e
+                   ON s.campaign_id=e.campaign_id AND s.player_id=e.id
+                   WHERE s.campaign_id=? AND s.session_id=? AND s.run_id=?""",
+                (self.campaign_id, session_id, row["run_id"]))}
         if row is None:
             return None
         transcript = json.loads(row["transcript"])
@@ -121,7 +126,7 @@ class Library:
         return {
             "id": row["id"], "run_id": row["run_id"], "title": row["title"], "imported_at": row["imported_at"],
             "language": transcript["language"], "model": manifest["model"], "segments": segments,
-            "assignments": assignments,
+            "assignments": assignments, "speaker_players": players,
             "snapshot_version": self._snapshot_version(row["run_id"], assignments, edits),
         }
 
@@ -210,7 +215,7 @@ class Library:
         with closing(self.connect()) as db, db:
             return self.revise_dialogue_in_transaction(db, data, actor=actor)
 
-    def revise_dialogue_in_transaction(self, db, data, *, actor):
+    def revise_dialogue_in_transaction(self, db, data, *, actor, original_text=None):
         session_id = require_id(data.get("session_id"))
         segment_id = require_id(data.get("segment_id"))
         revision = required_revision(data)
@@ -221,7 +226,8 @@ class Library:
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= 10000 or "\0" in text:
             raise PackageError("Enter dialogue between 1 and 10,000 characters.")
         text = text.strip()
-        original = self.original_segment(db, session_id, segment_id, run_id)["text"]
+        original = (self.original_segment(db, session_id, segment_id, run_id)["text"]
+                    if original_text is None else original_text)
         current = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id = ? AND segment_id = ?
                                 ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
         latest_revision = current["revision"] if current else 0
@@ -309,6 +315,10 @@ class Library:
             return dict(db.execute("SELECT * FROM characters WHERE id = ?", (character_id,)).fetchone())
 
     def assign_character(self, data):
+        with closing(self.connect()) as db, db:
+            return self.assign_character_in_transaction(db, data)
+
+    def assign_character_in_transaction(self, db, data):
         session_id = require_id(data.get("session_id"))
         scope, target, character_id = data.get("scope"), data.get("target"), data.get("character_id")
         if scope not in ("segment", "speaker") or not isinstance(target, str) or not target or len(target) > 512:
@@ -316,25 +326,25 @@ class Library:
         if character_id is not None:
             require_id(character_id)
         revision = required_revision(data)
-        with closing(self.connect()) as db, db:
-            row = db.execute("SELECT transcript FROM sessions WHERE id = ?", (session_id,)).fetchone()
-            if row is None:
-                raise Missing("This session is no longer in the library.")
-            field = "id" if scope == "segment" else "speaker"
-            affected = [s["id"] for s in json.loads(row["transcript"])["segments"] if s.get(field) == target]
-            if not affected:
-                raise PackageError("This line or speaker does not belong to the session.")
-            if character_id and not db.execute("SELECT 1 FROM characters WHERE id = ?", (character_id,)).fetchone():
-                raise PackageError("This character is unavailable.")
-            current = db.execute(
-                "SELECT COALESCE(max(revision), 0) FROM character_assignments WHERE session_id = ? AND scope = ? AND target = ?",
-                (session_id, scope, target),
-            ).fetchone()[0]
-            if current != revision:
-                raise Conflict("This assignment changed. Reopen the session and try again.")
-            db.execute("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
-                       (session_id, scope, target, current + 1, character_id, now()))
-            flag_source(db, self.campaign_id, session_id, affected)
+        row = db.execute("SELECT transcript FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        if row is None:
+            raise Missing("This session is no longer in the library.")
+        field = "id" if scope == "segment" else "speaker"
+        affected = [s["id"] for s in json.loads(row["transcript"])["segments"] if s.get(field) == target]
+        if not affected:
+            raise PackageError("This line or speaker does not belong to the session.")
+        if character_id and not db.execute("SELECT 1 FROM characters WHERE id = ?", (character_id,)).fetchone():
+            raise PackageError("This character is unavailable.")
+        current = db.execute(
+            "SELECT COALESCE(max(revision), 0) FROM character_assignments WHERE session_id = ? AND scope = ? AND target = ?",
+            (session_id, scope, target),
+        ).fetchone()[0]
+        if current != revision:
+            raise Conflict("This assignment changed. Reopen the session and try again.")
+        db.execute("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
+                   (session_id, scope, target, current + 1, character_id, now()))
+        flag_source(db, self.campaign_id, session_id, affected)
+
         return {"scope": scope, "target": target, "character_id": character_id, "revision": current + 1}
 
     @staticmethod

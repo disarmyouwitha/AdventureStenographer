@@ -43,41 +43,42 @@ class Semantic:
                WHERE e.campaign_id=? AND (e.introduced_session_id IS NULL OR s.sequence <= ?)
                ORDER BY lower(e.name), e.id""", (self.id, sequence))]
 
-    def _context(self, db, session_id, segment_ids):
+    def _context(self, db, session_id, segment_ids, *, full=False):
         session = self.world._session(db, session_id)
         campaign = db.execute("SELECT revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
         source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
         if source is None:
             raise Missing("This transcript is unavailable.")
         selected = []
-        if not isinstance(segment_ids, (list, tuple)) or not 1 <= len(segment_ids) <= 48:
-            raise PackageError("Select between one and 48 transcript lines per extraction.")
-        segment_ids = {require_id(ident) for ident in segment_ids}
         transcript = json.loads(source["transcript"])
+        whole_session = full and segment_ids is None
+        if whole_session:
+            segment_ids = {segment["id"] for segment in transcript["segments"]}
+        else:
+            if not isinstance(segment_ids, (list, tuple)) or not 1 <= len(segment_ids) <= 48:
+                raise PackageError("Select between one and 48 transcript lines per excerpt.")
+            segment_ids = {require_id(ident) for ident in segment_ids}
+        assignments, edits = self.world.library._latest_transcript_changes(db, session_id)
+        characters = {(a["scope"], a["target"]): a["character_id"] for a in assignments}
+        players = {row["speaker_label"]: row["player_id"] for row in db.execute(
+            "SELECT speaker_label, player_id FROM world_speakers WHERE campaign_id=? AND session_id=? AND run_id=?",
+            (self.id, session_id, source["run_id"]))}
         for segment in transcript["segments"]:
-            if segment["id"] not in segment_ids:
-                continue
             segment_id = segment["id"]
-            edit = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id=? AND segment_id=?
-                              ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
-            assignments = list(db.execute("""SELECT scope, character_id FROM character_assignments WHERE session_id=?
-                                        AND ((scope='segment' AND target=?) OR (scope='speaker' AND target=?))
-                                        ORDER BY revision DESC""", (session_id, segment_id, segment.get("speaker"))))
-            assignment = next((row for row in assignments if row["scope"] == "segment"), None)
-            if assignment is None or assignment["character_id"] is None:
-                assignment = next((row for row in assignments if row["scope"] == "speaker"), None)
-            player = db.execute("""SELECT player_id FROM world_speakers WHERE campaign_id=? AND session_id=?
-                                  AND run_id=? AND speaker_label=?""",
-                                (self.id, session_id, source["run_id"], segment.get("speaker"))).fetchone()
+            if segment_id not in segment_ids:
+                continue
+            speaker = segment.get("speaker")
+            edit = edits.get(segment_id)
             selected.append({
                 "segment_id": segment_id, "segment_revision": edit["revision"] if edit else 0,
-                "start_ms": segment["start_ms"], "speaker_label": segment.get("speaker"),
-                "player_id": player[0] if player else None, "portrayed_character_id": assignment[1] if assignment else None,
+                "start_ms": segment["start_ms"], "speaker_label": speaker,
+                "player_id": players.get(speaker),
+                "portrayed_character_id": characters.get(("segment", segment_id)) or characters.get(("speaker", speaker)),
                 "text": edit["text"] if edit else segment["text"],
             })
-        if len(selected) != len(segment_ids):
-            raise PackageError("A selected line does not belong to this transcript.")
-        if sum(len(row["text"]) for row in selected) > 48_000:
+        if not selected or len(selected) != len(segment_ids):
+            raise PackageError("A selected line does not belong to this transcript or the transcript is empty.")
+        if not whole_session and sum(len(row["text"]) for row in selected) > 48_000:
             raise PackageError("Select a smaller excerpt for extraction.")
         terms = [dict(row) for row in db.execute(
             """SELECT t.term, t.preferred, t.entity_id, t.session_id FROM world_terms t
@@ -92,11 +93,11 @@ class Semantic:
                 segment["portrayed_character_id"] = None
         heard = " ".join(segment["text"] for segment in selected).casefold()
         terms = [row for row in terms if (row["entity_id"] is None or row["entity_id"] in visible)
-                 and row["term"].casefold() in heard][:80]
+                 and row["term"].casefold() in heard][:240 if full else 80]
         mentioned = {row["entity_id"] for row in terms}
         mentioned.update(row["player_id"] for row in selected)
         mentioned.update(row["portrayed_character_id"] for row in selected)
-        named = [row for row in candidates if row["id"] in mentioned or row["name"].casefold() in heard][:80]
+        named = [row for row in candidates if row["id"] in mentioned or row["name"].casefold() in heard][:240 if full else 80]
         for row in named:
             if row["player_id"] not in visible:
                 row["player_id"] = None
@@ -108,12 +109,18 @@ class Semantic:
                 state["holder_id"] = None
         assertions = [row for row in self.world._assertions(db, before=session["sequence"])
                       if {row["subject_id"], row["object_id"]} <= visible
-                      and ({row["subject_id"], row["object_id"]} & referenced)][-80:]
+                      and ({row["subject_id"], row["object_id"]} & referenced)][-(240 if full else 80):]
+        workshop = []
+        if full:
+            attributed = {segment["workshop_character_id"] for segment in selected}
+            workshop = [dict(row) for row in db.execute("SELECT id, name FROM characters ORDER BY name, id")
+                        if row["id"] in attributed]
         return {
             "campaign_id": self.id, "session_id": session_id, "sequence": session["sequence"],
             "run_id": source["run_id"], "context_revision": campaign[0], "segments": selected,
             "entities": named, "aliases": terms, "prior_inventory": inventory, "prior_assertions": assertions,
             "source_digest": digest([source["run_id"], selected]),
+            **({"full_session": whole_session, "workshop_characters": workshop} if full else {}),
         }
 
     def context(self, session_id, segment_ids):
@@ -128,14 +135,15 @@ class Semantic:
             return self.stage_in_transaction(db, context, extractor, proposals)
 
     def stage_in_transaction(self, db, context, extractor, proposals):
-        if not isinstance(proposals, list) or len(proposals) > 48:
+        if not isinstance(proposals, list) or len(proposals) > (2500 if isinstance(context, dict) and "full_session" in context else 48):
             raise PackageError("Invalid extraction proposal batch.")
         if not isinstance(context, dict) or not isinstance(context.get("segments"), list) or any(
                 not isinstance(row, dict) or "segment_id" not in row for row in context["segments"]):
             raise PackageError("An extraction needs a valid context snapshot.")
         extractor = text(extractor, 120)
         session_id = require_id(context.get("session_id"))
-        current = self._context(db, session_id, [row["segment_id"] for row in context["segments"]])
+        selection = None if context.get("full_session") else [row["segment_id"] for row in context["segments"]]
+        current = self._context(db, session_id, selection, full="full_session" in context)
         context_hash = digest(current)
         if context.get("context_digest") != context_hash:
             raise Conflict("The transcript or campaign context changed. Retrieve a fresh snapshot.")

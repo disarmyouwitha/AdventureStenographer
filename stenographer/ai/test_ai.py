@@ -145,12 +145,7 @@ class AITests(unittest.TestCase):
         self.assertTrue(worker.process_one())
         detail = request("GET", f"{route}/{job['id']}")[1]
         self.assertEqual(detail["status"], "completed", detail.get("error_code"))
-        suggestion = next(item for item in detail["suggestions"] if item["patch"].get("replacement") == "receive")
-        self.assertEqual(suggestion["status"], "pending")
-        self.assertEqual(self.library.transcript(session)["segments"][0]["text"], original)
-        decision = {"id": suggestion["id"], "revision": 0, "decision": "accepted", "reason": "Verified synthetic typo."}
-        self.assertEqual(request("POST", "/api/ai/editorial/decision", decision, actor="reader")[0], 403)
-        self.assertEqual(request("POST", "/api/ai/editorial/decision", decision)[0], 200)
+        self.assertGreater(detail["cleaned_lines"], 0)
         self.assertEqual(self.library.transcript(session)["segments"][0]["text"], original.replace("recieve", "receive"))
 
         self.assertTrue(worker.process_one())

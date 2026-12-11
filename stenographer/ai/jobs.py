@@ -5,8 +5,10 @@ import json
 from time import time
 from uuid import uuid4
 
-from .contracts import AI_RESULT_LIMIT, ERROR_CODES, FIXTURE_CONFIG, PROMPT_VERSIONS, PROVIDER_TASKS, SCHEMA_VERSION, task_name
+from .contracts import (AI_CONTEXT_LIMIT, AI_RESULT_LIMIT, ERROR_CODES, FIXTURE_CONFIG, FULL_PROMPT_VERSIONS,
+                        FULL_RESULT_COUNT, PROMPT_VERSIONS, PROVIDER_TASKS, SCHEMA_VERSION, task_name)
 from .editorial import current_editorial_line, editorial_contexts, editorial_source, stage_editorial
+from .full_review import cleanup_actor, complete_review, decide_review, review_items
 from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing, now, require_id, required_revision
 from ..world.model import World, choice, text
@@ -32,6 +34,8 @@ class AIJobs:
         config = self.configuration
         if task not in self.tasks or data.get("configuration", config) != config:
             raise PackageError("Choose a task supported by the configured AI provider.")
+        full = config["provider"] == "codex"
+        prompt = (FULL_PROMPT_VERSIONS if full else PROMPT_VERSIONS)[task]
         batch = str(uuid4())
         scheduled = []
         with closing(self.library.connect()) as db, db:
@@ -40,12 +44,16 @@ class AIJobs:
                 raise Conflict("The selected transcript changed. Reload the transcript before queuing work.")
             if task == "proofread":
                 contexts = editorial_contexts(db, self.library.campaign_id, session_id,
-                                              data.get("first_segment"), data.get("last_segment"))
+                                              data.get("first_segment"), data.get("last_segment"), full=full)
             else:
-                context = self.semantic._context(db, session_id, data.get("segment_ids"))
+                context = self.semantic._context(db, session_id, data.get("segment_ids"), full=full)
                 contexts = [{**context, "context_digest": digest(context)}]
             for context in contexts:
-                snapshot = {"schema_version": SCHEMA_VERSION, "prompt_version": PROMPT_VERSIONS[task], "context": context}
+                if full and task == "proofread":
+                    context["source_version"] = self.library.transcript_version(db, session_id)
+                if full and len(json.dumps(context, ensure_ascii=False, separators=(",", ":")).encode()) > AI_CONTEXT_LIMIT:
+                    raise PackageError("The full transcript and campaign context exceed the AI input budget.")
+                snapshot = {"schema_version": SCHEMA_VERSION, "prompt_version": prompt, "context": context}
                 signature = digest([task, config, snapshot])
                 prior = db.execute("SELECT id, batch_id, status FROM ai_jobs WHERE signature=?", (signature,)).fetchone()
                 if prior is not None:
@@ -75,6 +83,10 @@ class AIJobs:
                 raise Missing("This AI job was not found.")
             detail = dict(row)
             snapshot = json.loads(detail.pop("snapshot"))
+            if snapshot["prompt_version"] == FULL_PROMPT_VERSIONS["proofread"]:
+                detail["cleaned_lines"] = db.execute(
+                    "SELECT count(*) FROM dialogue_revisions WHERE session_id=? AND actor=?",
+                    (row["session_id"], cleanup_actor(ident))).fetchone()[0]
             detail.update(input_digest=digest(snapshot), schema_version=snapshot["schema_version"],
                           prompt_version=snapshot["prompt_version"],
                           context_revision=snapshot["context"]["context_revision"])
@@ -158,7 +170,7 @@ class AIJobs:
 
     def complete(self, ident, lease, data):
         output = data.get("suggestions")
-        if not isinstance(output, list) or len(output) > 48 or len(encode(output)) > AI_RESULT_LIMIT:
+        if not isinstance(output, list) or len(output) > FULL_RESULT_COUNT or len(encode(output)) > AI_RESULT_LIMIT:
             raise PackageError("Invalid structured AI result.")
         checksum = digest(output)
         with closing(self.library.connect()) as db, db:
@@ -167,12 +179,16 @@ class AIJobs:
                 if checksum != row["result_digest"]:
                     raise Conflict("A different result was already recorded for this lease.")
                 return {"status": "completed", "world_run_id": row["world_run_id"]}
-            context = json.loads(row["snapshot"])["context"]
+            snapshot = json.loads(row["snapshot"])
+            context, prompt = snapshot["context"], snapshot["prompt_version"]
             world_run = None
             if row["task"] == "proofread":
-                stage_editorial(db, ident, context, output)
+                if prompt == FULL_PROMPT_VERSIONS["proofread"]:
+                    complete_review(db, self.library, ident, context, output)
+                else:
+                    stage_editorial(db, ident, context, output)
             else:
-                extractor = f'{row["provider"]}/{row["model"]}/{PROMPT_VERSIONS["extract"]}'
+                extractor = f'{row["provider"]}/{row["model"]}/{prompt}'
                 world_run = self.semantic.stage_in_transaction(db, context, extractor, output)
             db.execute("""UPDATE ai_jobs SET status='completed', result_digest=?, world_run_id=?,
                           lease_expires=NULL, updated_at=? WHERE id=?""", (checksum, world_run, now(), ident))
@@ -191,6 +207,15 @@ class AIJobs:
             db.execute("""UPDATE ai_jobs SET status=?, lease=NULL, lease_expires=NULL, error_code=NULL,
                           updated_at=? WHERE id=?""", (status, now(), ident))
         return {"status": status}
+
+    def transcript_review(self, session_id, run_id):
+        with closing(self.library.connect()) as db:
+            db.execute("BEGIN")
+            return review_items(db, self.library, session_id, run_id)
+
+    def decide_attribution(self, data, actor):
+        with closing(self.library.connect()) as db, db:
+            return decide_review(db, self.library, self.semantic.world, data, actor)
 
     def decide_editorial(self, data, actor):
         ident, revision = require_id(data.get("id")), required_revision(data)
