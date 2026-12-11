@@ -22,7 +22,7 @@ from .access import Membership, valid_username
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
-from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API
+from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API, CODEX_CONFIG
 from ..ai.jobs import AIJobs
 from ..persistence.database import DatabaseError, MySQL
 from ..world.notes import DMNotes
@@ -55,9 +55,12 @@ OPERATOR_POSTS = {
 
 
 class LocalServer(ThreadingHTTPServer):
-    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *, world=False, ai_token=None, invite_only=False):
-        if ai_token and (public_origin or ai_token == worker_token):
-            raise ValueError("The fixture AI queue requires a private listener and a separate token.")
+    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
+                 world=False, ai_token=None, invite_only=False, codex_ai=False):
+        if ai_token and (ai_token == worker_token or public_origin and (not invite_only or not codex_ai)):
+            raise ValueError("Hosted AI requires signed-in members, Codex and a separate worker token.")
+        if codex_ai and not ai_token:
+            raise ValueError("Codex requires a separate AI worker token.")
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
         super().__init__(("127.0.0.1", port), Handler)
@@ -67,11 +70,12 @@ class LocalServer(ThreadingHTTPServer):
         self.semantic = Semantic(self.world) if self.world else None
         self.dm_notes = DMNotes(library) if world else None
         self.membership = Membership(library) if invite_only else None
-        self.ai = AIJobs(library) if ai_token else None
+        self.ai = AIJobs(library, CODEX_CONFIG if codex_ai else None) if ai_token else None
         self.ai_token = ai_token
         self.worker_token = worker_token
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
+        self.local_host = urlsplit(self.local_origin).netloc
         self.origin = public_origin or self.local_origin
         self.host = urlsplit(self.origin).netloc
         self.storage_limit = storage_limit
@@ -181,7 +185,9 @@ class Handler(BaseHTTPRequestHandler):
                     "review_enabled": self.world_available(actor) and role in {"admin", "dm"},
                     "dm_notes_enabled": self.dm_notes_available(role),
                     "operator_enabled": role in {"admin", "dm"},
-                    "ai_enabled": self.server.ai is not None,
+                    "ai_enabled": self.server.ai is not None and role in {"admin", "dm"},
+                    "ai_tasks": self.server.ai.tasks if self.server.ai and role in {"admin", "dm"} else (),
+                    "ai_provider": self.server.ai.configuration["provider"] if self.server.ai and role in {"admin", "dm"} else None,
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
                     "trash": self.server.library.trash() if role in {"admin", "dm"} else [],
@@ -190,6 +196,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/api/dm-notes/") and self.dm_notes_available(role):
                 ident = self.path.removeprefix("/api/dm-notes/")
                 self.respond(HTTPStatus.OK, self.server.dm_notes.read(ident))
+                return
+            if self.server.ai and self.path.startswith("/api/ai/") and not self.operator_required(role):
                 return
             if self.server.ai and self.path == "/api/ai/jobs":
                 self.respond(HTTPStatus.OK, {"jobs": self.server.ai.list()})
@@ -388,13 +396,20 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(HTTPStatus.OK, handlers[action](ident, self.headers.get("X-Job-Lease"), payload))
 
     def do_POST(self):
-        if not self.trusted_host():
+        ai_worker = self.path.startswith(AI_WORKER_API + "/")
+        if ai_worker:
+            # The HTTPS proxy supplies the public Host. AI jobs carrying private
+            # transcript text are available to the local worker listener only.
+            if self.headers.get_all("Host") != [self.server.local_host]:
+                self.respond(HTTPStatus.NOT_FOUND, {"error": "Unknown route."})
+                return
+        elif not self.trusted_host():
             return
         try:
             if self.path.startswith(JOB_API + "/"):
                 self.post_worker()
                 return
-            if self.path.startswith(AI_WORKER_API + "/"):
+            if ai_worker:
                 if self.server.ai:
                     self.post_ai_worker()
                 else:
@@ -406,6 +421,8 @@ class Handler(BaseHTTPRequestHandler):
             actor, role = user
             if self.headers.get_all("Origin") != [self.server.origin]:
                 self.respond(HTTPStatus.FORBIDDEN, {"error": "Requests must come from the local Stenographer page."})
+                return
+            if self.server.ai and self.path.startswith("/api/ai/") and not self.operator_required(role):
                 return
             if (self.path in OPERATOR_POSTS or self.path.startswith("/api/sessions/") and self.path.endswith("/audio")):
                 if not self.operator_required(role):
@@ -553,7 +570,8 @@ def main(local_worker_default=False):
     parser.add_argument("--invite-only", action="store_true", help="Require membership behind a trusted HTTPS authentication proxy.")
     parser.add_argument("--world", action="store_true", help="Enable the World explorer for local or authenticated browser users.")
     parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
-    parser.add_argument("--ai-token-file", type=Path, help="Enable the local fixture AI queue with a separate private token.")
+    parser.add_argument("--ai-token-file", type=Path, help="Use a separate private token for the loopback AI worker.")
+    parser.add_argument("--codex-ai", action="store_true", help="Enable Codex proofreading through a local AI worker.")
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
     parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
     parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")
@@ -582,10 +600,12 @@ def main(local_worker_default=False):
     else:
         worker_token = secrets.token_urlsafe(32) if args.local_worker else None
 
+    if args.codex_ai and not args.ai_token_file:
+        parser.error("Codex requires a separate AI worker token file.")
     ai_token = None
     if args.ai_token_file:
-        if args.public_origin:
-            parser.error("The fixture AI queue runs only on a private listener.")
+        if args.public_origin and (not args.codex_ai or not args.invite_only):
+            parser.error("Hosted AI requires --codex-ai and --invite-only.")
         try:
             token_path = args.ai_token_file.expanduser()
             if token_path.stat().st_mode & 0o077:
@@ -607,7 +627,8 @@ def main(local_worker_default=False):
 
     signal.signal(signal.SIGTERM, interrupt)
     storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
-    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world, ai_token=ai_token, invite_only=args.invite_only) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world,
+                     ai_token=ai_token, invite_only=args.invite_only, codex_ai=args.codex_ai) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:

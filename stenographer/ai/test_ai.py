@@ -11,6 +11,7 @@ from threading import Barrier, Thread
 import unittest
 from uuid import uuid4
 
+from .codex import CodexProofreader
 from .contracts import AI_WORKER_API, GenerationRequest
 from .evaluate import evaluate
 from .fixture import FixtureProvider
@@ -21,6 +22,7 @@ from ..contracts.worker import JOB_API
 from ..persistence.database import MySQL
 from ..persistence.migrate import TRANSFER_TABLES
 from ..persistence.test_migrate import clear_test_rows
+from ..web.access import Membership
 from ..web.library import Conflict, Library
 from ..web.server import LocalServer
 from ..world.demo import FIXTURE, seed
@@ -75,6 +77,64 @@ class AITests(unittest.TestCase):
         )
         self.library.save(manifest, transcript, "Synthetic review")
         return ident
+
+    def test_hosted_codex_limits_tasks_and_keeps_worker_access_local(self):
+        origin = "https://proofreading.example.test"
+        server = LocalServer(0, self.library, self.transcription_token, origin, 1024**3,
+                             ai_token=self.token, invite_only=True, codex_ai=True, world=True)
+        self.addCleanup(server.server_close)
+        thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        members = Membership(self.library)
+        members.grant("proofreader", "admin")
+        members.grant("reader", "member")
+        original = "I will recieve the parcel tomorrow."
+        session = self.add_transcript([[0, 1500, "SPEAKER_00", original]])
+        route = "/api/ai/jobs"
+        claim = AI_WORKER_API + "/claim"
+        capabilities = {"provider": "codex", "tasks": ["proofread"]}
+        payload = {"task": "proofread", "session_id": session}
+
+        def request(method, path, data=None, *, actor="proofreader", local=False, token=None):
+            headers = {"Host": server.local_host if local else server.host, "Origin": origin,
+                       "Content-Type": "application/json"}
+            if actor:
+                headers["X-Stenographer-User"] = actor
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+            with closing(HTTPConnection(*server.server_address, timeout=5)) as conn:
+                conn.request(method, path, json.dumps(data) if data is not None else None, headers)
+                with conn.getresponse() as response:
+                    return response.status, json.load(response)
+
+        self.assertEqual(request("GET", "/api/library")[1]["ai_tasks"], ["proofread"])
+        self.assertFalse(request("GET", "/api/library", actor="reader")[1]["ai_enabled"])
+        self.assertEqual(request("GET", route, actor="reader")[0], 403)
+        self.assertEqual(request("POST", route, payload, actor="reader")[0], 403)
+        self.assertEqual(request("POST", route, {**payload, "task": "extract"})[0], 400)
+        status, queued = request("POST", route, payload)
+        self.assertEqual(status, 202)
+        job, = queued["jobs"]
+        self.assertEqual(request("POST", claim, capabilities, token=self.token)[0], 404)
+        self.assertEqual(request("POST", claim, capabilities, token=self.transcription_token, local=True)[0], 401)
+        self.assertEqual(request("POST", claim, {**capabilities, "tasks": ["extract"]},
+                                 token=self.token, local=True)[0], 400)
+        if os.environ.get("STENOGRAPHER_TEST_CODEX") != "1":
+            return
+
+        worker = AIWorker(server.local_origin, self.token, CodexProofreader(), ["proofread"])
+        self.assertTrue(worker.process_one())
+        detail = request("GET", f"{route}/{job['id']}")[1]
+        self.assertEqual(detail["status"], "completed", detail.get("error_code"))
+        suggestion = next(item for item in detail["suggestions"] if item["patch"].get("replacement") == "receive")
+        self.assertEqual(suggestion["status"], "pending")
+        self.assertEqual(self.library.transcript(session)["segments"][0]["text"], original)
+        decision = {"id": suggestion["id"], "revision": 0, "decision": "accepted", "reason": "Verified synthetic typo."}
+        self.assertEqual(request("POST", "/api/ai/editorial/decision", decision, actor="reader")[0], 403)
+        self.assertEqual(request("POST", "/api/ai/editorial/decision", decision)[0], 200)
+        self.assertEqual(self.library.transcript(session)["segments"][0]["text"], original.replace("recieve", "receive"))
 
     def test_editorial_worker_and_human_approval_before_world_is_configured(self):
         fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))

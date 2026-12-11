@@ -5,7 +5,7 @@ import json
 from time import time
 from uuid import uuid4
 
-from .contracts import AI_RESULT_LIMIT, ERROR_CODES, FIXTURE_CONFIG, PROMPT_VERSIONS, SCHEMA_VERSION, task_name
+from .contracts import AI_RESULT_LIMIT, ERROR_CODES, FIXTURE_CONFIG, PROMPT_VERSIONS, PROVIDER_TASKS, SCHEMA_VERSION, task_name
 from .editorial import current_editorial_line, editorial_contexts, editorial_source, stage_editorial
 from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing, now, require_id, required_revision
@@ -20,16 +20,18 @@ PUBLIC_JOB_FIELDS = """id, batch_id, session_id, task, provider, model, status, 
 
 
 class AIJobs:
-    def __init__(self, library):
+    def __init__(self, library, configuration=None):
         self.library = library
         self.semantic = Semantic(World(library))
+        self.configuration = FIXTURE_CONFIG if configuration is None else configuration
+        self.tasks = PROVIDER_TASKS[self.configuration["provider"]]
 
     def enqueue(self, data):
         task = task_name(data.get("task"))
         session_id = require_id(data.get("session_id"))
-        config = data.get("configuration", FIXTURE_CONFIG)
-        if config != FIXTURE_CONFIG:
-            raise PackageError("Select the configured fixture provider.")
+        config = self.configuration
+        if task not in self.tasks or data.get("configuration", config) != config:
+            raise PackageError("Choose a task supported by the configured AI provider.")
         batch = str(uuid4())
         scheduled = []
         with closing(self.library.connect()) as db, db:
@@ -103,9 +105,11 @@ class AIJobs:
         # for the provider and task it was started to handle.
         provider = data.get("provider")
         tasks = data.get("tasks")
-        if provider != FIXTURE_CONFIG["provider"] or not isinstance(tasks, list) or not 1 <= len(tasks) <= 2:
+        if provider != self.configuration["provider"] or not isinstance(tasks, list) or not 1 <= len(tasks) <= len(self.tasks):
             raise PackageError("Declare the configured provider and supported tasks.")
         tasks = sorted({task_name(task) for task in tasks})
+        if not set(tasks).issubset(self.tasks):
+            raise PackageError("Declare only tasks supported by the configured provider.")
         options = ", ".join("?" for _ in tasks)
         with closing(self.library.connect()) as db, db:
             instant = time()

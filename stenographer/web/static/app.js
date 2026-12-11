@@ -24,6 +24,8 @@ async function refreshLibrary() {
   state.characters = data.characters;
   state.trash = data.trash;
   state.aiEnabled = Boolean(data.ai_enabled);
+  state.aiTasks = data.ai_tasks ?? [];
+  state.aiProvider = data.ai_provider;
   byId("ai-link").hidden = !state.aiEnabled;
   state.worldEnabled = Boolean(data.world_enabled);
   state.worldSetupEnabled = Boolean(data.world_setup_enabled);

@@ -1,4 +1,4 @@
-"""Run the explicitly configured fixture AI provider as a separate HTTP worker."""
+"""Run an AI provider as a separate loopback HTTP worker."""
 
 import argparse
 from pathlib import Path
@@ -7,7 +7,8 @@ from threading import Event, Thread
 from time import sleep
 from urllib.parse import urlsplit
 
-from .contracts import AI_RESULT_LIMIT, AI_WORKER_API, PROMPT_VERSIONS, GenerationRequest, Provider
+from .codex import CodexProofreader
+from .contracts import AI_RESULT_LIMIT, AI_WORKER_API, PROMPT_VERSIONS, PROVIDER_TASKS, GenerationRequest, Provider
 from .fixture import FixtureProvider
 from ..worker.__main__ import Worker, WorkerError
 from ..world.semantic import encode
@@ -74,6 +75,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", required=True)
     parser.add_argument("--token-file", type=Path, required=True)
+    parser.add_argument("--provider", choices=PROVIDER_TASKS, default="fixture")
     parser.add_argument("--task", action="append", choices=sorted(PROMPT_VERSIONS))
     parser.add_argument("--watch", action="store_true")
     args = parser.parse_args()
@@ -93,7 +95,11 @@ def main():
         parser.error("Could not read the AI worker token file.")
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
         parser.error("Use a valid AI worker token.")
-    client = AIWorker(args.server, token, FixtureProvider(), args.task or sorted(PROMPT_VERSIONS))
+    tasks = args.task or PROVIDER_TASKS[args.provider]
+    if not set(tasks).issubset(PROVIDER_TASKS[args.provider]):
+        parser.error("Choose tasks supported by the configured provider.")
+    provider = CodexProofreader() if args.provider == "codex" else FixtureProvider()
+    client = AIWorker(args.server, token, provider, list(tasks))
     try:
         while True:
             try:

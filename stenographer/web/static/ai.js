@@ -23,10 +23,13 @@ function renderAIEnqueue(container) {
     return;
   }
   const form = worldNode("form", "", "card");
-  form.append(worldNode("h2", "Queue analysis"), worldNode("p", "Provider: synthetic fixture", "muted"));
+  form.append(worldNode("h2", "Queue analysis"), worldNode("p", state.aiProvider === "codex"
+    ? "Selected dialogue and nearby context are sent to Codex. The transcript changes only when a reviewer approves a correction."
+    : "Provider: synthetic fixture", "muted"));
   const task = worldNode("select");
-  task.add(new Option(aiTaskNames.proofread, "proofread"));
-  if (state.worldEnabled) task.add(new Option(aiTaskNames.extract, "extract"));
+  for (const name of state.aiTasks) {
+    if (name !== "extract" || state.worldEnabled) task.add(new Option(aiTaskNames[name], name));
+  }
   const session = worldNode("select");
   session.add(new Option("Select a saved transcript", ""));
   for (const item of state.sessions) session.add(new Option(item.title, item.id));
