@@ -20,3 +20,7 @@ The World flag is opt-in. The hosted public proxy identity is excluded. Enabling
 ## Set up an existing library
 
 In a local `--world` preview, open **World → Set up your campaign**. Create the campaign name, register saved transcripts in narrative order, and adopt Workshop characters with their existing IDs. Adding or linking a player identity does not assign any diarization label. The setup control is available in local mode. Hosted setup awaits campaign administrative authorization.
+
+## Follow the story in narrative order
+
+**Timeline** shows confirmed events with their timestamps and transcript citations. Filter by a character, an item, an event type, or the last session you have reached. An event links to the related World record as it stood after that session. Change **View through session** on a character or item page to inspect possessions or ownership at another point. The present view retains retracted events and prior revisions in item history.

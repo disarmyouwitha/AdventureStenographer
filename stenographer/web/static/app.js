@@ -30,6 +30,7 @@ async function refreshLibrary() {
   state.reviewEnabled = data.review_enabled ?? state.worldEnabled;
   state.operatorEnabled = data.operator_enabled !== false;
   byId("world-link").hidden = !state.worldEnabled;
+  byId("timeline-link").hidden = !state.worldEnabled;
   byId("review-link").hidden = !state.reviewEnabled;
   for (const control of ["queue-link", "trash-link", "trash-session", "attach-label", "attach-file"]) {
     byId(control).hidden = !state.operatorEnabled;
@@ -69,7 +70,7 @@ function showView(view) {
 
 function setView(view) {
   const labels = { library: "Session library", upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
-    trash: "Trash", transcript: "Transcript", ai: "AI jobs", review: "Review", world: "World", "world-setup": "World setup" };
+    trash: "Trash", transcript: "Transcript", ai: "AI jobs", review: "Review", timeline: "Timeline", world: "World", "world-setup": "World setup" };
   state.view = view;
   for (const name of Object.keys(labels)) byId(`${name}-view`).hidden = name !== view;
   byId("location").textContent = labels[view];
@@ -204,8 +205,10 @@ function navigate() {
     openWorldSetup();
   } else if (state.reviewEnabled && params.has("review")) {
     openReview(params);
-  } else if (state.worldEnabled && (route === "world" || params.has("world"))) {
-    openWorld(params.get("world"));
+  } else if (state.worldEnabled && params.has("timeline")) {
+    openTimeline(params);
+  } else if (state.worldEnabled && params.has("world")) {
+    openWorld(params.get("world"), params.get("through"));
   } else if (route === "characters" || (state.operatorEnabled && ["queue", "trash"].includes(route))) {
     showView(route);
   } else {
@@ -770,19 +773,49 @@ function eventCorrection(event, roster, item, parent) {
   parent.append(disclosure);
 }
 
+function worldEntityRoute(ident, through = "") {
+  return `#${new URLSearchParams({ world: ident, ...(through ? { through } : {}) })}`;
+}
+
+function worldHistoricalLink(entity, through) {
+  const link = worldLink(entity);
+  link.href = worldEntityRoute(entity.id, through);
+  return link;
+}
+
+function throughSelect(sessions, active) {
+  const select = worldNode("select");
+  select.add(new Option("Present", ""));
+  for (const session of sessions) select.add(new Option(`${session.sequence}. ${session.title}`, session.id));
+  select.value = active || "";
+  return select;
+}
+
 function renderWorldDetail(container, roster, data) {
   const { entity } = data;
   byId("world-title").textContent = entity.name;
   const index = worldNode("a", "Back to World");
   index.href = "#world";
   container.append(index);
+  const through = data.through?.id;
+  const relatedLink = (record) => worldHistoricalLink(record, through);
+  if (roster.sessions.length) {
+    const filter = worldNode("div");
+    const label = worldNode("label", "View through session");
+    const select = throughSelect(roster.sessions, through);
+    select.id = "world-through";
+    label.htmlFor = select.id;
+    select.addEventListener("change", () => { location.hash = worldEntityRoute(entity.id, select.value); });
+    filter.append(label, select);
+    container.append(filter);
+  }
   if (entity.description) container.append(worldNode("p", entity.description));
   if (data.aliases.length) container.append(worldNode("p", `Also known as ${data.aliases.join(", ")}`, "muted"));
   if (entity.kind === "character") {
-    worldList(container, "Possessions", data.possessions.map(worldLink), "No recorded possessions.");
+    worldList(container, "Possessions", data.possessions.map(relatedLink), "No recorded possessions.");
     const relations = data.relationships.map(relation => {
       const row = worldNode("div");
-      if (relation.other.kind === "character" || relation.other.kind === "item") row.append(worldLink(relation.other));
+      if (relation.other.kind === "character" || relation.other.kind === "item") row.append(relatedLink(relation.other));
       else row.append(worldNode("strong", relation.other.name));
       row.append(worldNode("p", `${relation.predicate.replaceAll("_", " ")} · ${relation.state}`));
       if (relation.needs_review) row.append(worldNode("p", "Needs review", "muted"));
@@ -793,8 +826,9 @@ function renderWorldDetail(container, roster, data) {
     return;
   }
   const holder = roster.characters.find(character => character.id === data.holder_id);
-  const ownership = worldNode("p", holder ? "Current holder " : `Ownership ${data.ownership_state}`);
-  if (holder) ownership.append(worldLink(holder));
+  const role = data.through ? "Holder at this point " : "Current holder ";
+  const ownership = worldNode("p", holder ? role : `Ownership ${data.ownership_state}`);
+  if (holder) ownership.append(relatedLink(holder));
   container.append(ownership);
   const events = data.events.map(event => {
     const row = worldNode("article", "", "card");
@@ -804,7 +838,7 @@ function renderWorldDetail(container, roster, data) {
     for (const [person, label] of [[from, "Previous holder "], [to, "Recipient "]]) {
       if (!person) continue;
       const participant = worldNode("p", label);
-      participant.append(worldLink(person));
+      participant.append(relatedLink(person));
       row.append(participant);
     }
     if (event.needs_review) row.append(worldNode("p", "Needs review", "muted"));
@@ -817,13 +851,13 @@ function renderWorldDetail(container, roster, data) {
       }
       row.append(history);
     }
-    eventCorrection(event, roster, entity, row);
+    if (!through) eventCorrection(event, roster, entity, row);
     return row;
   });
   worldList(container, "Ownership history", events, "No ownership events recorded.");
 }
 
-async function openWorld(id) {
+async function openWorld(id, through) {
   showView("world");
   const sequence = sessionSequence;
   const container = byId("world-content");
@@ -831,7 +865,7 @@ async function openWorld(id) {
   container.replaceChildren();
   try {
     const [roster, detail] = await Promise.all([
-      api("/api/world"), id ? api(`/api/world/entities/${encodeURIComponent(id)}`) : null,
+      api("/api/world"), id ? api(`/api/world/entities/${encodeURIComponent(id)}${through ? `?through=${encodeURIComponent(through)}` : ""}`) : null,
     ]);
     if (sequence !== sessionSequence) return;
     if (!detail && state.worldSetupEnabled) {

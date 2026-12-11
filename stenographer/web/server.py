@@ -38,6 +38,7 @@ FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/ai.js": ("ai.js", "text/javascript; charset=utf-8"),
+    "/timeline.js": ("timeline.js", "text/javascript; charset=utf-8"),
     "/review.js": ("review.js", "text/javascript; charset=utf-8"),
     "/world-setup.js": ("world-setup.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -204,10 +205,22 @@ class Handler(BaseHTTPRequestHandler):
                     ident = review.path.removeprefix("/api/world/review/")
                     self.respond(HTTPStatus.OK, self.server.semantic.review_detail(ident))
                     return
-            if self.path.startswith("/api/world/entities/") and self.world_available(actor):
-                ident = require_id(self.path.removeprefix("/api/world/entities/"))
-                self.respond(HTTPStatus.OK, self.server.world.detail(ident))
-                return
+            if self.path.startswith("/api/world/") and self.world_available(actor):
+                route = urlsplit(self.path)
+                filters = parse_qs(route.query)
+                through = filters.get("through", [None])[0]
+                if route.path == "/api/world/timeline":
+                    page = filters.get("page", ["0"])[0]
+                    if not re.fullmatch(r"[0-9]{1,6}", page):
+                        raise PackageError("Invalid timeline page.")
+                    data = self.server.world.timeline(through=through, related=filters.get("related", [None])[0],
+                                                       kind=filters.get("kind", [None])[0], page=int(page))
+                    self.respond(HTTPStatus.OK, data)
+                    return
+                if route.path.startswith("/api/world/entities/"):
+                    ident = require_id(route.path.removeprefix("/api/world/entities/"))
+                    self.respond(HTTPStatus.OK, self.server.world.detail(ident, through=through))
+                    return
             if self.path == "/api/jobs":
                 if not self.operator_required(role):
                     return

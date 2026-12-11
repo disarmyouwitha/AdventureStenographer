@@ -18,6 +18,15 @@ PREDICATES = {
     "involves": ({"quest", "mystery", "plot"}, {"character", "faction", "item", "location"}),
     "develops": ({"quest", "mystery", "plot"}, {"quest", "mystery", "plot"}),
 }
+EVENT_KINDS = {"acquisition", "transfer", "loss", "destruction", "occurrence"}
+TIMELINE_PAGE_SIZE = 24
+EVENT_SELECT = """SELECT e.id, e.session_id, s.title AS session_title, s.sequence, e.at_ms, e.ordinal, e.needs_review,
+                         r.revision, r.kind, r.title, r.item_id, r.giver_id, r.recipient_id, r.state,
+                         r.actor, r.reason, r.changed_at
+                  FROM world_events e JOIN world_sessions s ON s.campaign_id=e.campaign_id AND s.id=e.session_id
+                  JOIN world_event_revisions r ON r.campaign_id=e.campaign_id AND r.event_id=e.id AND r.revision=e.revision
+                  WHERE e.campaign_id=?"""
+EVENT_ORDER = " ORDER BY s.sequence, e.at_ms, e.ordinal, e.id"
 EVENT_FIELDS = ("kind", "title", "item_id", "giver_id", "recipient_id", "state")
 ASSERTION_FIELDS = ("subject_id", "predicate", "object_id", "state")
 
@@ -186,7 +195,7 @@ class World:
                        (self.id, str(uuid4()), kind, ident, revision, session_id, *val))
 
     def _event_fields(self, db, data):
-        kind = choice(data.get("kind"), {"acquisition", "transfer", "loss", "destruction", "occurrence"})
+        kind = choice(data.get("kind"), EVENT_KINDS)
         item, giver, recipient = (data.get(field) for field in ("item_id", "giver_id", "recipient_id"))
         if kind == "occurrence":
             if any(value is not None for value in (item, giver, recipient)):
@@ -208,13 +217,22 @@ class World:
         cutoff = "" if before is None else " AND s.sequence < ?"
         params = (self.id, item_id) if before is None else (self.id, item_id, before)
         return [dict(row) for row in db.execute(
-            """SELECT e.id, e.session_id, s.title AS session_title, s.sequence, e.at_ms, e.ordinal, e.needs_review,
-                      r.revision, r.kind, r.title, r.item_id, r.giver_id, r.recipient_id, r.state,
-                      r.actor, r.reason, r.changed_at
-               FROM world_events e JOIN world_sessions s ON s.campaign_id=e.campaign_id AND s.id=e.session_id
-               JOIN world_event_revisions r ON r.campaign_id=e.campaign_id AND r.event_id=e.id AND r.revision=e.revision
-               WHERE e.campaign_id=? AND r.item_id=?""" + cutoff + " ORDER BY s.sequence, e.at_ms, e.ordinal, e.id",
-            params)]
+            EVENT_SELECT + " AND r.item_id=?" + cutoff + EVENT_ORDER, params,
+        )]
+
+    def _require_available_entities(self, db, sequence, identities):
+        known = sorted({ident for ident in identities if ident is not None})
+        if not known:
+            return
+        placeholders = ", ".join("?" for _ in known)
+        later = db.execute(
+            f"""SELECT 1 FROM world_entities e JOIN world_sessions s
+                ON s.campaign_id=e.campaign_id AND s.id=e.introduced_session_id
+                WHERE e.campaign_id=? AND e.id IN ({placeholders}) AND s.sequence>? LIMIT 1""",
+            (self.id, *known, sequence),
+        ).fetchone()
+        if later:
+            raise PackageError("An entity enters the story after the event or relationship.")
 
     @staticmethod
     def _project(events):
@@ -264,6 +282,7 @@ class World:
             revision = current["revision"] + 1
             db.execute("UPDATE world_events SET revision=?, needs_review=0 WHERE campaign_id=? AND id=?",
                        (revision, self.id, event_id))
+        self._require_available_entities(db, session["sequence"], fields[2:5])
         db.execute("INSERT INTO world_event_revisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    (self.id, event_id, revision, *fields, text(actor, 120), text(reason, 1000), now()))
         self._evidence(db, "event", event_id, revision, session["id"], data.get("evidence"))
@@ -321,6 +340,7 @@ class World:
             session = self._session(db, row["session_id"])
             db.execute("UPDATE world_assertions SET revision=?, needs_review=0 WHERE campaign_id=? AND id=?",
                        (revision, self.id, ident))
+        self._require_available_entities(db, session["sequence"], (fields[0], fields[2]))
         db.execute("INSERT INTO world_assertion_revisions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    (self.id, ident, revision, *fields, text(actor, 120), text(reason, 1000), now()))
         self._evidence(db, "assertion", ident, revision, session["id"], data.get("evidence"))
@@ -336,6 +356,38 @@ class World:
             self._touch(db)
             return self._write_assertion(db, data, actor, data.get("reason"), ident)
 
+    def _narrative_sessions(self, db):
+        return [dict(row) for row in db.execute(
+            """SELECT w.id, w.title, w.sequence, CASE WHEN s.id IS NULL THEN 0 ELSE 1 END AS source_available
+               FROM world_sessions w LEFT JOIN sessions s ON w.id=s.id
+               WHERE w.campaign_id=? ORDER BY w.sequence""", (self.id,),
+        )]
+
+    def timeline(self, *, through=None, related=None, kind=None, page=0):
+        page = number(page, 100_000)
+        params = [self.id]
+        query = EVENT_SELECT + " AND r.state='confirmed'"
+        with closing(self.library.connect()) as db:
+            db.execute("BEGIN")
+            if through is not None:
+                query += " AND s.sequence<=?"
+                params.append(self._session(db, through)["sequence"])
+            if kind is not None:
+                query += " AND r.kind=?"
+                params.append(choice(kind, EVENT_KINDS))
+            if related is not None:
+                self._entity(db, related, {"character", "item"})
+                query += " AND (r.item_id=? OR r.giver_id=? OR r.recipient_id=?)"
+                params.extend((related, related, related))
+            rows = db.execute(query + EVENT_ORDER + " LIMIT ? OFFSET ?",
+                              (*params, TIMELINE_PAGE_SIZE + 1, page * TIMELINE_PAGE_SIZE)).fetchall()
+            entries = []
+            for row in rows[:TIMELINE_PAGE_SIZE]:
+                entry = dict(row)
+                entry["evidence"] = self._citations(db, "event", row["id"], row["revision"])
+                entries.append(entry)
+            return {"entries": entries, "has_more": len(rows) > TIMELINE_PAGE_SIZE}
+
     def setup(self):
         """Read the library records eligible for explicit World registration."""
         with closing(self.library.connect()) as db:
@@ -343,11 +395,7 @@ class World:
             campaign = db.execute("SELECT id, title FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
             if campaign is None:
                 return {"campaign": None, "registered": [], "unregistered": [], "characters": [], "players": []}
-            registered = db.execute(
-                """SELECT w.id, w.title, w.sequence, CASE WHEN s.id IS NULL THEN 0 ELSE 1 END AS source_available
-                   FROM world_sessions w LEFT JOIN sessions s ON w.id=s.id
-                   WHERE w.campaign_id=? ORDER BY w.sequence""", (self.id,),
-            )
+            registered = self._narrative_sessions(db)
             unregistered = db.execute(
                 """SELECT s.id, s.title FROM sessions s WHERE NOT EXISTS (
                        SELECT 1 FROM world_sessions w WHERE w.campaign_id=? AND w.id=s.id)
@@ -362,7 +410,7 @@ class World:
                 """SELECT id, name FROM world_entities WHERE campaign_id=? AND kind='player'
                    ORDER BY lower(name), id""", (self.id,),
             )
-            return {"campaign": dict(campaign), "registered": [dict(row) for row in registered],
+            return {"campaign": dict(campaign), "registered": registered,
                     "unregistered": [dict(row) for row in unregistered], "characters": [dict(row) for row in characters],
                     "players": [dict(row) for row in players]}
 
@@ -370,11 +418,11 @@ class World:
         with closing(self.library.connect()) as db:
             campaign = db.execute("SELECT id, title, revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
             if campaign is None:
-                return {"campaign": None, "characters": [], "items": []}
+                return {"campaign": None, "characters": [], "items": [], "sessions": []}
             entities = list(db.execute("""SELECT id, kind, name FROM world_entities
                                           WHERE campaign_id=? AND kind IN ('character','item')
                                           ORDER BY lower(name), id""", (self.id,)))
-            return {"campaign": dict(campaign),
+            return {"campaign": dict(campaign), "sessions": self._narrative_sessions(db),
                     "characters": [dict(row) for row in entities if row["kind"] == "character"],
                     "items": [dict(row) for row in entities if row["kind"] == "item"]}
 
@@ -398,13 +446,24 @@ class World:
                        excerpt, needs_review FROM world_evidence WHERE campaign_id=? AND owner_kind=?
                        AND owner_id=? AND owner_revision=? ORDER BY start_ms, id""", (self.id, kind, ident, revision))]
 
-    def detail(self, ident, before=None):
+    def detail(self, ident, before=None, *, through=None):
         with closing(self.library.connect()) as db:
             db.execute("BEGIN")
             entity = dict(self._entity(db, ident, {"character", "item"}))
+            checkpoint = self._session(db, through) if through is not None else None
+            if checkpoint is not None:
+                before = checkpoint["sequence"] + 1
+            if before is not None and entity["introduced_session_id"] is not None:
+                if self._session(db, entity["introduced_session_id"])["sequence"] >= before:
+                    raise Missing("This entity enters the story after the selected session.")
+            alias_filter = "" if before is None else " AND (t.session_id IS NULL OR s.sequence<?)"
+            alias_params = (self.id, ident) if before is None else (self.id, ident, before)
             aliases = [row["term"] for row in db.execute(
-                "SELECT term FROM world_terms WHERE campaign_id=? AND entity_id=? ORDER BY term_key",
-                (self.id, ident))]
+                """SELECT t.term FROM world_terms t LEFT JOIN world_sessions s
+                   ON t.campaign_id=s.campaign_id AND t.session_id=s.id
+                   WHERE t.campaign_id=? AND t.entity_id=?""" + alias_filter + " ORDER BY t.term_key", alias_params)]
+            view = {"entity": entity, "aliases": aliases,
+                    "through": dict(checkpoint) if checkpoint is not None else None}
             if entity["kind"] == "item":
                 events = self._item_events(db, ident, before)
                 for event in events:
@@ -413,7 +472,7 @@ class World:
                         """SELECT revision, kind, title, giver_id, recipient_id, state, actor, reason, changed_at
                            FROM world_event_revisions WHERE campaign_id=? AND event_id=? ORDER BY revision DESC""",
                         (self.id, event["id"]))]
-                return {"entity": entity, "aliases": aliases, "events": events, **self._project(events)}
+                return {**view, "events": events, **self._project(events)}
             possessions = []
             for item in db.execute("SELECT id, name FROM world_entities WHERE campaign_id=? AND kind='item' ORDER BY lower(name), id",
                                    (self.id,)):
@@ -424,4 +483,4 @@ class World:
                 relation["evidence"] = self._citations(db, "assertion", relation["id"], relation["revision"])
                 other = relation["object_id"] if relation["subject_id"] == ident else relation["subject_id"]
                 relation["other"] = dict(self._entity(db, other))
-            return {"entity": entity, "aliases": aliases, "relationships": relationships, "possessions": possessions}
+            return {**view, "relationships": relationships, "possessions": possessions}

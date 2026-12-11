@@ -68,6 +68,9 @@ select, input:not([type="file"]) { border: 1px solid #adb3a6; border-radius: 6px
 :is(#review-content, #world-setup-content, #ai-content) form :is(input, select, textarea) { width: 100%; }
 :is(#review-content, #ai-content) textarea { min-height: 70px; resize: vertical; padding: 9px 11px; border: 1px solid #adb3a6; border-radius: 6px; color: inherit; }
 #ai-content form { display: grid; gap: 12px; }
+:is(#timeline-content, #world-content) label { display: block; margin: 0 0 5px; }
+#timeline-content select { width: 100%; }
+
 .separated, .transcript-actions { margin-top: 16px; }
 #speaker-mappings { margin-bottom: 20px; }
 .danger { color: #804734; }

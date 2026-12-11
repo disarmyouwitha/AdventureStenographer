@@ -253,3 +253,38 @@ class WorldTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_timeline_filters_and_narrative_ownership_preserve_human_revisions(self):
+        item = self.entities["Tide Compass"]
+        ids = []
+        for number in (1, 2, 3):
+            proposal, = self.semantic.proposals(self.stage(self.scene(number)))
+            ids.append(self.accept(proposal, giver_id=self.entities["Ivo"]) if number == 2 else self.accept(proposal))
+        checkpoint = self.sessions[2]
+        self.world.add_term("Mirror Compass", "Tide Compass", actor="Fixture", entity_id=item, session_id=self.sessions[3])
+        after_transfer = self.world.detail(item, through=checkpoint)
+        self.assertEqual(after_transfer["holder_id"], self.entities["Mira"])
+        self.assertEqual(after_transfer["through"]["sequence"], 2)
+        self.assertNotIn("Mirror Compass", after_transfer["aliases"])
+        self.assertEqual(self.world.detail(item)["ownership_state"], "lost")
+        self.assertIn("Mirror Compass", self.world.detail(item)["aliases"])
+        historic = self.world.timeline(through=checkpoint, related=item)
+        self.assertEqual([row["id"] for row in historic["entries"]], ids[:2])
+        self.assertEqual([row["kind"] for row in historic["entries"]], ["acquisition", "transfer"])
+        self.assertTrue(historic["entries"][0]["evidence"][0]["segment_id"])
+        self.assertEqual([row["id"] for row in self.world.timeline(kind="loss")["entries"]], [ids[2]])
+        self.assertEqual(self.world.timeline(page=1)["entries"], [])
+        future = self.world.add_entity({"kind": "character", "character_role": "npc", "name": "Late arrival",
+                                        "session_id": self.sessions[3]})
+        with self.assertRaises(PackageError):
+            self.world.correct_event(ids[0], {"revision": 1, "kind": "acquisition", "title": "Impossible owner",
+                "item_id": item, "recipient_id": future, "reason": "Synthetic attempt",
+                "evidence": [{"note": "Synthetic witness"}]}, actor="Fixture")
+        self.assertEqual(self.world.detail(item, through=self.sessions[1])["holder_id"], self.entities["Ivo"])
+        loss = self.world.detail(item)["events"][-1]
+        self.world.correct_event(loss["id"], {"revision": 1, "kind": "loss", "title": loss["title"], "item_id": item,
+            "giver_id": loss["giver_id"], "state": "retracted", "reason": "Synthetic eyewitness correction",
+            "evidence": [{"note": "The compass was recovered before it could fall."}]}, actor="Fixture")
+        self.assertEqual(self.world.detail(item)["holder_id"], self.entities["Mira"])
+        self.assertEqual([row["id"] for row in self.world.timeline()["entries"]], ids[:2])
+        self.assertEqual(self.world.detail(item)["events"][-1]["revisions"][1]["revision"], 1)
