@@ -19,4 +19,4 @@ Start the candidate with `--invite-only --public-origin https://your-hostname` a
 python3 -m stenographer.web.access --data-dir "$candidate_data" revoke player
 ```
 
-Verify unauthenticated access, an unknown proxy identity, a member playing a byte range and editing dialogue, an operator managing the queue, and a worker claim under its token. The membership gate currently covers one shared campaign. DM-private records and an account management UI remain future work.
+Verify unauthenticated access, an unknown proxy identity, a member playing a byte range and editing dialogue, an operator managing the queue, and a worker claim under its token. The membership gate currently covers one shared campaign. With World enabled, administrators and DMs also have a **DM notes** workspace for private session notes and revision history. The app excludes notes from shared library and World responses and from both AI tasks. Treat SQL backups as private because they include notes. An account management UI remains future work.

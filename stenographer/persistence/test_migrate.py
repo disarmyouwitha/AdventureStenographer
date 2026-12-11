@@ -16,6 +16,7 @@ from ..web.access import Membership
 from ..web.jobs import Jobs
 from ..web.library import Library
 from ..world.model import World
+from ..world.notes import DMNotes
 
 
 def clear_test_rows(mysql):
@@ -73,6 +74,8 @@ class MigrationTests(unittest.TestCase):
                                actor="rehearsal")
             ai_job, = AIJobs(library).enqueue({"task": "proofread", "session_id": active})
             Membership(library).grant("fixture-reviewer", "dm")
+            DMNotes(library).revise({"session_id": active, "revision": 0, "body": "A synthetic private note."},
+                                    actor="fixture-reviewer")
             snapshot = root / "snapshot.sqlite3"
             backup_sqlite(library.database, snapshot)
             counts = import_sqlite(snapshot, mysql)
@@ -83,6 +86,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(counts["world_evidence"], 1)
             self.assertEqual(counts["ai_jobs"], 1)
             self.assertEqual(counts["campaign_members"], 1)
+            self.assertEqual(counts["dm_note_revisions"], 1)
             with self.assertRaises(ValueError):
                 import_sqlite(snapshot, mysql)
             restored = root / "restored.sqlite3"
@@ -90,6 +94,7 @@ class MigrationTests(unittest.TestCase):
             recovered = Library(restored)
             self.assertEqual(recovered.campaign_id, library.campaign_id)
             self.assertEqual(Membership(recovered).role("fixture-reviewer"), "dm")
+            self.assertEqual(DMNotes(recovered).read(active), DMNotes(library).read(active))
             self.assertEqual(recovered.sessions(), library.sessions())
             self.assertEqual(recovered.characters(), library.characters())
             self.assertEqual(World(recovered).detail(item), world.detail(item))

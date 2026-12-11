@@ -28,10 +28,12 @@ async function refreshLibrary() {
   state.worldEnabled = Boolean(data.world_enabled);
   state.worldSetupEnabled = Boolean(data.world_setup_enabled);
   state.reviewEnabled = data.review_enabled ?? state.worldEnabled;
+  state.notesEnabled = Boolean(data.dm_notes_enabled);
   state.operatorEnabled = data.operator_enabled !== false;
   byId("world-link").hidden = !state.worldEnabled;
   byId("timeline-link").hidden = !state.worldEnabled;
   byId("review-link").hidden = !state.reviewEnabled;
+  byId("dm-notes-link").hidden = !state.notesEnabled;
   for (const control of ["queue-link", "trash-link", "trash-session", "attach-label", "attach-file"]) {
     byId(control).hidden = !state.operatorEnabled;
   }
@@ -70,7 +72,7 @@ function showView(view) {
 
 function setView(view) {
   const labels = { library: "Session library", upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
-    trash: "Trash", transcript: "Transcript", ai: "AI jobs", review: "Review", timeline: "Timeline", world: "World", "world-setup": "World setup" };
+    trash: "Trash", transcript: "Transcript", ai: "AI jobs", review: "Review", notes: "DM notes", timeline: "Timeline", world: "World", "world-setup": "World setup" };
   state.view = view;
   for (const name of Object.keys(labels)) byId(`${name}-view`).hidden = name !== view;
   byId("location").textContent = labels[view];
@@ -203,6 +205,8 @@ function navigate() {
     openAI(params.get("ai"));
   } else if (state.worldSetupEnabled && route === "world-setup") {
     openWorldSetup();
+  } else if (state.notesEnabled && params.has("notes")) {
+    openDMNotes(params.get("notes"));
   } else if (state.reviewEnabled && params.has("review")) {
     openReview(params);
   } else if (state.worldEnabled && params.has("timeline")) {

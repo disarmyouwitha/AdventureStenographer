@@ -25,6 +25,7 @@ from .library import Conflict, Library, Missing, require_id
 from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API
 from ..ai.jobs import AIJobs
 from ..persistence.database import DatabaseError, MySQL
+from ..world.notes import DMNotes
 from ..world.model import KINDS, World, choice, number
 from ..world.semantic import Semantic
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError
@@ -41,6 +42,7 @@ FILES = {
     "/timeline.js": ("timeline.js", "text/javascript; charset=utf-8"),
     "/world-record.js": ("world-record.js", "text/javascript; charset=utf-8"),
     "/review.js": ("review.js", "text/javascript; charset=utf-8"),
+    "/dm-notes.js": ("dm-notes.js", "text/javascript; charset=utf-8"),
     "/world-setup.js": ("world-setup.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
@@ -63,6 +65,7 @@ class LocalServer(ThreadingHTTPServer):
         self.jobs = Jobs(library, library.database.parent / "audio-jobs")
         self.world = World(library) if world else None
         self.semantic = Semantic(self.world) if self.world else None
+        self.dm_notes = DMNotes(library) if world else None
         self.membership = Membership(library) if invite_only else None
         self.ai = AIJobs(library) if ai_token else None
         self.ai_token = ai_token
@@ -137,6 +140,11 @@ class Handler(BaseHTTPRequestHandler):
             self.server.public_origin is None or self.server.membership is not None
         )
 
+    def dm_notes_available(self, role):
+        return self.server.dm_notes is not None and role in {"admin", "dm"} and (
+            self.server.public_origin is None or self.server.membership is not None
+        )
+
     def operator_required(self, role):
         if role in {"admin", "dm"}:
             return True
@@ -171,12 +179,17 @@ class Handler(BaseHTTPRequestHandler):
                     "world_enabled": self.world_available(actor),
                     "world_setup_enabled": self.world_setup_available(role),
                     "review_enabled": self.world_available(actor) and role in {"admin", "dm"},
+                    "dm_notes_enabled": self.dm_notes_available(role),
                     "operator_enabled": role in {"admin", "dm"},
                     "ai_enabled": self.server.ai is not None,
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
                     "trash": self.server.library.trash() if role in {"admin", "dm"} else [],
                 })
+                return
+            if self.path.startswith("/api/dm-notes/") and self.dm_notes_available(role):
+                ident = self.path.removeprefix("/api/dm-notes/")
+                self.respond(HTTPStatus.OK, self.server.dm_notes.read(ident))
                 return
             if self.server.ai and self.path == "/api/ai/jobs":
                 self.respond(HTTPStatus.OK, {"jobs": self.server.ai.list()})
@@ -428,6 +441,10 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     self.server.upload_lock.release()
                 self.respond(HTTPStatus.OK, {"audio_available": True})
+                return
+            if self.path == "/api/dm-notes" and self.dm_notes_available(role):
+                data = self.read_object(128 * 1024)
+                self.respond(HTTPStatus.OK, self.server.dm_notes.revise(data, actor=actor))
                 return
             if self.server.ai and self.path == "/api/ai/jobs":
                 self.respond(HTTPStatus.ACCEPTED, {"jobs": self.server.ai.enqueue(self.read_object())})
