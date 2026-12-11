@@ -277,6 +277,43 @@ class LocalLibraryTests(unittest.TestCase):
         })
         self.assertEqual(code, 409)
 
+    def test_worker_retries_saved_transcript_after_disconnect_and_restart(self):
+        original = b"synthetic recording"
+        upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav"}
+        _, queued = self.api("POST", "/api/jobs", original, **upload)
+        self.server.jobs.prepare_waiting(queued["id"])
+        worker = Worker(self.server.local_origin, self.worker_token, self.root)
+        job = worker.post("claim", {})["job"]
+        run = {**self.run, "source": {"filename": job["filename"], "bytes": len(original), "sha256": job["sha256"]},
+               "min_speakers": None, "max_speakers": None, "model": "large-v3", "device": "cuda", "compute_type": "float16"}
+        fake_output = self.root / "engine-output"
+        fake_output.mkdir()
+        (fake_output / "run.json").write_text(json.dumps(run))
+        (fake_output / "transcript.json").write_text(json.dumps(self.transcript))
+
+        def disconnected(action, payload, claim):
+            if action == "complete":
+                raise WorkerError("Network unavailable.")
+            return Worker.post(worker, action, payload, claim)
+
+        with patch.object(worker, "run_engine", return_value=fake_output), patch.object(worker, "post", side_effect=disconnected):
+            with patch("stenographer.worker.__main__.sleep"):
+                self.assertFalse(worker.run(job))
+        pending = worker.results / f"{job['id']}.json"
+        self.assertEqual(pending.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.server.jobs.get(job["id"])["status"], "processing")
+        with closing(self.library.connect()) as db, db:
+            db.execute("UPDATE job_transport SET expires=0 WHERE job_id=?", (job["id"],))
+
+        restarted = Worker(self.server.local_origin, self.worker_token, self.root)
+        fresh_claim = restarted.post("claim", {})["job"]
+        self.assertNotEqual(job["lease"], fresh_claim["lease"])
+        with patch.object(restarted, "download", side_effect=AssertionError("downloaded again")):
+            self.assertTrue(restarted.run(fresh_claim))
+        self.assertEqual(self.server.jobs.get(job["id"])["status"], "completed")
+        self.assertEqual(len(self.library.sessions()), 1)
+        self.assertFalse(pending.exists())
+
     def test_hosted_browser_and_worker_authentication_are_separate(self):
         self.server.public_origin = self.server.origin = "https://staging.example.org"
         self.server.host = "staging.example.org"
