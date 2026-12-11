@@ -57,6 +57,10 @@ select, input:not([type="file"]) { border: 1px solid #adb3a6; border-radius: 6px
 .audio-drop { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 28px 14px; border: 1px dashed #adb3a6; border-radius: 8px; overflow-wrap: anywhere; }
 .audio-drop.drag-over { background: var(--soft); border-color: var(--accent); }
 .audio-drop:focus-within .file-button { outline: 2px solid var(--accent); outline-offset: 3px; }
+.upload-meter { display: grid; gap: 6px; }
+.upload-meter-caption { display: flex; justify-content: space-between; gap: 12px; font-size: .9rem; }
+#upload-percent { color: var(--muted); font-variant-numeric: tabular-nums; }
+#upload-progress { width: 100%; height: .7rem; accent-color: var(--accent); }
 .records { display: grid; gap: 8px; }
 .record { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 7px; background: #fffefa; overflow-wrap: anywhere; }
 .record > div { min-width: 0; }

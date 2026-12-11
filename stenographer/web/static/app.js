@@ -240,6 +240,33 @@ function sessionLink(id, label) {
 let selectedAudio = null;
 let uploading = false;
 
+function uploadRecording(file, reportProgress, reportSent) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.upload.addEventListener("progress", (event) => {
+      const total = event.lengthComputable ? event.total : file.size;
+      if (total) reportProgress(Math.min(100, Math.floor(100 * event.loaded / total)));
+    });
+    request.upload.addEventListener("load", reportSent);
+    request.addEventListener("load", () => {
+      if (request.status >= 200 && request.status < 300 && request.response?.id) {
+        resolve(request.response);
+      } else {
+        reject(new Error(request.response?.error || `Upload failed (HTTP ${request.status}).`));
+      }
+    });
+    request.addEventListener("error", () => reject(new Error("The connection dropped during upload. Try again.")));
+    request.addEventListener("abort", () => reject(new Error("Upload cancelled.")));
+    request.open("POST", "/api/jobs");
+    request.responseType = "json";
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.setRequestHeader("X-Audio-Name", encodeURIComponent(file.name.toWellFormed()));
+    request.setRequestHeader("X-Speaker-Count", byId("audio-speakers").value);
+    request.setRequestHeader("X-Processing-Profile", byId("audio-profile").value);
+    request.send(file);
+  });
+}
+
 function selectAudio(file) {
   if (uploading) return;
   selectedAudio = file;
@@ -267,19 +294,22 @@ byId("audio-form").addEventListener("submit", async (event) => {
   if (!selectedAudio || uploading) return;
   uploading = true;
   byId("queue-audio").disabled = true;
+  const meter = byId("upload-meter");
   const status = byId("upload-status");
+  const progress = byId("upload-progress");
+  const label = byId("upload-percent");
+  const showProgress = (value) => {
+    progress.value = value;
+    label.textContent = `${value}%`;
+  };
   status.textContent = "Uploading audio…";
-  status.hidden = false;
+  showProgress(0);
+  meter.hidden = false;
   notice();
   try {
-    await api("/api/jobs", {
-      method: "POST", body: selectedAudio,
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "X-Audio-Name": encodeURIComponent(selectedAudio.name.toWellFormed()),
-        "X-Speaker-Count": byId("audio-speakers").value,
-        "X-Processing-Profile": byId("audio-profile").value,
-      },
+    await uploadRecording(selectedAudio, showProgress, () => {
+      showProgress(100);
+      status.textContent = "Saving to queue…";
     });
     selectedAudio = null;
     byId("audio-name").textContent = "Drop audio here";
@@ -289,7 +319,7 @@ byId("audio-form").addEventListener("submit", async (event) => {
     notice(error.message, true);
   } finally {
     uploading = false;
-    status.hidden = true;
+    meter.hidden = true;
     byId("queue-audio").disabled = !selectedAudio;
   }
 });
