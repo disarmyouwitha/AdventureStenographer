@@ -254,6 +254,39 @@ class WorldTests(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
+    def test_manual_world_event_retains_exact_transcript_evidence(self):
+        source = self.library.transcript(self.sessions[1])
+        line = source["segments"][0]
+        with LocalServer(0, self.library, world=True) as server:
+            thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
+            thread.start()
+
+            def post(path, data):
+                with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
+                    conn.request("POST", path, json.dumps(data),
+                                 {"Origin": server.origin, "Content-Type": "application/json"})
+                    with conn.getresponse() as response:
+                        return response.status, json.load(response)
+
+            try:
+                status, record = post("/api/world/entities", {"kind": "location", "name": "The lantern stairs",
+                                                              "session_id": self.sessions[1]})
+                self.assertEqual(status, 201)
+                self.assertEqual(self.world.detail(record["id"])["entity"]["kind"], "location")
+                status, event = post("/api/world/events", {
+                    "session_id": source["id"], "kind": "occurrence", "title": "The fog bell rings",
+                    "at_ms": line["start_ms"], "evidence": [{"run_id": source["run_id"], "segment_id": line["id"],
+                                                             "segment_revision": 0}],
+                })
+                self.assertEqual(status, 201)
+                row, = self.world.timeline(kind="occurrence")["entries"]
+                self.assertEqual(row["id"], event["id"])
+                self.assertEqual(row["actor"], "Local editor")
+                self.assertEqual(row["evidence"][0]["excerpt"], line["text"])
+            finally:
+                server.shutdown()
+                thread.join()
+
     def test_timeline_filters_and_narrative_ownership_preserve_human_revisions(self):
         item = self.entities["Tide Compass"]
         ids = []

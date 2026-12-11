@@ -813,18 +813,19 @@ function renderWorldDetail(container, roster, data) {
   if (data.aliases.length) container.append(worldNode("p", `Also known as ${data.aliases.join(", ")}`, "muted"));
   if (entity.kind === "character") {
     worldList(container, "Possessions", data.possessions.map(relatedLink), "No recorded possessions.");
+  }
+  if (data.relationships.length || entity.kind === "character") {
     const relations = data.relationships.map(relation => {
       const row = worldNode("div");
-      if (relation.other.kind === "character" || relation.other.kind === "item") row.append(relatedLink(relation.other));
-      else row.append(worldNode("strong", relation.other.name));
+      row.append(relatedLink(relation.other));
       row.append(worldNode("p", `${relation.predicate.replaceAll("_", " ")} · ${relation.state}`));
       if (relation.needs_review) row.append(worldNode("p", "Needs review", "muted"));
       row.append(...relation.evidence.map(worldEvidence));
       return row;
     });
     worldList(container, "Relationships", relations, "No recorded relationships.");
-    return;
   }
+  if (entity.kind !== "item") return;
   const holder = roster.characters.find(character => character.id === data.holder_id);
   const role = data.through ? "Holder at this point " : "Current holder ";
   const ownership = worldNode("p", holder ? role : `Ownership ${data.ownership_state}`);
@@ -879,6 +880,15 @@ async function openWorld(id, through) {
       byId("world-title").textContent = roster.campaign.title;
       worldList(container, "Characters", roster.characters.map(worldLink), "No characters recorded.");
       worldList(container, "Items", roster.items.map(worldLink), "No items recorded.");
+      const groups = [
+        ["Locations", new Set(["location"])], ["Factions", new Set(["faction"])],
+        ["Quests, mysteries, and plots", new Set(["quest", "mystery", "plot"])],
+      ];
+      for (const [label, kinds] of groups) {
+        const records = roster.records.filter(record => kinds.has(record.kind));
+        if (records.length) worldList(container, label, records.map(worldLink));
+      }
+      manualWorldEntity(container, roster);
     } else {
       container.append(worldNode("p", "This library has no world campaign yet.", "muted"));
     }

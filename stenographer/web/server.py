@@ -25,7 +25,7 @@ from .library import Conflict, Library, Missing, require_id
 from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API
 from ..ai.jobs import AIJobs
 from ..persistence.database import DatabaseError, MySQL
-from ..world.model import World, number
+from ..world.model import KINDS, World, choice, number
 from ..world.semantic import Semantic
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError
 from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
@@ -39,6 +39,7 @@ FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/ai.js": ("ai.js", "text/javascript; charset=utf-8"),
     "/timeline.js": ("timeline.js", "text/javascript; charset=utf-8"),
+    "/world-record.js": ("world-record.js", "text/javascript; charset=utf-8"),
     "/review.js": ("review.js", "text/javascript; charset=utf-8"),
     "/world-setup.js": ("world-setup.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -464,6 +465,16 @@ class Handler(BaseHTTPRequestHandler):
                     replace=data.get("replace"),
                 )
                 self.respond(HTTPStatus.OK, {"target_id": target})
+                return
+            if self.path == "/api/world/entities" and self.world_available(actor):
+                data = self.read_object(32 * 1024)
+                choice(data.get("kind"), KINDS - {"player"})
+                ident = self.server.world.add_entity(data)
+                self.respond(HTTPStatus.CREATED, {"id": ident})
+                return
+            if self.path == "/api/world/events" and self.world_available(actor):
+                ident = self.server.world.record_event(self.read_object(32 * 1024), actor=actor)
+                self.respond(HTTPStatus.CREATED, {"id": ident})
                 return
             if self.path == "/api/world/events/correct" and self.world_available(actor):
                 data = self.read_object()

@@ -42,6 +42,7 @@ function renderTimeline(container, roster, timeline, filters, page) {
     return;
   }
   timelineControls(container, roster, filters);
+  if (roster.sessions.length) manualWorldEvent(container, roster);
   const records = new Map([...roster.characters, ...roster.items].map(entity => [entity.id, entity]));
   if (!timeline.entries.length) container.append(worldNode("p", "No events match this view.", "muted"));
   for (const event of timeline.entries) {

@@ -418,13 +418,12 @@ class World:
         with closing(self.library.connect()) as db:
             campaign = db.execute("SELECT id, title, revision FROM world_campaigns WHERE id=?", (self.id,)).fetchone()
             if campaign is None:
-                return {"campaign": None, "characters": [], "items": [], "sessions": []}
-            entities = list(db.execute("""SELECT id, kind, name FROM world_entities
-                                          WHERE campaign_id=? AND kind IN ('character','item')
-                                          ORDER BY lower(name), id""", (self.id,)))
-            return {"campaign": dict(campaign), "sessions": self._narrative_sessions(db),
-                    "characters": [dict(row) for row in entities if row["kind"] == "character"],
-                    "items": [dict(row) for row in entities if row["kind"] == "item"]}
+                return {"campaign": None, "characters": [], "items": [], "sessions": [], "records": []}
+            entities = [dict(row) for row in db.execute("""SELECT id, kind, name FROM world_entities
+                       WHERE campaign_id=? AND kind<>'player' ORDER BY lower(name), id""", (self.id,))]
+            return {"campaign": dict(campaign), "sessions": self._narrative_sessions(db), "records": entities,
+                    "characters": [row for row in entities if row["kind"] == "character"],
+                    "items": [row for row in entities if row["kind"] == "item"]}
 
     def _assertions(self, db, ident=None, before=None):
         sql = """SELECT a.id, a.session_id, a.revision, a.needs_review, r.subject_id, r.predicate, r.object_id, r.state
@@ -446,10 +445,23 @@ class World:
                        excerpt, needs_review FROM world_evidence WHERE campaign_id=? AND owner_kind=?
                        AND owner_id=? AND owner_revision=? ORDER BY start_ms, id""", (self.id, kind, ident, revision))]
 
+    def _related_records(self, db, ident, before):
+        entries = []
+        for relation in self._assertions(db, ident, before):
+            other = relation["object_id"] if relation["subject_id"] == ident else relation["subject_id"]
+            entity = self._entity(db, other)
+            introduced = entity["introduced_session_id"]
+            if before is not None and introduced is not None and self._session(db, introduced)["sequence"] >= before:
+                continue
+            relation["other"] = dict(entity)
+            relation["evidence"] = self._citations(db, "assertion", relation["id"], relation["revision"])
+            entries.append(relation)
+        return entries
+
     def detail(self, ident, before=None, *, through=None):
         with closing(self.library.connect()) as db:
             db.execute("BEGIN")
-            entity = dict(self._entity(db, ident, {"character", "item"}))
+            entity = dict(self._entity(db, ident, KINDS - {"player"}))
             checkpoint = self._session(db, through) if through is not None else None
             if checkpoint is not None:
                 before = checkpoint["sequence"] + 1
@@ -463,7 +475,8 @@ class World:
                    ON t.campaign_id=s.campaign_id AND t.session_id=s.id
                    WHERE t.campaign_id=? AND t.entity_id=?""" + alias_filter + " ORDER BY t.term_key", alias_params)]
             view = {"entity": entity, "aliases": aliases,
-                    "through": dict(checkpoint) if checkpoint is not None else None}
+                    "through": dict(checkpoint) if checkpoint is not None else None,
+                    "relationships": self._related_records(db, ident, before)}
             if entity["kind"] == "item":
                 events = self._item_events(db, ident, before)
                 for event in events:
@@ -473,14 +486,11 @@ class World:
                            FROM world_event_revisions WHERE campaign_id=? AND event_id=? ORDER BY revision DESC""",
                         (self.id, event["id"]))]
                 return {**view, "events": events, **self._project(events)}
+            if entity["kind"] != "character":
+                return view
             possessions = []
             for item in db.execute("SELECT id, name FROM world_entities WHERE campaign_id=? AND kind='item' ORDER BY lower(name), id",
                                    (self.id,)):
                 if self._project(self._item_events(db, item["id"], before))["holder_id"] == ident:
                     possessions.append(dict(item))
-            relationships = self._assertions(db, ident, before)
-            for relation in relationships:
-                relation["evidence"] = self._citations(db, "assertion", relation["id"], relation["revision"])
-                other = relation["object_id"] if relation["subject_id"] == ident else relation["subject_id"]
-                relation["other"] = dict(self._entity(db, other))
-            return {**view, "relationships": relationships, "possessions": possessions}
+            return {**view, "possessions": possessions}
