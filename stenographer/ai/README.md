@@ -39,3 +39,9 @@ python3 -m stenographer.ai.schema proofread prompt
 python3 -m stenographer.ai.schema proofread schema
 python3 -m stenographer.ai.schema extract schema
 ```
+
+Run `python3 -m stenographer.ai.evaluate` for the local fixture baseline.
+The report counts exact editorial suggestions and typed ownership proposals,
+lists missing or unexpected results, and flags confirmed suggestions anchored to
+the fixture's rumor or theory scenes. Other World expectations are listed
+separately. The result describes the synthetic fixture's coverage.

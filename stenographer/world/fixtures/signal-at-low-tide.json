@@ -52,6 +52,13 @@
       ]
     }
   ],
+  "expected_editorial": [
+    {"scene": [1, 7790], "kind": "word_correction", "original": "tide compas", "replacement": "tide compass"},
+    {"scene": [1, 11460], "kind": "word_correction", "original": "tide compas", "replacement": "tide compass"},
+    {"scene": [1, 32210], "kind": "word_correction", "original": "Low Lanturn", "replacement": "Low Lantern"},
+    {"scene": [1, 37050], "kind": "speaker_boundary"},
+    {"scene": [2, 10410], "kind": "word_correction", "original": "tide compas", "replacement": "tide compass"}
+  ],
   "expected": [
     {"scene": [1, 11460], "kind": "acquisition", "item": "Tide Compass", "holder": "Ivo"},
     {"scene": [1, 17140], "kind": "rumor", "claim": "The Salt Wardens rang the bell before the wreck", "confirmed": false},
@@ -59,7 +66,7 @@
     {"scene": [1, 37050], "kind": "speaker boundary flag", "requires_audio_review": true},
     {"scene": [2, 10410], "kind": "transfer", "item": "Tide Compass", "recipient": "Mira", "giver": null, "review": "resolve speaker independently of prior ownership"},
     {"scene": [2, 28050], "kind": "theory", "confirmed": false},
-    {"scene": [3, 12340], "kind": "loss", "item": "Tide Compass", "holder": null},
+    {"scene": [3, 12340], "kind": "loss", "item": "Tide Compass", "giver": "Mira", "holder": null},
     {"scene": [3, 18460], "kind": "discovery", "confirmed": true, "unresolved": "payer identity"}
   ]
 }

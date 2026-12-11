@@ -12,6 +12,7 @@ import unittest
 from uuid import uuid4
 
 from .contracts import AI_WORKER_API, GenerationRequest
+from .evaluate import evaluate
 from .fixture import FixtureProvider
 from .jobs import AIJobs
 from .worker import AIWorker
@@ -209,3 +210,10 @@ class AITests(unittest.TestCase):
         historic = GenerationRequest("extract", {}, 1, "extract-v1", "fixture-v1")
         self.assertIn("canonical IDs", historic.instructions())
         self.assertEqual(len(historic.output_schema()["properties"]["suggestions"]["items"]["oneOf"]), 3)
+
+    def test_fixture_evaluation_reports_editorial_ownership_and_unscored_scenes(self):
+        baseline = evaluate(FixtureProvider(), "fixture-v1")
+        self.assertEqual(baseline["proofreading"]["matched"], 5)
+        self.assertEqual(baseline["ownership"]["matched"], 3)
+        self.assertEqual(baseline["unsupported_confirmations"], [])
+        self.assertTrue(any(row["kind"] == "discovery" for row in baseline["unscored_world_fixtures"]))
