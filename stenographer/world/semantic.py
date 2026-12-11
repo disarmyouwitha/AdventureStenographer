@@ -291,6 +291,9 @@ class Semantic:
             uncertainty = detail["uncertainty"] = json.loads(row["uncertainty"])
             entities = {entity["id"]: {"id": entity["id"], "name": entity["name"], "kind": entity["kind"]}
                         for entity in self._visible_entities(db, row["sequence"])}
+            detail["existing_entities"] = [
+                entity for entity in entities.values() if entity["kind"] == payload["kind"]
+            ] if row["kind"] == "entity" else []
             detail["evidence"] = self.world._citations(db, "proposal", ident, 0)
             fields = (payload.keys() | uncertainty["unresolved"].keys()) & EDITABLE[row["kind"]]
             detail["editable"] = sorted(fields)
@@ -312,15 +315,20 @@ class Semantic:
                 """SELECT revision, decision, actor, reason, target_id, decided_at FROM world_decisions
                    WHERE campaign_id=? AND proposal_id=? ORDER BY revision DESC""", (self.id, ident))]
             detail["decision_revision"] = detail["decisions"][0]["revision"] if detail["decisions"] else 0
+            detail["result_entity"] = None
+            if row["kind"] == "entity" and detail["decisions"]:
+                detail["result_entity"] = entities.get(detail["decisions"][0]["target_id"])
             return detail
 
-    def decide(self, ident, decision, *, actor, reason, context_revision, replace=None, decision_revision=None):
+    def decide(self, ident, decision, *, actor, reason, context_revision, replace=None, decision_revision=None, existing_entity=None):
         """Only the caller's human review path can publish canonical records."""
         actor = text(actor, 120)
         choice(decision, {"accepted", "rejected", "deferred"})
         reason = "" if reason == "" and decision != "accepted" else text(reason, 1000)
         if replace is not None and decision != "accepted":
             raise PackageError("Only an approval can include edits.")
+        if existing_entity is not None and (decision != "accepted" or replace is not None):
+            raise PackageError("Link an existing record through an approval without proposal edits.")
         with closing(self.world.library.connect()) as db, db:
             row = db.execute("""SELECT p.*, r.session_id FROM world_proposals p JOIN world_runs r
                               ON r.campaign_id=p.campaign_id AND r.id=p.run_id WHERE p.campaign_id=? AND p.id=?""",
@@ -336,44 +344,53 @@ class Semantic:
                                   (self.id, ident)).fetchone()[0]
             if decision_revision is not None and number(decision_revision) != previous:
                 raise Conflict("Another reviewer acted on this proposal. Open its latest decision first.")
-            target = None
-            if decision == "accepted":
-                if row["needs_review"]:
-                    raise Conflict("Source evidence changed. Reprocess and review the new proposal.")
-                if db.execute("""SELECT 1 FROM world_proposals WHERE campaign_id=? AND source_key=?
-                               AND status='accepted'""", (self.id, row["source_key"])).fetchone():
-                    raise Conflict("An approved record already uses this source. Correct that record instead.")
-                payload = json.loads(row["payload"])
-                unresolved = json.loads(row["uncertainty"])["unresolved"]
-                if unresolved and (not isinstance(replace, dict) or any(replace.get(field) is None for field in unresolved)):
-                    raise PackageError("Resolve uncertain identities explicitly before approving.")
-                if replace is not None:
-                    editable = (payload.keys() | unresolved.keys()) & EDITABLE[row["kind"]]
-                    if not isinstance(replace, dict) or set(replace) - editable:
-                        raise PackageError("Review edits must use editable proposal fields.")
-                    payload.update(replace)
-                session = self.world._session(db, row["session_id"])
-                visible = {item["id"] for item in self._visible_entities(db, session["sequence"])}
-                if any(payload.get(field) is not None and require_id(payload[field]) not in visible for field in IDENTITIES):
-                    raise PackageError("Select identities available in this session's narrative context.")
-                evidence = self.world._citations(db, "proposal", ident, 0)
-                evidence = [{key: entry[key] for key in ("segment_id", "segment_revision", "run_id")} for entry in evidence]
-                for entry in evidence:
-                    self.world._source_evidence(db, entry, row["session_id"])
-                data = {**payload, "session_id": row["session_id"], "evidence": evidence}
-                if row["kind"] == "entity":
-                    kind, name, *_ = self.world._entity_fields(db, data)
-                    candidates = db.execute("SELECT name FROM world_entities WHERE campaign_id=? AND kind=?",
-                                            (self.id, kind))
-                    if any(entry["name"].casefold() == name.casefold() for entry in candidates):
-                        raise Conflict("A canonical entity already has this name. Reconcile it before creating another.")
-                    target = self.world._add_entity(db, data)
-                elif row["kind"] == "event":
-                    target = self.world._write_event(db, data, actor, reason)
-                else:
-                    target = self.world._write_assertion(db, data, actor, reason)
-                self.world._touch(db)
+            target = self._approve(db, row, actor, reason, replace, existing_entity) if decision == "accepted" else None
             db.execute("INSERT INTO world_decisions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                        (self.id, ident, previous + 1, decision, actor, reason, target, now()))
             db.execute("UPDATE world_proposals SET status=? WHERE campaign_id=? AND id=?", (decision, self.id, ident))
             return target
+
+    def _approve(self, db, row, actor, reason, replace, existing_entity):
+        if row["needs_review"]:
+            raise Conflict("Source evidence changed. Reprocess and review the new proposal.")
+        if db.execute("""SELECT 1 FROM world_proposals WHERE campaign_id=? AND source_key=?
+                       AND status='accepted'""", (self.id, row["source_key"])).fetchone():
+            raise Conflict("An approved record already uses this source. Correct that record instead.")
+        payload = json.loads(row["payload"])
+        session = self.world._session(db, row["session_id"])
+        visible = {item["id"]: item for item in self._visible_entities(db, session["sequence"])}
+        evidence = self.world._citations(db, "proposal", row["id"], 0)
+        evidence = [{key: entry[key] for key in ("segment_id", "segment_revision", "run_id")} for entry in evidence]
+        for entry in evidence:
+            self.world._source_evidence(db, entry, row["session_id"])
+        if existing_entity is not None:
+            if row["kind"] != "entity":
+                raise PackageError("Only an entity proposal can link to a canonical record.")
+            candidate = visible.get(require_id(existing_entity))
+            if candidate is None or candidate["kind"] != payload["kind"]:
+                raise PackageError("Choose an existing record of the same kind in this narrative context.")
+            return existing_entity
+
+        unresolved = json.loads(row["uncertainty"])["unresolved"]
+        if unresolved and (not isinstance(replace, dict) or any(replace.get(field) is None for field in unresolved)):
+            raise PackageError("Resolve uncertain identities explicitly before approving.")
+        if replace is not None:
+            editable = (payload.keys() | unresolved.keys()) & EDITABLE[row["kind"]]
+            if not isinstance(replace, dict) or set(replace) - editable:
+                raise PackageError("Review edits must use editable proposal fields.")
+            payload.update(replace)
+        if any(payload.get(field) is not None and require_id(payload[field]) not in visible for field in IDENTITIES):
+            raise PackageError("Select identities available in this session's narrative context.")
+        data = {**payload, "session_id": row["session_id"], "evidence": evidence}
+        if row["kind"] == "entity":
+            kind, name, *_ = self.world._entity_fields(db, data)
+            candidates = db.execute("SELECT name FROM world_entities WHERE campaign_id=? AND kind=?", (self.id, kind))
+            if any(entry["name"].casefold() == name.casefold() for entry in candidates):
+                raise Conflict("A canonical entity already has this name. Link the existing record or distinguish this entity.")
+            target = self.world._add_entity(db, data)
+        elif row["kind"] == "event":
+            target = self.world._write_event(db, data, actor, reason)
+        else:
+            target = self.world._write_assertion(db, data, actor, reason)
+        self.world._touch(db)
+        return target

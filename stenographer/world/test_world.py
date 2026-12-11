@@ -346,3 +346,27 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(self.world.detail(item)["holder_id"], self.entities["Mira"])
         self.assertEqual([row["id"] for row in self.world.timeline()["entries"]], ids[:2])
         self.assertEqual(self.world.detail(item)["events"][-1]["revisions"][1]["revision"], 1)
+
+    def test_entity_review_can_reuse_an_existing_record_without_changing_it(self):
+        context = self.scene(1)
+        line = context["segments"][5]
+        proposal = {"kind": "entity", "payload": {"kind": "character", "name": "Vell", "character_role": "npc"},
+                    "evidence": [{"segment_id": line["segment_id"], "segment_revision": line["segment_revision"],
+                                  "run_id": context["run_id"]}]}
+        run = self.semantic.stage(context, "fixture-identity", [proposal])
+        staged, = self.semantic.proposals(run)
+        ident = staged["id"]
+        candidates = self.semantic.review_detail(ident)["existing_entities"]
+        self.assertIn(self.entities["Vell"], {candidate["id"] for candidate in candidates})
+        arguments = {"actor": "Test reviewer", "reason": "The name refers to the known harbor guide.",
+                     "context_revision": context["context_revision"], "decision_revision": 0}
+        with self.assertRaises(Conflict):
+            self.semantic.decide(ident, "accepted", **arguments)
+        with self.assertRaises(PackageError):
+            self.semantic.decide(ident, "accepted", existing_entity=self.entities["Tide Compass"], **arguments)
+        canonical_before = self.world.detail(self.entities["Vell"])
+        target = self.semantic.decide(ident, "accepted", existing_entity=self.entities["Vell"], **arguments)
+        self.assertEqual(target, self.entities["Vell"])
+        self.assertEqual(self.semantic.review_detail(ident)["result_entity"]["id"], target)
+        self.assertEqual(self.world.detail(target), canonical_before)
+        self.assertEqual(self.world.roster()["campaign"]["revision"], context["context_revision"])

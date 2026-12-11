@@ -479,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
                 target = self.server.semantic.decide(
                     data.get("id"), data.get("decision"), actor=actor, reason=data.get("reason", ""),
                     context_revision=data.get("context_revision"), decision_revision=number(data.get("decision_revision")),
-                    replace=data.get("replace"),
+                    replace=data.get("replace"), existing_entity=data.get("existing_entity_id"),
                 )
                 self.respond(HTTPStatus.OK, {"target_id": target})
                 return

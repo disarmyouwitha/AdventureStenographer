@@ -21,7 +21,8 @@ class FixtureProvider:
 def proofread(context):
     proposals = []
     lines = context["segments"]
-    place_hint = next((row["preferred"] for row in context["aliases"] if row["term"].casefold() == "low lanturn"), None)
+    place_spellings = {row["preferred"] for row in context["aliases"] if row["term"].casefold() == "low lanturn"}
+    place_hint = next(iter(place_spellings)) if len(place_spellings) == 1 else None
     for index, line in enumerate(lines):
         if not line["editable"]:
             continue

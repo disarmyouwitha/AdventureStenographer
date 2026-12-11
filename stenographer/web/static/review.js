@@ -125,6 +125,20 @@ function reviewForm(container, proposal, currentRoute) {
   form.noValidate = true;
   form.append(worldNode("h2", "Record a decision"));
   const fields = proposal.needs_review ? new Map() : proposalEditor(form, proposal);
+  const existing = worldNode("select");
+  if (!proposal.needs_review && proposal.existing_entities.length) {
+    existing.add(new Option("Create a new record", ""));
+    const names = new Map();
+    for (const entity of proposal.existing_entities) names.set(entity.name, (names.get(entity.name) || 0) + 1);
+    for (const entity of proposal.existing_entities) {
+      const name = names.get(entity.name) > 1 ? `${entity.name} · ${entity.id.slice(0, 8)}` : entity.name;
+      existing.add(new Option(name, entity.id));
+    }
+    reviewField(form, "existing", "Canonical record", existing);
+    existing.addEventListener("change", () => {
+      for (const control of fields.values()) control.disabled = Boolean(existing.value);
+    });
+  }
   const reason = worldNode("textarea");
   reason.maxLength = 1000;
   reviewField(form, "reason", "Reason (required for approval)", reason);
@@ -150,16 +164,18 @@ function reviewForm(container, proposal, currentRoute) {
         reason.focus();
         return;
       }
-      for (const [field] of Object.entries(proposal.uncertainty.unresolved)) {
-        if (!fields.get(field)?.value) {
-          message.textContent = `Resolve the ${proposalFieldLabels[field].toLowerCase()} before approving.`;
-          fields.get(field)?.focus();
-          return;
+      if (!existing.value) {
+        for (const [field] of Object.entries(proposal.uncertainty.unresolved)) {
+          if (!fields.get(field)?.value) {
+            message.textContent = `Resolve the ${proposalFieldLabels[field].toLowerCase()} before approving.`;
+            fields.get(field)?.focus();
+            return;
+          }
         }
-      }
-      for (const [field, control] of fields) {
-        const value = Object.hasOwn(proposal.choices, field) ? control.value || null : control.value.trim();
-        if (value !== (proposal.payload[field] ?? null)) replacements[field] = value;
+        for (const [field, control] of fields) {
+          const value = Object.hasOwn(proposal.choices, field) ? control.value || null : control.value.trim();
+          if (value !== (proposal.payload[field] ?? null)) replacements[field] = value;
+        }
       }
     }
     for (const button of actions.children) button.disabled = true;
@@ -168,6 +184,7 @@ function reviewForm(container, proposal, currentRoute) {
       await post("/api/world/review/decision", {
         id: proposal.id, decision, reason: reason.value.trim(), context_revision: proposal.context_revision,
         decision_revision: proposal.decision_revision,
+        ...(decision === "accepted" && existing.value ? { existing_entity_id: existing.value } : {}),
         ...(Object.keys(replacements).length ? { replace: replacements } : {}),
       });
       if (location.hash === currentRoute) {
@@ -206,8 +223,10 @@ function renderReviewProposal(container, proposal, status, page) {
       history.append(worldNode("p", `${reviewStatuses[entry.decision]} · ${entry.actor} · ${date.toLocaleString()}`));
       if (entry.reason) history.append(worldNode("p", entry.reason));
     }
-    const item = proposal.references.item_id;
-    if (proposal.status === "accepted" && item) history.append(worldLink(item));
+    const target = proposal.result_entity || proposal.references.item_id;
+    if (proposal.status === "accepted" && target) {
+      history.append(target.kind === "player" ? worldNode("p", target.name) : worldLink(target));
+    }
     container.append(history);
   }
 }
