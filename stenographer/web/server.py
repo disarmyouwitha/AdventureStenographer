@@ -571,7 +571,7 @@ def main(local_worker_default=False):
     parser.add_argument("--world", action="store_true", help="Enable the World explorer for local or authenticated browser users.")
     parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
     parser.add_argument("--ai-token-file", type=Path, help="Use a separate private token for the loopback AI worker.")
-    parser.add_argument("--codex-ai", action="store_true", help="Enable Codex proofreading through a local AI worker.")
+    parser.add_argument("--codex-ai", action="store_true", help="Enable Codex analysis through a local AI worker.")
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
     parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
     parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")

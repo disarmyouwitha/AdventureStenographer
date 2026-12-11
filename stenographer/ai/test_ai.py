@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from hashlib import sha256
 from http.client import HTTPConnection
 import json
 import os
@@ -11,7 +12,7 @@ from threading import Barrier, Thread
 import unittest
 from uuid import uuid4
 
-from .codex import CodexProofreader
+from .codex import CodexProvider
 from .contracts import AI_WORKER_API, GenerationRequest
 from .evaluate import evaluate
 from .fixture import FixtureProvider
@@ -68,8 +69,8 @@ class AITests(unittest.TestCase):
         ident = str(uuid4())
         manifest, transcript = normalize_run(
             campaign_id=self.library.campaign_id, session_id=ident,
-            run={"run_id": "synthetic-ai", "completed_at": "2026-12-10T00:00:00+00:00",
-                 "model": "fixture", "source": {"filename": "Synthetic only.wav", "sha256": "b" * 64}},
+            run={"run_id": f"synthetic-ai-{ident}", "completed_at": "2026-12-10T00:00:00+00:00",
+                 "model": "fixture", "source": {"filename": "Synthetic only.wav", "sha256": sha256(ident.encode()).hexdigest()}},
             transcript={"language": "en", "segments": [
                 {"start": start / 1000, "end": end / 1000, "speaker": label, "text": line, "words": []}
                 for start, end, label, line in lines
@@ -78,7 +79,7 @@ class AITests(unittest.TestCase):
         self.library.save(manifest, transcript, "Synthetic review")
         return ident
 
-    def test_hosted_codex_limits_tasks_and_keeps_worker_access_local(self):
+    def test_hosted_codex_keeps_worker_access_local_and_requires_review(self):
         origin = "https://proofreading.example.test"
         server = LocalServer(0, self.library, self.transcription_token, origin, 1024**3,
                              ai_token=self.token, invite_only=True, codex_ai=True, world=True)
@@ -109,22 +110,38 @@ class AITests(unittest.TestCase):
                 with conn.getresponse() as response:
                     return response.status, json.load(response)
 
-        self.assertEqual(request("GET", "/api/library")[1]["ai_tasks"], ["proofread"])
+        self.assertEqual(request("GET", "/api/library")[1]["ai_tasks"], ["proofread", "extract"])
         self.assertFalse(request("GET", "/api/library", actor="reader")[1]["ai_enabled"])
         self.assertEqual(request("GET", route, actor="reader")[0], 403)
         self.assertEqual(request("POST", route, payload, actor="reader")[0], 403)
-        self.assertEqual(request("POST", route, {**payload, "task": "extract"})[0], 400)
+        self.assertEqual(request("POST", route, {**payload, "task": "extract"})[0], 404)
         status, queued = request("POST", route, payload)
         self.assertEqual(status, 202)
         job, = queued["jobs"]
         self.assertEqual(request("POST", claim, capabilities, token=self.token)[0], 404)
         self.assertEqual(request("POST", claim, capabilities, token=self.transcription_token, local=True)[0], 401)
-        self.assertEqual(request("POST", claim, {**capabilities, "tasks": ["extract"]},
+        self.assertEqual(request("POST", claim, {**capabilities, "tasks": ["unknown"]},
                                  token=self.token, local=True)[0], 400)
+        world = server.world
+        world.create("Synthetic Codex World")
+        scene = self.add_transcript([
+            [2000, 3500, "SPEAKER_00", "Mira picked up the Ember Key and put it in her pocket. Mira now carries the Ember Key."],
+            [4000, 5500, "SPEAKER_00", "Earlier, someone guessed that Orrin might have taken the Ember Key. Nobody saw him take it."],
+        ])
+        world.add_session(scene, 1)
+        item = world.add_entity({"kind": "item", "name": "Ember Key"})
+        mira = world.add_entity({"kind": "character", "name": "Mira", "character_role": "npc"})
+        orrin = world.add_entity({"kind": "character", "name": "Orrin", "character_role": "npc"})
+        actual, rumor = self.library.transcript(scene)["segments"]
+        extraction = {"task": "extract", "session_id": scene, "segment_ids": [actual["id"], rumor["id"]]}
+        self.assertEqual(request("POST", route, extraction, actor="reader")[0], 403)
+        status, queued = request("POST", route, extraction)
+        self.assertEqual(status, 202)
+        extraction_job, = queued["jobs"]
         if os.environ.get("STENOGRAPHER_TEST_CODEX") != "1":
             return
 
-        worker = AIWorker(server.local_origin, self.token, CodexProofreader(), ["proofread"])
+        worker = AIWorker(server.local_origin, self.token, CodexProvider(), ["proofread", "extract"])
         self.assertTrue(worker.process_one())
         detail = request("GET", f"{route}/{job['id']}")[1]
         self.assertEqual(detail["status"], "completed", detail.get("error_code"))
@@ -135,6 +152,29 @@ class AITests(unittest.TestCase):
         self.assertEqual(request("POST", "/api/ai/editorial/decision", decision, actor="reader")[0], 403)
         self.assertEqual(request("POST", "/api/ai/editorial/decision", decision)[0], 200)
         self.assertEqual(self.library.transcript(session)["segments"][0]["text"], original.replace("recieve", "receive"))
+
+        self.assertTrue(worker.process_one())
+        detail = request("GET", f"{route}/{extraction_job['id']}")[1]
+        self.assertEqual(detail["status"], "completed", detail.get("error_code"))
+        proposals = server.semantic.proposals(detail["world_run_id"])
+        self.assertTrue(proposals, "Codex should propose the witnessed acquisition.")
+        self.assertFalse(any(p["kind"] == "event" and p["payload"].get("recipient_id") == orrin for p in proposals))
+        acquisition = next(p for p in proposals if p["kind"] == "event" and p["payload"]["kind"] == "acquisition"
+                           and p["payload"].get("item_id") == item and p["payload"].get("recipient_id") == mira)
+        review = "/api/world/review"
+        self.assertIn(acquisition["id"], [entry["id"] for entry in request("GET", review)[1]["entries"]])
+        proposal = request("GET", f"{review}/{acquisition['id']}")[1]
+        self.assertEqual(proposal["status"], "pending")
+        self.assertIn(actual["id"], [anchor["segment_id"] for anchor in proposal["evidence"]])
+        self.assertIsNone(world.detail(item)["holder_id"])
+        decision = {"id": proposal["id"], "decision": "accepted", "reason": "Confirmed in the synthetic dialogue.",
+                    "context_revision": proposal["context_revision"], "decision_revision": proposal["decision_revision"]}
+        self.assertEqual(request("POST", review + "/decision", decision, actor="reader")[0], 403)
+        self.assertEqual(request("POST", review + "/decision", decision)[0], 200)
+        self.assertEqual(request("POST", review + "/decision", decision)[0], 409)
+        self.assertEqual(world.detail(item)["holder_id"], mira)
+        reviewed = request("GET", f"{review}/{acquisition['id']}")[1]
+        self.assertEqual(reviewed["decisions"][0]["actor"], "proofreader")
 
     def test_editorial_worker_and_human_approval_before_world_is_configured(self):
         fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))

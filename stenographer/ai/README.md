@@ -28,13 +28,13 @@ Open a job and refresh it. The fixture suggests a spelling correction and flags 
 
 The fixture provider is deterministic and runs locally. It uses bounded chunks, stable line references, read-only overlap and a separate bearer token. This preview uses SQLite by default. For rehearsal MySQL, apply the migrations and pass a private settings file with `--mysql-config`.
 
-## Hosted proofreading on Ranna
+## Hosted Codex on Ranna
 
 Use a Codex CLI installation signed in as the worker's OS user. On the invite-only web service, add `--codex-ai --ai-token-file /path/to/ai.token`. Use a mode-0600 token distinct from the transcription token. Run the [AI service template](../../deploy/gandi/stenographer-ai.service) with the same token. The worker connects to the app's loopback listener. The public host cannot claim AI jobs.
 
-Run the hosted Codex integration test with `STENOGRAPHER_TEST_CODEX=1 python -m unittest stenographer.ai.test_ai.AITests.test_hosted_codex_limits_tasks_and_keeps_worker_access_local`. It submits synthetic dialogue to the signed-in CLI and verifies that accepting its correction creates a human-attributed transcript revision.
+Run the hosted Codex integration test with `STENOGRAPHER_TEST_CODEX=1 python -m unittest stenographer.ai.test_ai.AITests.test_hosted_codex_keeps_worker_access_local_and_requires_review`. It submits synthetic dialogue and checks human approval of a transcript correction and a World acquisition.
 
-Only administrators and DMs can queue and review proofreading. Selected dialogue and nearby context are sent to Codex when an operator queues a job. Results remain pending until reviewed. Hosted Codex currently supports proofreading.
+Only administrators and DMs can queue and review jobs. Proofreading sends selected dialogue and nearby context to Codex. World extraction sends an excerpt from a registered session along with relevant campaign context. Results remain pending until reviewed.
 
 The live release predates migration 003 and checks for its exact migration set on startup. Coordinate migration 003 with an approved release change. Provider selection, resource budgets, hosted authorization, and external processing of real transcripts remain owner decisions.
 

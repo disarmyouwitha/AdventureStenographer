@@ -25,7 +25,7 @@ function renderAIEnqueue(container) {
   }
   const form = worldNode("form", "", "card");
   form.append(worldNode("h2", "Queue analysis"), worldNode("p", state.aiProvider === "codex"
-    ? "Selected dialogue and nearby context are sent to Codex. The transcript changes only when a reviewer approves a correction."
+    ? "Selected dialogue and relevant context are sent to Codex. Suggestions and proposals need human approval."
     : "Provider: synthetic fixture", "muted"));
   const task = worldNode("select");
   for (const name of state.aiTasks) {
@@ -47,6 +47,9 @@ function renderAIEnqueue(container) {
   aiField(form, "First line", first, "ai-first");
   aiField(form, "Last line", last, "ai-last");
   const range = worldNode("p", "", "muted");
+  const setup = worldNode("a", "World setup");
+  setup.href = "#world-setup";
+  setup.hidden = true;
   const link = worldNode("a", "Open transcript");
   link.hidden = true;
   const message = worldNode("p", "", "muted");
@@ -54,19 +57,20 @@ function renderAIEnqueue(container) {
   const submit = worldNode("button", "Queue work", "primary");
   submit.type = "submit";
   submit.disabled = true;
-  form.append(range, link, submit, message);
+  form.append(range, setup, link, submit, message);
   let transcript = null;
 
   function updateRange() {
     const extraction = task.value === "extract";
+    setup.hidden = !extraction || !state.worldSetupEnabled;
     first.required = extraction;
     last.required = extraction;
     if (transcript && extraction && !last.value) last.value = Math.min(24, transcript.segments.length);
     if (transcript && extraction && !first.value) first.value = 1;
     const count = transcript?.segments.length;
-    range.textContent = count === undefined ? "" : extraction
-      ? `Choose up to 48 consecutive lines from this ${count}-line transcript.`
-      : `Leave both fields blank to proofread all ${count} lines.`;
+    range.textContent = extraction
+      ? "Choose up to 48 consecutive lines from a session registered in World. Proposals appear in Review."
+      : count === undefined ? "" : `Leave both fields blank to proofread all ${count} lines.`;
   }
   task.addEventListener("change", updateRange);
   session.addEventListener("change", async () => {

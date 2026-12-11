@@ -7,7 +7,7 @@ from threading import Event, Thread
 from time import sleep
 from urllib.parse import urlsplit
 
-from .codex import CodexProofreader
+from .codex import CodexProvider
 from .contracts import AI_RESULT_LIMIT, AI_WORKER_API, PROMPT_VERSIONS, PROVIDER_TASKS, GenerationRequest, Provider
 from .fixture import FixtureProvider
 from ..worker.__main__ import Worker, WorkerError
@@ -98,7 +98,7 @@ def main():
     tasks = args.task or PROVIDER_TASKS[args.provider]
     if not set(tasks).issubset(PROVIDER_TASKS[args.provider]):
         parser.error("Choose tasks supported by the configured provider.")
-    provider = CodexProofreader() if args.provider == "codex" else FixtureProvider()
+    provider = CodexProvider() if args.provider == "codex" else FixtureProvider()
     client = AIWorker(args.server, token, provider, list(tasks))
     try:
         while True:

@@ -13,7 +13,7 @@ PROMPT_VERSIONS = {"proofread": "proofread-v1", "extract": "extract-v1"}
 ERROR_CODES = {"provider_failed", "invalid_result", "source_changed", "lease_expired"}
 FIXTURE_CONFIG = {"provider": "fixture", "model": "fixture-v1"}
 CODEX_CONFIG = {"provider": "codex", "model": "cli-default"}
-PROVIDER_TASKS = {"fixture": tuple(PROMPT_VERSIONS), "codex": ("proofread",)}
+PROVIDER_TASKS = {provider: tuple(PROMPT_VERSIONS) for provider in ("fixture", "codex")}
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 [Unit]
-Description=Stenographer Codex proofreading worker
+Description=Stenographer Codex analysis worker
 After=network-online.target stenographer.service
 Wants=network-online.target
 
