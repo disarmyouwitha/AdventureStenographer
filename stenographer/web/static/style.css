@@ -72,7 +72,7 @@ select, input:not([type="file"]) { border: 1px solid #adb3a6; border-radius: 6px
 .private-note-revision { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 :is(#timeline-content, #world-content) label { display: block; margin: 0 0 5px; }
-:is(#timeline-content, #world-content) form :is(select, input, textarea), #timeline-content select { width: 100%; }
+:is(#timeline-content, #world-content) form :is(select, input:not([type="checkbox"]), textarea), #timeline-content select { width: 100%; }
 :is(#timeline-content, #world-content) textarea { min-height: 70px; padding: 9px 11px; border: 1px solid #adb3a6; border-radius: 6px; }
 
 .separated, .transcript-actions { margin-top: 16px; }

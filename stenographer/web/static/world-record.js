@@ -71,9 +71,86 @@ function manualWorldEntity(container, roster) {
   finish();
 }
 
-function manualWorldEvent(container, roster) {
+function manualSource(form, roster, prefix, { position = false, fixedSession = null } = {}) {
   const session = recordDropdown("Select a session", roster.sessions);
   session.required = true;
+  if (fixedSession) {
+    session.value = fixedSession;
+    session.disabled = true;
+  }
+  const fields = worldNode("div", "", "records");
+  const sessionField = manualField(fields, "Narrative session", session, `${prefix}-session`);
+  const lineNumber = worldNode("input");
+  lineNumber.type = "number";
+  lineNumber.min = 1;
+  const lineField = manualField(fields, "Transcript line number", lineNumber, `${prefix}-line`);
+  const excerpt = worldNode("p", "", "muted");
+  fields.append(excerpt);
+  const seconds = worldNode("input");
+  seconds.type = "number";
+  seconds.min = 0;
+  seconds.step = ".001";
+  seconds.value = "0";
+  const timeField = position ? manualField(fields, "Session position in seconds", seconds, `${prefix}-time`) : null;
+  const note = worldNode("textarea");
+  note.maxLength = 1000;
+  const manualNote = manualField(fields, "Source note", note, `${prefix}-note`);
+  form.append(fields);
+  let transcript = null;
+
+  function refreshEvidence() {
+    lineField.hidden = !transcript;
+    lineNumber.disabled = !transcript || fields.hidden;
+    const selected = Boolean(lineNumber.value);
+    const line = transcript?.segments[Number(lineNumber.value) - 1];
+    excerpt.textContent = line && selected ? `${timestamp(line.start_ms)} · ${line.text}` : "";
+    if (timeField) timeField.hidden = selected;
+    manualNote.hidden = selected;
+    seconds.disabled = note.disabled = selected || fields.hidden;
+    seconds.required = position && !selected;
+    session.disabled = Boolean(fixedSession) || fields.hidden;
+  }
+  async function loadTranscript() {
+    const chosen = session.value;
+    transcript = null;
+    lineNumber.value = "";
+    refreshEvidence();
+    if (!chosen || !roster.sessions.find((entry) => entry.id === chosen)?.source_available) return;
+    try {
+      const source = await api(`/api/sessions/${encodeURIComponent(chosen)}`);
+      if (session.value !== chosen || !form.isConnected) return;
+      transcript = source;
+      lineNumber.max = source.segments.length;
+      refreshEvidence();
+    } catch (error) {
+      if (session.value === chosen && form.isConnected) notice(error.message, true);
+    }
+  }
+  session.addEventListener("change", loadTranscript);
+  lineNumber.addEventListener("input", refreshEvidence);
+  sessionField.hidden = Boolean(fixedSession);
+  refreshEvidence();
+  return {
+    setVisible(visible) {
+      fields.hidden = !visible;
+      if (visible && fixedSession && !transcript) loadTranscript();
+      else refreshEvidence();
+    },
+    value() {
+      if (lineNumber.value) {
+        const line = transcript?.segments[Number(lineNumber.value) - 1];
+        if (!line || transcript.id !== session.value) throw new Error("Select a valid line from this saved transcript.");
+        return {session_id: session.value, ...(position ? { at_ms: line.start_ms } : {}),
+                evidence: [{ run_id: transcript.run_id, segment_id: line.id, segment_revision: line.revision || 0 }]};
+      }
+      if (!note.value.trim()) throw new Error("Cite a saved transcript line or write a source note.");
+      return {session_id: session.value, ...(position ? { at_ms: Math.round(Number(seconds.value) * 1000) } : {}),
+              evidence: [{ note: note.value }]};
+    },
+  };
+}
+
+function manualWorldEvent(container, roster) {
   const kind = worldNode("select");
   for (const value of ["occurrence", "acquisition", "transfer", "loss", "destruction"]) {
     kind.add(new Option(timelineKinds[value], value));
@@ -84,37 +161,14 @@ function manualWorldEvent(container, roster) {
   const item = recordDropdown("Select an item", roster.items);
   const giver = recordDropdown("None", roster.characters);
   const recipient = recordDropdown("None", roster.characters);
-  const lineNumber = worldNode("input");
-  lineNumber.type = "number";
-  lineNumber.min = 1;
-  const seconds = worldNode("input");
-  seconds.type = "number";
-  seconds.min = 0;
-  seconds.step = ".001";
-  seconds.value = "0";
-  const note = worldNode("textarea");
-  note.maxLength = 1000;
-  const excerpt = worldNode("p", "", "muted");
-  let transcript = null;
-
   const { form, finish } = manualForm(container, "Record an event", "Save event", async () => {
-    const data = { session_id: session.value, title: title.value, kind: kind.value };
+    const data = { ...source.value(), title: title.value, kind: kind.value };
     if (!item.disabled) data.item_id = item.value;
     if (!giver.disabled && giver.value) data.giver_id = giver.value;
     if (!recipient.disabled && recipient.value) data.recipient_id = recipient.value;
-    if (lineNumber.value) {
-      const line = transcript?.segments[Number(lineNumber.value) - 1];
-      if (!line || transcript.id !== session.value) throw new Error("Select a valid line from this saved transcript.");
-      data.at_ms = line.start_ms;
-      data.evidence = [{ run_id: transcript.run_id, segment_id: line.id, segment_revision: line.revision || 0 }];
-    } else {
-      if (!note.value.trim()) throw new Error("Cite a saved transcript line or write a source note.");
-      data.at_ms = Math.round(Number(seconds.value) * 1000);
-      data.evidence = [{ note: note.value }];
-    }
     await post("/api/world/events", data);
     if (form.isConnected) {
-      const next = timelineRoute({ through: session.value });
+      const next = timelineRoute({ through: data.session_id });
       if (location.hash === next) {
         await openTimeline(new URLSearchParams(next.slice(1)));
         notice("Event recorded.");
@@ -123,7 +177,6 @@ function manualWorldEvent(container, roster) {
       }
     }
   });
-  manualField(form, "Narrative session", session, "manual-event-session");
   manualField(form, "Event type", kind, "manual-event-kind");
   manualField(form, "Title", title, "manual-event-title");
   const ownership = [
@@ -147,38 +200,73 @@ function manualWorldEvent(container, roster) {
   }
   kind.addEventListener("change", ownershipInputs);
   ownershipInputs();
+  const source = manualSource(form, roster, "manual-event", { position: true });
+  finish();
+}
 
-  const lineField = manualField(form, "Transcript line number", lineNumber, "manual-event-line");
-  form.append(excerpt);
-  const timeField = manualField(form, "Session position in seconds", seconds, "manual-event-time");
-  const manualNote = manualField(form, "Source note", note, "manual-event-note");
-  function refreshEvidence() {
-    lineField.hidden = !transcript;
-    lineNumber.disabled = !transcript;
-    const selected = Boolean(lineNumber.value);
-    const line = transcript?.segments[Number(lineNumber.value) - 1];
-    excerpt.textContent = line && selected ? `${timestamp(line.start_ms)} · ${line.text}` : "";
-    timeField.hidden = manualNote.hidden = selected;
-    seconds.disabled = note.disabled = selected;
-    seconds.required = !selected;
-  }
-  session.addEventListener("change", async () => {
-    const chosen = session.value;
-    transcript = null;
-    lineNumber.value = "";
-    refreshEvidence();
-    if (!chosen || !roster.sessions.find((entry) => entry.id === chosen)?.source_available) return;
-    try {
-      const source = await api(`/api/sessions/${encodeURIComponent(chosen)}`);
-      if (session.value !== chosen) return;
-      transcript = source;
-      lineNumber.max = source.segments.length;
-      refreshEvidence();
-    } catch (error) {
-      if (session.value === chosen) notice(error.message, true);
+function manualWorldRelationship(container, roster, entity, existing = null) {
+  const subject = existing ? roster.records.find(record => record.id === existing.subject_id) : entity;
+  if (!subject) return;
+  const types = Object.entries(roster.relationship_types).filter(([, rules]) => rules.subjects.includes(subject.kind));
+  if (!types.length || (!existing && !roster.sessions.length)) return;
+  const key = `world-relation-${existing?.id || "new"}`;
+  const predicate = worldNode("select");
+  for (const [name] of types) predicate.add(new Option(name.replaceAll("_", " "), name));
+  if (existing) predicate.value = existing.predicate;
+  const related = worldNode("select");
+  related.required = true;
+  function updateTargets() {
+    const types = roster.relationship_types[predicate.value].objects;
+    const chosen = related.value || existing?.object_id;
+    related.replaceChildren(new Option("Select a record", ""));
+    for (const record of roster.records) {
+      if (record.id !== subject.id && types.includes(record.kind)) related.add(new Option(record.name, record.id));
     }
-  });
-  lineNumber.addEventListener("input", refreshEvidence);
-  refreshEvidence();
+    if ([...related.options].some(option => option.value === chosen)) related.value = chosen;
+  }
+  predicate.addEventListener("change", updateTargets);
+  updateTargets();
+  const stateField = worldNode("select");
+  for (const state of [...["confirmed", "rumor", "disputed"], ...(existing ? ["retracted"] : [])]) {
+    stateField.add(new Option(state, state));
+  }
+  if (existing) stateField.value = existing.state;
+  const reason = worldNode("textarea");
+  reason.required = Boolean(existing);
+  reason.maxLength = 1000;
+  const useEvidence = worldNode("input");
+  useEvidence.type = "checkbox";
+  useEvidence.checked = Boolean(existing && existing.evidence.every(cite => !cite.needs_review));
+
+  const { form, finish } = manualForm(container, existing ? "Correct relationship" : "Add a relationship",
+    existing ? "Save correction" : "Save relationship", async () => {
+      const shared = { subject_id: subject.id, object_id: related.value, predicate: predicate.value, state: stateField.value };
+      if (reason.value.trim()) shared.reason = reason.value;
+      const evidence = useEvidence.checked ? {
+        evidence: existing.evidence.map(cite => cite.segment_id
+          ? { run_id: cite.run_id, segment_id: cite.segment_id, segment_revision: cite.segment_revision }
+          : { note: cite.excerpt }),
+      } : source.value();
+      const endpoint = "/api/world/relationships" + (existing ? "/correct" : "");
+      await post(endpoint, { ...shared, ...evidence, ...(existing ? { id: existing.id, revision: existing.revision } : {}) });
+      if (form.isConnected) {
+        await openWorld(entity.id);
+        notice("Relationship saved.");
+      }
+    });
+  form.append(worldNode("p", `From ${subject.name}`, "muted"));
+  manualField(form, "Relationship", predicate, key + "-predicate");
+  manualField(form, "Related record", related, key + "-target");
+  manualField(form, "State", stateField, key + "-state");
+  manualField(form, existing ? "Reason for correction" : "Reason (optional)", reason, key + "-reason");
+  if (existing) manualField(form, "Keep the current evidence", useEvidence, key + "-existing-source");
+  const source = manualSource(form, roster, key, { fixedSession: existing?.session_id });
+  if (existing) {
+    useEvidence.addEventListener("change", () => source.setVisible(!useEvidence.checked));
+    source.setVisible(!useEvidence.checked);
+    form.parentElement.addEventListener("toggle", () => {
+      if (form.parentElement.open && !useEvidence.checked) source.setVisible(true);
+    });
+  }
   finish();
 }

@@ -489,6 +489,15 @@ class Handler(BaseHTTPRequestHandler):
                 ident = self.server.world.add_entity(data)
                 self.respond(HTTPStatus.CREATED, {"id": ident})
                 return
+            if self.path == "/api/world/relationships" and self.world_available(actor):
+                ident = self.server.world.record_assertion(self.read_object(32 * 1024), actor=actor)
+                self.respond(HTTPStatus.CREATED, {"id": ident})
+                return
+            if self.path == "/api/world/relationships/correct" and self.world_available(actor):
+                data = self.read_object(32 * 1024)
+                ident = self.server.world.correct_assertion(data.get("id"), data, actor=actor)
+                self.respond(HTTPStatus.OK, {"id": ident})
+                return
             if self.path == "/api/world/events" and self.world_available(actor):
                 ident = self.server.world.record_event(self.read_object(32 * 1024), actor=actor)
                 self.respond(HTTPStatus.CREATED, {"id": ident})

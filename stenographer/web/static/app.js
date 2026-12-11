@@ -825,10 +825,21 @@ function renderWorldDetail(container, roster, data) {
       row.append(worldNode("p", `${relation.predicate.replaceAll("_", " ")} · ${relation.state}`));
       if (relation.needs_review) row.append(worldNode("p", "Needs review", "muted"));
       row.append(...relation.evidence.map(worldEvidence));
+      if (relation.revisions.length > 1) {
+        const history = worldNode("details");
+        history.append(worldNode("summary", "Relationship history"));
+        for (const revision of relation.revisions) {
+          const former = roster.records.find(record => record.id === revision.object_id);
+          history.append(worldNode("p", `Revision ${revision.revision} · ${revision.state} · ${former?.name || "Unknown record"} · ${revision.actor} · ${revision.reason}`));
+        }
+        row.append(history);
+      }
+      if (!through) manualWorldRelationship(row, roster, entity, relation);
       return row;
     });
     worldList(container, "Relationships", relations, "No recorded relationships.");
   }
+  if (!through) manualWorldRelationship(container, roster, entity);
   if (entity.kind !== "item") return;
   const holder = roster.characters.find(character => character.id === data.holder_id);
   const role = data.through ? "Holder at this point " : "Current holder ";

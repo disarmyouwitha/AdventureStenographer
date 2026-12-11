@@ -283,6 +283,23 @@ class WorldTests(unittest.TestCase):
                 self.assertEqual(row["id"], event["id"])
                 self.assertEqual(row["actor"], "Local editor")
                 self.assertEqual(row["evidence"][0]["excerpt"], line["text"])
+                relation = {"session_id": source["id"], "subject_id": self.entities["Mira"], "predicate": "member_of",
+                            "object_id": record["id"], "state": "rumor", "evidence": [{"note": "An unverified claim."}]}
+                self.assertEqual(post("/api/world/relationships", relation)[0], 400)
+                relation["object_id"] = self.entities["Salt Wardens"]
+                status, approved = post("/api/world/relationships", relation)
+                self.assertEqual(status, 201)
+                saved = next(item for item in self.world.detail(self.entities["Mira"])["relationships"]
+                             if item["id"] == approved["id"])
+                self.assertEqual(saved["state"], "rumor")
+                relation.update(id=approved["id"], revision=1, state="retracted", reason="The rumor was withdrawn.")
+                self.assertEqual(post("/api/world/relationships/correct", relation)[0], 200)
+                self.assertEqual(post("/api/world/relationships/correct", relation)[0], 409)
+                revisions = next(item["revisions"] for item in self.world.detail(self.entities["Mira"])["relationships"]
+                                 if item["id"] == approved["id"])
+                self.assertEqual([revision["state"] for revision in revisions], ["retracted", "rumor"])
+                self.assertTrue(all(item["id"] != approved["id"] for item in
+                                    self.world.detail(self.entities["Mira"], through=self.sessions[1])["relationships"]))
             finally:
                 server.shutdown()
                 thread.join()

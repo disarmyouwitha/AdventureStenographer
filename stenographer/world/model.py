@@ -423,15 +423,19 @@ class World:
                        WHERE campaign_id=? AND kind<>'player' ORDER BY lower(name), id""", (self.id,))]
             return {"campaign": dict(campaign), "sessions": self._narrative_sessions(db), "records": entities,
                     "characters": [row for row in entities if row["kind"] == "character"],
-                    "items": [row for row in entities if row["kind"] == "item"]}
+                    "items": [row for row in entities if row["kind"] == "item"],
+                    "relationship_types": {name: {"subjects": sorted(subjects), "objects": sorted(objects)}
+                                           for name, (subjects, objects) in PREDICATES.items()}}
 
-    def _assertions(self, db, ident=None, before=None):
+    def _assertions(self, db, ident=None, before=None, *, include_retracted=False):
         sql = """SELECT a.id, a.session_id, a.revision, a.needs_review, r.subject_id, r.predicate, r.object_id, r.state
                  FROM world_assertions a JOIN world_assertion_revisions r ON r.campaign_id=a.campaign_id
                  AND r.assertion_id=a.id AND r.revision=a.revision
                  JOIN world_sessions s ON s.campaign_id=a.campaign_id AND s.id=a.session_id
-                 WHERE a.campaign_id=? AND r.state != 'retracted'"""
+                 WHERE a.campaign_id=?"""
         params = (self.id,)
+        if not include_retracted:
+            sql += " AND r.state != 'retracted'"
         if ident is not None:
             sql += " AND (r.subject_id=? OR r.object_id=?)"
             params += (ident, ident)
@@ -447,7 +451,7 @@ class World:
 
     def _related_records(self, db, ident, before):
         entries = []
-        for relation in self._assertions(db, ident, before):
+        for relation in self._assertions(db, ident, before, include_retracted=before is None):
             other = relation["object_id"] if relation["subject_id"] == ident else relation["subject_id"]
             entity = self._entity(db, other)
             introduced = entity["introduced_session_id"]
@@ -455,6 +459,11 @@ class World:
                 continue
             relation["other"] = dict(entity)
             relation["evidence"] = self._citations(db, "assertion", relation["id"], relation["revision"])
+            relation["revisions"] = [dict(row) for row in db.execute(
+                """SELECT revision, predicate, state, subject_id, object_id, actor, reason, changed_at
+                   FROM world_assertion_revisions WHERE campaign_id=? AND assertion_id=? ORDER BY revision DESC""",
+                (self.id, relation["id"]),
+            )]
             entries.append(relation)
         return entries
 
