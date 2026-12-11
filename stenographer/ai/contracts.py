@@ -22,6 +22,14 @@ class GenerationRequest:
     prompt_version: str
     model: str
 
+    def instructions(self):
+        from .schema import prompt_for
+        return prompt_for(self.task, self.prompt_version)
+
+    def output_schema(self):
+        from .schema import schema_for
+        return schema_for(self.task, self.schema_version)
+
 
 class Provider(Protocol):
     name: str

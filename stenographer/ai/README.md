@@ -29,3 +29,13 @@ Open a job and refresh it. The fixture suggests a spelling correction and flags 
 The fixture provider is deterministic and runs locally. It uses bounded chunks, stable line references, read-only overlap and a separate bearer token. This preview uses SQLite by default. For rehearsal MySQL, apply the migrations and pass a private settings file with `--mysql-config`.
 
 The live release predates migration 003 and checks for its exact migration set on startup. Coordinate migration 003 with an approved release change. Provider selection, resource budgets, hosted authorization, and external processing of real transcripts remain owner decisions.
+
+## Provider contract
+
+Each queued snapshot records a task, prompt version, output schema version, provider and model. A provider receives a `GenerationRequest` and can call `instructions()` and `output_schema()`. It returns the list in the structured `suggestions` envelope. The server independently checks IDs, revisions, exact text spans, and World invariants before staging any result.
+
+```sh
+python3 -m stenographer.ai.schema proofread prompt
+python3 -m stenographer.ai.schema proofread schema
+python3 -m stenographer.ai.schema extract schema
+```

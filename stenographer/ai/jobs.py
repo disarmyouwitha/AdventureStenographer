@@ -6,7 +6,7 @@ from time import time
 from uuid import uuid4
 
 from .contracts import AI_RESULT_LIMIT, ERROR_CODES, FIXTURE_CONFIG, PROMPT_VERSIONS, SCHEMA_VERSION, task_name
-from .editorial import current_editorial_line, editorial_contexts, stage_editorial
+from .editorial import current_editorial_line, editorial_contexts, editorial_source, stage_editorial
 from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing, now, require_id, required_revision
 from ..world.model import World, choice, text
@@ -68,23 +68,34 @@ class AIJobs:
         ident = require_id(ident)
         with closing(self.library.connect()) as db:
             db.execute("BEGIN")
-            row = db.execute(f"SELECT {PUBLIC_JOB_FIELDS} FROM ai_jobs WHERE id=?", (ident,)).fetchone()
+            row = db.execute(f"SELECT {PUBLIC_JOB_FIELDS}, snapshot FROM ai_jobs WHERE id=?", (ident,)).fetchone()
             if row is None:
                 raise Missing("This AI job was not found.")
             detail = dict(row)
-            suggestions = []
-            for entry in db.execute("SELECT * FROM ai_editorial WHERE job_id=? ORDER BY segment_id, id", (ident,)):
-                suggestion = dict(entry)
-                suggestion["evidence"] = json.loads(entry["evidence"])
-                suggestion["patch"] = json.loads(entry["patch"])
+            snapshot = json.loads(detail.pop("snapshot"))
+            detail.update(input_digest=digest(snapshot), schema_version=snapshot["schema_version"],
+                          prompt_version=snapshot["prompt_version"],
+                          context_revision=snapshot["context"]["context_revision"])
+            suggestions = [dict(entry) for entry in db.execute(
+                "SELECT * FROM ai_editorial WHERE job_id=? ORDER BY segment_id, id", (ident,),
+            )]
+            evidence_ids = set()
+            for suggestion in suggestions:
+                suggestion["evidence"] = json.loads(suggestion["evidence"])
+                evidence_ids.update(entry["segment_id"] for entry in suggestion["evidence"])
+                suggestion["patch"] = json.loads(suggestion["patch"])
+            run_id = snapshot["context"]["run_id"]
+            source = editorial_source(db, self.library, row["session_id"], run_id, evidence_ids)
+            for suggestion in suggestions:
                 suggestion["decisions"] = [
                     dict(decision) for decision in db.execute(
                         """SELECT revision, decision, actor, reason, applied_revision, decided_at
                            FROM ai_editorial_decisions WHERE suggestion_id=? ORDER BY revision DESC""",
-                        (entry["id"],))]
-                applied = suggestion["decisions"][0]["applied_revision"] if entry["status"] == "accepted" else None
-                suggestion["source_changed"] = current_editorial_line(db, self.library, entry, applied) is None
-                suggestions.append(suggestion)
+                        (suggestion["id"],))]
+                applied = suggestion["decisions"][0]["applied_revision"] if suggestion["status"] == "accepted" else None
+                suggestion["source_changed"] = current_editorial_line(
+                    source, suggestion["segment_id"], suggestion["evidence"], applied,
+                ) is None
             return {**detail, "suggestions": suggestions}
 
     def claim(self, data):
@@ -205,7 +216,10 @@ class AIJobs:
     def _apply_patch(self, db, row, replacement, actor):
         if row["kind"] != "word_correction":
             raise PackageError("Review the flagged speaker span in the Workshop.")
-        current = current_editorial_line(db, self.library, row)
+        evidence = json.loads(row["evidence"])
+        source = editorial_source(db, self.library, row["session_id"], row["run_id"],
+                                  {entry["segment_id"] for entry in evidence})
+        current = current_editorial_line(source, row["segment_id"], evidence)
         if current is None or current[0] != row["source_revision"]:
             raise Conflict("The transcript line changed. Re-run proofreading for its current revision.")
         patch = json.loads(row["patch"])

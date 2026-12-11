@@ -11,7 +11,7 @@ from threading import Barrier, Thread
 import unittest
 from uuid import uuid4
 
-from .contracts import AI_WORKER_API
+from .contracts import AI_WORKER_API, GenerationRequest
 from .fixture import FixtureProvider
 from .jobs import AIJobs
 from .worker import AIWorker
@@ -96,6 +96,9 @@ class AITests(unittest.TestCase):
         self.assertEqual(detail["status"], "completed")
         self.assertNotIn("snapshot", detail)
         self.assertNotIn("lease", detail)
+        self.assertEqual(detail["prompt_version"], "proofread-v1")
+        self.assertEqual(detail["schema_version"], 1)
+        self.assertEqual(len(detail["input_digest"]), 64)
         patch = next(item for item in detail["suggestions"] if item["kind"] == "word_correction")
         flag = next(item for item in detail["suggestions"] if item["kind"] == "speaker_boundary")
         self.assertEqual(flag["patch"], {})
@@ -189,3 +192,14 @@ class AITests(unittest.TestCase):
             with self.assertRaises(Conflict):
                 self.jobs.complete(work["id"], work["lease"], {"suggestions": [invalid]})
         self.assertEqual(len(all_core), 75)
+
+    def test_provider_can_use_versioned_prompt_and_schema_without_database_access(self):
+        request = GenerationRequest("proofread", {}, 1, "proofread-v1", "fixture-v1")
+        schema = request.output_schema()
+        choices = schema["properties"]["suggestions"]["items"]["oneOf"]
+        self.assertEqual([item["properties"]["kind"]["enum"][0] for item in choices],
+                         ["word_correction", "speaker_boundary"])
+        self.assertIn("zero-based Unicode character offsets", request.instructions())
+        historic = GenerationRequest("extract", {}, 1, "extract-v1", "fixture-v1")
+        self.assertIn("canonical IDs", historic.instructions())
+        self.assertEqual(len(historic.output_schema()["properties"]["suggestions"]["items"]["oneOf"]), 3)

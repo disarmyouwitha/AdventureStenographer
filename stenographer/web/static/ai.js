@@ -236,6 +236,7 @@ function renderAIJob(container, job) {
     }));
   }
   container.append(toolbar, worldNode("p", aiJobStatus(job), "muted"));
+  container.append(worldNode("p", `Prompt ${job.prompt_version} · schema ${job.schema_version}`, "muted"));
   if (job.error_code) container.append(worldNode("p", aiErrors[job.error_code]));
   if (job.world_run_id && state.worldEnabled) {
     const review = worldNode("a", "Open World review");

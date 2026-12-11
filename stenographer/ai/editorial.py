@@ -72,10 +72,10 @@ def editorial_contexts(db, campaign, session_id, first=None, last=None):
     terms = _terms(db, campaign, session_id)
     # Individual unusually long lines can be inspected using a human edit.
     # Counting and iteration preserve the exact span of every submitted line.
-    batch = []
+    chunks = 0
     position = start
     while position < end:
-        if len(batch) == MAX_CHUNKS:
+        if chunks == MAX_CHUNKS:
             raise PackageError("Select a shorter transcript range.")
         core = []
         used = 0
@@ -95,9 +95,9 @@ def editorial_contexts(db, campaign, session_id, first=None, last=None):
         lines = [*reversed(preceding), *core, *following]
         heard = " ".join(line["text"].casefold() for line in lines)
         aliases = [term for term in terms if term["term"].casefold() in heard][:40]
-        batch.append({"campaign_id": campaign, "session_id": session_id, "run_id": source["run_id"], "segments": lines,
-                      "aliases": aliases, "context_revision": context_revision["revision"] if context_revision else None})
-    return batch
+        chunks += 1
+        yield {"campaign_id": campaign, "session_id": session_id, "run_id": source["run_id"], "segments": lines,
+               "aliases": aliases, "context_revision": context_revision["revision"] if context_revision else None}
 
 
 def read_overlap(read_line, indices):
@@ -149,6 +149,8 @@ def stage_editorial(db, job_id, context, output):
         if any(require_id(ident) not in lines for ident in evidence) or segment_id not in evidence:
             raise PackageError("Proofreading evidence must include the target line.")
         evidence_ids = set(evidence)
+        if len(evidence_ids) != len(evidence):
+            raise PackageError("Cite each supporting line once.")
         if kind == "speaker_boundary" and not any(
             abs(order[ident] - order[segment_id]) == 1 and source["speaker_label"]
             and lines[ident]["speaker_label"] == source["speaker_label"] for ident in evidence_ids
@@ -174,26 +176,37 @@ def stage_editorial(db, job_id, context, output):
                     revision, kind, encode(references), encode(patch), note))
 
 
-def current_editorial_line(db, library, row, applied_revision=None):
-    source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (row["session_id"],)).fetchone()
-    if source is None or source["run_id"] != row["run_id"]:
-        return None
-    lines = {line["id"]: line for line in json.loads(source["transcript"])["segments"]}
-    assignments, people = _attribution(db, library.campaign_id, row["session_id"], row["run_id"])
-    target = None
-    for evidence in json.loads(row["evidence"]):
-        ident = evidence["segment_id"]
-        line = lines.get(ident)
-        if line is None or any(evidence.get(key) != value for key, value in _people_for(line, assignments, people).items()):
+def editorial_source(db, library, session_id, run_id, evidence_ids):
+    """Load current evidence once for an entire job's bounded set of citations."""
+    if not evidence_ids:
+        return {}
+    source = db.execute("SELECT run_id, transcript FROM sessions WHERE id=?", (session_id,)).fetchone()
+    if source is None or source["run_id"] != run_id:
+        return {}
+    lines = [line for line in json.loads(source["transcript"])["segments"] if line["id"] in evidence_ids]
+    assignments, people = _attribution(db, library.campaign_id, session_id, run_id)
+    params = tuple(sorted(evidence_ids))
+    placeholders = ", ".join("?" for _ in params)
+    edits = {row["segment_id"]: row for row in db.execute(
+        f"""SELECT r.segment_id, r.revision, r.text FROM dialogue_revisions r JOIN (
+                SELECT segment_id, max(revision) AS revision FROM dialogue_revisions
+                WHERE session_id=? AND segment_id IN ({placeholders}) GROUP BY segment_id
+            ) latest ON latest.segment_id=r.segment_id AND latest.revision=r.revision WHERE r.session_id=?""",
+        (session_id, *params, session_id),
+    )}
+    return {line["id"]: {"revision": edits[line["id"]]["revision"] if line["id"] in edits else 0,
+                         "text": edits[line["id"]]["text"] if line["id"] in edits else line["text"],
+                         **_people_for(line, assignments, people)} for line in lines}
+
+
+def current_editorial_line(source, target_id, evidence, applied_revision=None):
+    for cite in evidence:
+        ident = cite["segment_id"]
+        line = source.get(ident)
+        expected = applied_revision if ident == target_id and applied_revision is not None else cite["segment_revision"]
+        if line is None or line["revision"] != expected or any(
+            cite.get(role) != line[role] for role in ("portrayed_character", "physical_player")
+        ):
             return None
-        edit = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id=? AND segment_id=?
-                             ORDER BY revision DESC LIMIT 1""", (row["session_id"], ident)).fetchone()
-        revision, content = (edit["revision"], edit["text"]) if edit else (0, line["text"])
-        expected = evidence["segment_revision"]
-        if ident == row["segment_id"]:
-            if applied_revision is not None:
-                expected = applied_revision
-            target = (revision, content)
-        if revision != expected:
-            return None
-    return target
+    target = source.get(target_id)
+    return (target["revision"], target["text"]) if target is not None else None
