@@ -5,11 +5,16 @@ from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import shutil
+import struct
 import tempfile
 from threading import Barrier, Thread
 import unittest
 from unittest.mock import patch
+from uuid import UUID, uuid5
+import wave
 
+from .compression import audio_info
 from .import_transcript import apply_package, preview_package
 from .library import Conflict, Library, StenographerRuns
 from ..persistence.database import MySQL
@@ -66,6 +71,65 @@ class LocalLibraryTests(unittest.TestCase):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "run.json").write_text(json.dumps(run), encoding="utf-8")
         (folder / "transcript.json").write_text(json.dumps(self.transcript), encoding="utf-8")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg audio tools required")
+    def test_hosted_wav_compression_preserves_stereo_and_source_identity(self):
+        path = self.root / "Test stereo.wav"
+        with wave.open(str(path), "wb") as audio:
+            audio.setparams((2, 2, 48000, 0, "NONE", "not compressed"))
+            audio.writeframes(struct.pack("<hh", 120, -80) * 48000 * 4)
+        original = path.read_bytes()
+        original_digest = hashlib.sha256(original).hexdigest()
+        self.server.jobs.wav_mp3_kbps = 80
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": path.name}
+        status, uploaded = self.api("POST", "/api/jobs", original, **headers)
+        self.assertEqual((status, uploaded["status"]), (202, "compressing"))
+        job_id = uploaded["id"]
+        folder = self.server.jobs.directory / job_id
+        self.assertEqual(self.api("POST", "/api/jobs/start", {"id": job_id})[0], 409)
+        self.assertIsNone(self.server.jobs.claim())
+        self.assertTrue(self.server.jobs.compress_next())
+        prepared = self.server.jobs.get(job_id)
+        self.assertEqual((prepared["status"], prepared["filename"]), ("waiting", "Test stereo.mp3"))
+        self.assertFalse((folder / path.name).exists())
+        duration, channels = audio_info(folder / prepared["filename"], "mp3")
+        self.assertEqual(channels, 2)
+        self.assertAlmostEqual(duration, 4, delta=.15)
+        self.assertLess(prepared["size"], len(original) // 8)
+        self.assertEqual(json.loads((folder / "original.json").read_text())["sha256"], original_digest)
+
+        self.assertEqual(self.api("POST", "/api/jobs/start", {"id": job_id})[0], 200)
+        worker = Worker(self.server.local_origin, self.worker_token)
+        claim = worker.post("claim", {})["job"]
+        with tempfile.TemporaryDirectory() as directory:
+            downloaded = worker.download(claim, Path(directory))
+            self.assertEqual(downloaded.read_bytes(), (folder / prepared["filename"]).read_bytes())
+        run = {**self.run, "source": {"filename": claim["filename"], "bytes": claim["size"], "sha256": claim["sha256"]},
+               "min_speakers": None, "max_speakers": None, "model": "large-v3", "device": "cuda", "compute_type": "float16"}
+        result = worker.post("complete", {"run": run, "transcript": self.transcript}, claim)
+        session = str(uuid5(UUID(self.library.campaign_id), original_digest))
+        self.assertEqual(result["session_id"], session)
+        self.assertEqual(self.library.session_source(session), original_digest)
+        saved = json.loads((folder / "runs" / claim["lease"] / "run.json").read_text())
+        self.assertEqual(saved["processed_source"], run["source"])
+        with closing(HTTPConnection(*self.server.server_address, timeout=3)) as client:
+            client.request("GET", f"/api/sessions/{session}/audio", headers={"Range": "bytes=128-383"})
+            with client.getresponse() as response:
+                self.assertEqual((response.status, response.headers["Content-Type"], len(response.read())),
+                                 (206, "audio/mpeg", 256))
+
+    def test_invalid_wav_can_retry_without_losing_the_upload(self):
+        self.server.jobs.wav_mp3_kbps = 80
+        original = b"invalid synthetic wav"
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "broken.wav"}
+        status, job = self.api("POST", "/api/jobs", original, **headers)
+        self.assertEqual(status, 202)
+        with patch("stenographer.web.jobs.encode_wav", side_effect=ValueError("Bad WAV")):
+            self.assertTrue(self.server.jobs.compress_next())
+        self.assertEqual(self.server.jobs.get(job["id"])["status"], "failed")
+        self.assertEqual((self.server.jobs.directory / job["id"] / "broken.wav").read_bytes(), original)
+        _, retried = self.api("POST", "/api/jobs/retry", {"id": job["id"]})
+        self.assertEqual(retried["status"], "compressing")
 
     def api(self, method, path, data=None, **headers):
         if isinstance(data, dict):

@@ -15,7 +15,7 @@ import socket
 import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Event, Lock, Thread
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .access import Membership, valid_username
@@ -56,7 +56,7 @@ OPERATOR_POSTS = {
 
 class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
-                 world=False, ai_token=None, invite_only=False, codex_ai=False):
+                 world=False, ai_token=None, invite_only=False, codex_ai=False, wav_mp3_kbps=None):
         if ai_token and (ai_token == worker_token or public_origin and (not invite_only or not codex_ai)):
             raise ValueError("Hosted AI requires signed-in members, Codex and a separate worker token.")
         if codex_ai and not ai_token:
@@ -65,7 +65,7 @@ class LocalServer(ThreadingHTTPServer):
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
-        self.jobs = Jobs(library, library.database.parent / "audio-jobs")
+        self.jobs = Jobs(library, library.database.parent / "audio-jobs", wav_mp3_kbps)
         self.world = World(library) if world else None
         self.semantic = Semantic(self.world) if self.world else None
         self.dm_notes = DMNotes(library) if world else None
@@ -185,6 +185,7 @@ class Handler(BaseHTTPRequestHandler):
                     "review_enabled": self.world_available(actor) and role in {"admin", "dm"},
                     "dm_notes_enabled": self.dm_notes_available(role),
                     "operator_enabled": role in {"admin", "dm"},
+                    "wav_mp3_kbps": self.server.jobs.wav_mp3_kbps,
                     "ai_enabled": self.server.ai is not None and role in {"admin", "dm"},
                     "ai_tasks": self.server.ai.tasks if self.server.ai and role in {"admin", "dm"} else (),
                     "ai_provider": self.server.ai.configuration["provider"] if self.server.ai and role in {"admin", "dm"} else None,
@@ -575,6 +576,7 @@ def main(local_worker_default=False):
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
     parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
     parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")
+    parser.add_argument("--wav-mp3-kbps", choices=(80, 96, 128), type=int, help="Transcode uploaded WAVs to MP3 at this bitrate.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--local-worker", dest="local_worker", action="store_true")
     mode.add_argument("--no-worker", dest="local_worker", action="store_false")
@@ -589,6 +591,8 @@ def main(local_worker_default=False):
         parser.error("The public web process requires a positive storage limit and a separate worker.")
     if args.storage_limit_gib is not None and args.storage_limit_gib < 1:
         parser.error("The storage limit must be positive.")
+    if args.wav_mp3_kbps is not None and not all(shutil.which(name) for name in ("ffmpeg", "ffprobe")):
+        parser.error("WAV compression requires ffmpeg and ffprobe.")
 
     if args.worker_token_file:
         try:
@@ -628,7 +632,8 @@ def main(local_worker_default=False):
     signal.signal(signal.SIGTERM, interrupt)
     storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
     with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world,
-                     ai_token=ai_token, invite_only=args.invite_only, codex_ai=args.codex_ai) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+                     ai_token=ai_token, invite_only=args.invite_only, codex_ai=args.codex_ai,
+                     wav_mp3_kbps=args.wav_mp3_kbps) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:
@@ -642,11 +647,24 @@ def main(local_worker_default=False):
             except OSError as error:
                 parser.exit(1, f"Could not start the local worker: {error}\n")
         print(f"Stenographer is ready at {server.origin}", flush=True)
+        stop_compressor = Event()
+        if args.wav_mp3_kbps is not None:
+            def compress_queue():
+                while not stop_compressor.is_set():
+                    try:
+                        if server.jobs.compress_next():
+                            continue
+                    except (OSError, sqlite3.Error, DatabaseError):
+                        print("Could not advance the WAV compression queue. Retrying.", flush=True)
+                    stop_compressor.wait(3)
+
+            Thread(target=compress_queue, name="wav-compression", daemon=True).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
+            stop_compressor.set()
             if worker is not None:
                 worker.terminate()
                 try:

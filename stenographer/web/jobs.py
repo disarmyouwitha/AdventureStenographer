@@ -3,22 +3,34 @@
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path
+from subprocess import SubprocessError
 from tempfile import TemporaryDirectory
 from time import time
 from uuid import UUID, uuid4, uuid5
 
 from .audio import audio_filename, receive_audio
+from .compression import encode_wav, sync_directory
 from .library import Conflict, Missing, StenographerRuns, now, require_id, run_title
 from ..contracts.session_package import LIMITS, PackageError, normalize_run
 from ..contracts.worker import LEASE_SECONDS, MAX_AUDIO_BYTES, PROFILES
 
 MAX_PENDING_BYTES = 6 * 1024**3
+COMPRESSION_FAILED = "WAV conversion failed. The upload is retained. Retry or upload an MP3."
+
+
+def audio_digest(stream):
+    digest = hashlib.sha256()
+    for fragment in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(fragment)
+    return digest.hexdigest()
 
 
 class Jobs:
-    def __init__(self, library, directory):
+    def __init__(self, library, directory, wav_mp3_kbps=None):
         self.library = library
+        self.wav_mp3_kbps = wav_mp3_kbps
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         if library.mysql is not None:
@@ -93,15 +105,60 @@ class Jobs:
             raise
         with closing(self.library.connect()) as db, db:
             db.execute("INSERT INTO job_transport(job_id, sha256) VALUES (?, ?)", (job_id, digest))
-            db.execute("UPDATE jobs SET status='waiting', message='Ready to transcribe', updated_at=? WHERE id=?",
-                       (now(), job_id))
+            compress = self.wav_mp3_kbps is not None and filename.endswith(".wav")
+            status, message = ("compressing", "Preparing MP3") if compress else ("waiting", "Ready to transcribe")
+            db.execute("UPDATE jobs SET status=?, message=?, updated_at=? WHERE id=?", (status, message, now(), job_id))
         return self.get(job_id)
+
+    def compress_next(self):
+        """Run one conversion. Only the hosted background thread calls this."""
+        with closing(self.library.connect()) as db:
+            job = db.execute("""SELECT j.*, t.sha256 AS digest FROM jobs j JOIN job_transport t ON t.job_id=j.id
+                                WHERE j.status='compressing' ORDER BY j.created_at, j.id LIMIT 1""").fetchone()
+        if job is None:
+            return False
+        folder = self.directory / job["id"]
+        source = folder / job["filename"]
+        output = source.with_suffix(".mp3")
+        if source.suffix == ".wav":
+            partial = folder / "compression.partial"
+            try:
+                duration, channels = encode_wav(source, partial, self.wav_mp3_kbps)
+                with partial.open("rb") as stream:
+                    digest = audio_digest(stream)
+                    size = os.fstat(stream.fileno()).st_size
+                if not 0 < size <= MAX_AUDIO_BYTES:
+                    raise ValueError("Unexpected compressed audio size.")
+                metadata = {"filename": source.name, "sha256": job["digest"], "bytes": job["size"],
+                            "duration_seconds": duration, "channels": channels, "mp3_kbps": self.wav_mp3_kbps}
+                with (folder / "original.json").open("w", encoding="utf-8") as stream:
+                    json.dump(metadata, stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                partial.replace(output)
+                sync_directory(folder)
+            except (SubprocessError, OSError, ValueError, KeyError, IndexError):
+                partial.unlink(missing_ok=True)
+                self.update(job["id"], status="failed", message=COMPRESSION_FAILED)
+                return True
+            with closing(self.library.connect()) as db, db:
+                db.execute("UPDATE job_transport SET sha256=? WHERE job_id=?", (digest, job["id"]))
+                db.execute("UPDATE jobs SET filename=?, size=?, updated_at=? WHERE id=?",
+                           (output.name, size, now(), job["id"]))
+        if not output.is_file():
+            raise OSError("The prepared recording is unavailable.")
+        # The stored job points at the verified MP3 before the WAV is removed.
+        # A restart at this boundary resumes cleanup without re-encoding.
+        output.with_suffix(".wav").unlink(missing_ok=True)
+        sync_directory(folder)
+        self.update(job["id"], status="waiting", message="MP3 ready to transcribe")
+        return True
 
     @staticmethod
     def check_capacity(db, length):
         totals = db.execute(
             """SELECT count(*) AS pending_count, COALESCE(sum(size), 0) AS pending_bytes FROM jobs
-               WHERE status IN ('uploading', 'waiting', 'queued', 'processing')"""
+               WHERE status IN ('uploading', 'compressing', 'waiting', 'queued', 'processing')"""
         ).fetchone()
         if totals[0] >= 10 or totals[1] + length > MAX_PENDING_BYTES:
             raise Conflict("The transcription queue is full. Try again after a job finishes.")
@@ -122,13 +179,13 @@ class Jobs:
         runs = StenographerRuns(self.directory / job_id / "runs")
         manifest, transcript, title = runs.prepare(job["run_id"], self.library.campaign_id)
         source = self.directory / job_id / job["filename"]
-        if source.is_file() and not source.is_symlink():
-            self.library.register_recording(manifest["source_sha256"], job_id, job["filename"])
         result = self.library.save(manifest, transcript, title)
         if result["status"] == "conflict":
             self.update(job_id, status="conflict", session_id=result["session_id"],
                         message="Transcript ready. Move the saved run to Trash to use this version.")
         else:
+            if source.is_file() and not source.is_symlink():
+                self.library.register_recording(manifest["source_sha256"], job_id, job["filename"])
             self.update(job_id, status="completed", session_id=result["session_id"], message="Transcript ready")
         return self.get(job_id)
 
@@ -151,9 +208,13 @@ class Jobs:
             return self.save_result(job_id)
         with closing(self.library.connect()) as db, db:
             self.check_capacity(db, job["size"])
-            changed = db.execute("""UPDATE jobs SET status='queued', message='Waiting for Stenographer',
+            compress = job["message"] == COMPRESSION_FAILED
+            if compress and self.wav_mp3_kbps is None:
+                raise Conflict("WAV compression is unavailable. Upload an MP3 instead.")
+            status, message = ("compressing", "Preparing MP3") if compress else ("queued", "Waiting for Stenographer")
+            changed = db.execute("""UPDATE jobs SET status=?, message=?,
                                  warning=NULL, started_at=NULL, updated_at=? WHERE id=? AND status='failed'""",
-                                 (now(), job_id)).rowcount
+                                 (status, message, now(), job_id)).rowcount
             if not changed:
                 raise Conflict("This job is already queued.")
         return self.get(job_id)
@@ -200,7 +261,7 @@ class Jobs:
             # Original uploads already in the library predate the digest column.
             try:
                 with (self.directory / job["id"] / job["filename"]).open("rb") as recording:
-                    digest = hashlib.file_digest(recording, "sha256").hexdigest()
+                    digest = audio_digest(recording)
             except OSError as error:
                 self.fail(job["id"], lease, {"message": "The original recording is unavailable."})
                 raise Missing("The original recording is unavailable.") from error
@@ -255,8 +316,13 @@ class Jobs:
             if (run["model"], run["device"], run["compute_type"]) != (model, device, compute):
                 raise PackageError("The returned transcript does not match the requested processing profile.")
             run = {**run, "run_id": lease}
+            original_path = self.directory / job_id / "original.json"
+            if job["filename"].endswith(".mp3") and original_path.is_file():
+                original = json.loads(original_path.read_text(encoding="utf-8"))
+                run["source"] = {key: original[key] for key in ("filename", "sha256", "bytes")}
+                run["processed_source"] = source
             campaign_id = self.library.campaign_id
-            session_id = str(uuid5(UUID(campaign_id), job["sha256"]))
+            session_id = str(uuid5(UUID(campaign_id), run["source"]["sha256"]))
             manifest, normalized = normalize_run(
                 campaign_id=campaign_id, session_id=session_id, run=run, transcript=transcript,
             )
@@ -287,9 +353,10 @@ class Jobs:
                         raise Conflict("A different result was already staged for this job.")
                 else:
                     staged.rename(destination)
-                self.library.record_audio(db, job["sha256"], job_id, job["filename"])
                 result = self.library.save_in_transaction(db, manifest, normalized, run_title(run))
                 status = "conflict" if result["status"] == "conflict" else "completed"
+                if status == "completed":
+                    self.library.record_audio(db, manifest["source_sha256"], job_id, job["filename"])
                 message = "Transcript ready. Move the saved run to Trash to use this version." if status == "conflict" else "Transcript ready"
                 db.execute("""UPDATE jobs SET run_id=?, session_id=?, status=?, message=?, updated_at=?
                               WHERE id=?""", (lease, result["session_id"], status, message, now(), job_id))

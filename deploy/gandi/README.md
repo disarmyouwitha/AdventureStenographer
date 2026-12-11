@@ -17,3 +17,5 @@ its API token.
 The first hosted deployment uses one SQLite library. The service limits
 recording and artifact storage and retains the original audio for playback.
 Wintermute runs the separate worker and connects outbound over HTTPS.
+
+Set `--wav-mp3-kbps 80` on the web service to prepare new mono or stereo WAV uploads as MP3 before they enter the transcription queue. This uses the host's `ffmpeg` and `ffprobe`. The uploader keeps the master. The server validates duration and channel count before publishing the MP3 and removing its temporary WAV.

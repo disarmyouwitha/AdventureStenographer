@@ -23,6 +23,10 @@ async function refreshLibrary() {
   state.sessions = data.sessions;
   state.characters = data.characters;
   state.trash = data.trash;
+  const compression = byId("wav-compression");
+  compression.hidden = !data.wav_mp3_kbps;
+  compression.textContent = data.wav_mp3_kbps
+    ? `We convert WAV uploads to ${data.wav_mp3_kbps} kbps MP3 before transcription. Keep the original on your device.` : "";
   state.aiEnabled = Boolean(data.ai_enabled);
   state.aiTasks = data.ai_tasks ?? [];
   state.aiProvider = data.ai_provider;
@@ -375,7 +379,7 @@ byId("audio-form").addEventListener("submit", async (event) => {
 });
 
 function renderJobs() {
-  const active = state.jobs.filter((job) => ["uploading", "waiting", "queued", "processing"].includes(job.status));
+  const active = state.jobs.filter((job) => ["uploading", "compressing", "waiting", "queued", "processing"].includes(job.status));
   byId("queue-count").textContent = active.length ? String(active.length) : "";
   const records = state.jobs.map((job) => {
     const controls = [];
