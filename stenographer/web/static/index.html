@@ -63,7 +63,13 @@
             <label for="audio-profile">Processing profile <select id="audio-profile"><option value="gpu">GPU · Large v3</option><option value="cpu">CPU · Small</option></select></label>
           </div>
           <button class="primary" id="queue-audio" type="submit" disabled>Upload to queue</button>
-          <p id="upload-status" class="muted" role="status" hidden></p>
+          <div class="upload-meter" id="upload-meter" hidden>
+            <div class="upload-meter-caption">
+              <p id="upload-status" class="muted" role="status"></p>
+              <span id="upload-percent" aria-hidden="true"></span>
+            </div>
+            <progress id="upload-progress" value="0" max="100" aria-label="Audio upload progress"></progress>
+          </div>
         </form>
       </section>
       <section id="queue-view" aria-labelledby="queue-title" hidden>

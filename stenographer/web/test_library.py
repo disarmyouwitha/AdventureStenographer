@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 from threading import Barrier, Thread
 import unittest
+from unittest.mock import patch
 
 from .import_transcript import apply_package, preview_package
 from .library import Conflict, Library, StenographerRuns
@@ -17,6 +18,7 @@ from ..persistence.test_migrate import clear_test_rows
 from .server import LocalServer
 from ..contracts.session_package import PackageError, write_package
 from ..contracts.worker import JOB_API
+from ..worker.__main__ import Worker, WorkerError
 
 
 class LocalLibraryTests(unittest.TestCase):
@@ -323,6 +325,14 @@ class LocalLibraryTests(unittest.TestCase):
             response = client.getresponse()
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), original)
+        worker = Worker(self.server.local_origin, self.worker_token)
+        with patch("stenographer.worker.__main__.DOWNLOAD_RANGE_BYTES", 5):
+            with tempfile.TemporaryDirectory() as directory:
+                downloaded = worker.download(job, Path(directory))
+                self.assertEqual(downloaded.read_bytes(), original)
+            with tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(WorkerError, "did not match"):
+                    worker.download({**job, "sha256": "0" * 64}, Path(directory))
         self.assertEqual(self.api("POST", job_url + "/heartbeat", {"message": "Aligning words"}, **auth)[0], 200)
         result = {"run": {**self.run, "source": {"filename": job["filename"], "bytes": len(original), "sha256": "0" * 64},
                           "min_speakers": 2, "max_speakers": 2, "model": "large-v3", "device": "cuda", "compute_type": "float16"},
@@ -349,6 +359,43 @@ class LocalLibraryTests(unittest.TestCase):
             "Authorization": "Bearer " + self.worker_token, "X-Job-Lease": previous["lease"],
         })
         self.assertEqual(code, 409)
+
+    def test_worker_retries_saved_transcript_after_disconnect_and_restart(self):
+        original = b"synthetic recording"
+        upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav"}
+        _, queued = self.api("POST", "/api/jobs", original, **upload)
+        self.server.jobs.prepare_waiting(queued["id"])
+        worker = Worker(self.server.local_origin, self.worker_token, self.root)
+        job = worker.post("claim", {})["job"]
+        run = {**self.run, "source": {"filename": job["filename"], "bytes": len(original), "sha256": job["sha256"]},
+               "min_speakers": None, "max_speakers": None, "model": "large-v3", "device": "cuda", "compute_type": "float16"}
+        fake_output = self.root / "engine-output"
+        fake_output.mkdir()
+        (fake_output / "run.json").write_text(json.dumps(run))
+        (fake_output / "transcript.json").write_text(json.dumps(self.transcript))
+
+        def disconnected(action, payload, claim):
+            if action == "complete":
+                raise WorkerError("Network unavailable.")
+            return Worker.post(worker, action, payload, claim)
+
+        with patch.object(worker, "run_engine", return_value=fake_output), patch.object(worker, "post", side_effect=disconnected):
+            with patch("stenographer.worker.__main__.sleep"):
+                self.assertFalse(worker.run(job))
+        pending = worker.results / f"{job['id']}.json"
+        self.assertEqual(pending.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.server.jobs.get(job["id"])["status"], "processing")
+        with closing(self.library.connect()) as db, db:
+            db.execute("UPDATE job_transport SET expires=0 WHERE job_id=?", (job["id"],))
+
+        restarted = Worker(self.server.local_origin, self.worker_token, self.root)
+        fresh_claim = restarted.post("claim", {})["job"]
+        self.assertNotEqual(job["lease"], fresh_claim["lease"])
+        with patch.object(restarted, "download", side_effect=AssertionError("downloaded again")):
+            self.assertTrue(restarted.run(fresh_claim))
+        self.assertEqual(self.server.jobs.get(job["id"])["status"], "completed")
+        self.assertEqual(len(self.library.sessions()), 1)
+        self.assertFalse(pending.exists())
 
     def test_hosted_browser_and_worker_authentication_are_separate(self):
         self.server.public_origin = self.server.origin = "https://staging.example.org"

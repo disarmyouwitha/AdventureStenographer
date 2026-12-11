@@ -9,7 +9,7 @@ import re
 import signal
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from threading import Event, Thread
 from time import sleep
 from urllib.error import HTTPError, URLError
@@ -19,6 +19,8 @@ from uuid import UUID
 
 from ..contracts.session_package import ARCHIVE_LIMIT
 from ..contracts.worker import EVENT_PREFIX, JOB_API, MAX_AUDIO_BYTES
+
+DOWNLOAD_RANGE_BYTES = 64 * 1024 * 1024
 
 
 class WorkerError(Exception):
@@ -33,13 +35,18 @@ class NoRedirects(HTTPRedirectHandler):
 
 
 class Worker:
-    def __init__(self, base, token):
+    def __init__(self, base, token, state=None):
         self.base = base.rstrip("/") + JOB_API
         self.token = token
         self.opener = build_opener(ProxyHandler({}), NoRedirects())
+        if state is None:
+            state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "stenographer"
+        self.results = state / "worker-results" / hashlib.sha256(self.base.encode()).hexdigest()
 
-    def request(self, action, *, payload=None, job=None, timeout=20):
+    def request(self, action, *, payload=None, job=None, timeout=20, byte_range=None):
         headers = {"Authorization": "Bearer " + self.token}
+        if byte_range is not None:
+            headers["Range"] = byte_range
         if job is not None:
             headers["X-Job-Lease"] = job["lease"]
             action = f'{job["id"]}/{action}'
@@ -81,17 +88,26 @@ class Worker:
             raise WorkerError("The server provided an invalid recording size.")
         source = directory / filename
         digest = hashlib.sha256()
-        with self.request("audio", job=job) as response, source.open("xb") as recording:
-            remaining = size
-            while remaining:
-                chunk = response.read(min(remaining, 1024 * 1024))
-                if not chunk:
-                    break
-                remaining -= len(chunk)
-                recording.write(chunk)
-                digest.update(chunk)
-            if remaining or response.read(1) or digest.hexdigest() != job["sha256"]:
-                raise WorkerError("The downloaded audio did not match the hosted recording.")
+        with source.open("xb") as recording:
+            # Bound each response so a reverse proxy can stream large recordings
+            # without reaching its response-buffer limit.
+            for start in range(0, size, DOWNLOAD_RANGE_BYTES):
+                end = min(start + DOWNLOAD_RANGE_BYTES, size) - 1
+                with self.request("audio", job=job, byte_range=f"bytes={start}-{end}") as response:
+                    remaining = end - start + 1
+                    if (response.status != 206
+                            or response.headers.get("Content-Range") != f"bytes {start}-{end}/{size}"
+                            or response.headers.get("Content-Length") != str(remaining)):
+                        raise WorkerError("The server returned an unexpected recording range.")
+                    while remaining:
+                        chunk = response.read(min(remaining, 1024 * 1024))
+                        if not chunk:
+                            raise WorkerError("The recording download ended early.")
+                        remaining -= len(chunk)
+                        recording.write(chunk)
+                        digest.update(chunk)
+        if digest.hexdigest() != job["sha256"]:
+            raise WorkerError("The downloaded audio did not match the hosted recording.")
         return source
 
     def keep_lease(self, job, finished):
@@ -155,27 +171,53 @@ class Worker:
         if not valid_claim:
             raise WorkerError("The server provided an invalid job claim.")
         print(f'Processing job {job["id"]}.', flush=True)
+        pending = self.results / f'{job["id"]}.json'
         finished = Event()
         heartbeat = Thread(target=self.keep_lease, args=(job, finished), daemon=True)
         heartbeat.start()
         try:
-            with TemporaryDirectory(prefix="stenographer-worker-") as scratch:
-                directory = Path(scratch)
-                source = self.download(job, directory)
-                completed = self.run_engine(job, source, directory / "runs")
-                payload = {key: json.loads((completed / f"{key}.json").read_text(encoding="utf-8"))
-                           for key in ("run", "transcript")}
-                for attempt in range(3):
-                    try:
-                        result = self.post("complete", payload, job)
+            if not pending.is_file():
+                with TemporaryDirectory(prefix="stenographer-worker-") as scratch:
+                    directory = Path(scratch)
+                    source = self.download(job, directory)
+                    completed = self.run_engine(job, source, directory / "runs")
+                    payload = {key: json.loads((completed / f"{key}.json").read_text(encoding="utf-8"))
+                               for key in ("run", "transcript")}
+                    self.results.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.results, delete=False) as cache:
+                        staged = Path(cache.name)
+                        try:
+                            json.dump(payload, cache, ensure_ascii=False, allow_nan=False)
+                            cache.flush()
+                            os.fsync(cache.fileno())
+                            staged.replace(pending)
+                        finally:
+                            staged.unlink(missing_ok=True)
+            else:
+                print(f'Resuming transcript delivery for job {job["id"]}.', flush=True)
+                payload = json.loads(pending.read_text(encoding="utf-8"))
+            self.announce_delivery(job)
+            for attempt in range(3):
+                try:
+                    result = self.post("complete", payload, job)
+                except WorkerError as error:
+                    if error.status == 409:
                         break
-                    except WorkerError as exc:
-                        if attempt == 2 or (exc.status is not None and exc.status < 500):
-                            raise
+                    if error.status is not None and error.status < 500:
+                        raise
+                    if attempt < 2:
                         sleep(2 ** attempt)
-                print(f'Job {job["id"]}: {result["status"]}.', flush=True)
-                return True
+                else:
+                    pending.unlink(missing_ok=True)
+                    print(f'Job {job["id"]}: {result["status"]}.', flush=True)
+                    return True
+            # Stop renewing the lease. Ranna will requeue the job and the
+            # next claim can send the saved transcript with a fresh lease.
+            print(f'Transcript saved locally for delivery retry: {job["id"]}.', file=sys.stderr, flush=True)
+            return False
         except (WorkerError, OSError, ValueError, KeyError, KeyboardInterrupt) as error:
+            if isinstance(error, KeyboardInterrupt) and pending.is_file():
+                raise  # Let the next worker claim resume delivery.
             message = ("Worker stopped. The original audio is still in the queue." if isinstance(error, KeyboardInterrupt)
                        else str(error) if isinstance(error, WorkerError) else "The worker could not process the recording.")
             try:
@@ -188,6 +230,13 @@ class Worker:
             return False
         finally:
             finished.set()
+            heartbeat.join()
+
+    def announce_delivery(self, job):
+        try:
+            self.post("heartbeat", {"message": "Sending transcript to Ranna"}, job)
+        except WorkerError:
+            pass  # The completion response determines whether delivery succeeded.
 
 
 def main():
