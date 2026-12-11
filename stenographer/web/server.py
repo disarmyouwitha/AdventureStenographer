@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .access import Membership, valid_username
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
@@ -43,15 +44,24 @@ FILES = {
 }
 
 
+OPERATOR_POSTS = {
+    "/api/jobs", "/api/jobs/start", "/api/jobs/retry", "/api/jobs/save",
+    "/api/sessions/trash", "/api/sessions/restore", "/api/world/review/decision",
+}
+
+
 class LocalServer(ThreadingHTTPServer):
-    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *, world=False, ai_token=None):
+    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *, world=False, ai_token=None, invite_only=False):
+        if ai_token and (public_origin or ai_token == worker_token):
+            raise ValueError("The fixture AI queue requires a private listener and a separate token.")
+        if invite_only and not public_origin:
+            raise ValueError("Invite-only access requires a trusted authentication proxy.")
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.jobs = Jobs(library, library.database.parent / "audio-jobs")
         self.world = World(library) if world else None
         self.semantic = Semantic(self.world) if self.world else None
-        if ai_token and (public_origin or ai_token == worker_token):
-            raise ValueError("The fixture AI queue requires a private listener and a separate token.")
+        self.membership = Membership(library) if invite_only else None
         self.ai = AIJobs(library) if ai_token else None
         self.ai_token = ai_token
         self.worker_token = worker_token
@@ -103,18 +113,33 @@ class Handler(BaseHTTPRequestHandler):
 
     def browser_user(self):
         if not self.server.public_origin:
-            return "Local editor"
+            return "Local editor", "admin"
         users = self.headers.get_all("X-Stenographer-User") or []
-        if len(users) == 1 and re.fullmatch(r"[A-Za-z0-9_.@-]{1,64}", users[0]):
-            return users[0]
-        self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
-        return None
+        if len(users) != 1 or not valid_username(users[0]):
+            self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
+            return None
+        actor = users[0]
+        if self.server.membership is None:
+            return actor, "admin"
+        role = self.server.membership.role(actor)
+        if role is None:
+            self.respond(HTTPStatus.FORBIDDEN, {"error": "This account is not invited to the campaign."})
+            return None
+        return actor, role
 
     def world_available(self, actor):
         return self.server.world is not None and (not self.server.public_origin or actor != "public")
 
-    def world_setup_available(self):
-        return self.server.world is not None and self.server.public_origin is None
+    def world_setup_available(self, role):
+        return self.server.world is not None and role == "admin" and (
+            self.server.public_origin is None or self.server.membership is not None
+        )
+
+    def operator_required(self, role):
+        if role in {"admin", "dm"}:
+            return True
+        self.respond(HTTPStatus.FORBIDDEN, {"error": "This action is limited to campaign operators."})
+        return False
 
     def do_GET(self):
         if not self.trusted_host():
@@ -130,9 +155,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self.respond(HTTPStatus.NOT_FOUND, {"error": "Unknown worker action."})
                 return
-            actor = self.browser_user()
-            if not actor:
+            user = self.browser_user()
+            if user is None:
                 return
+            actor, role = user
             if self.path in FILES:
                 filename, content_type = FILES[self.path]
                 self.send_data(HTTPStatus.OK, (APP / "static" / filename).read_bytes(), content_type)
@@ -141,11 +167,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.OK, {
                     "campaign_id": self.server.library.campaign_id,
                     "world_enabled": self.world_available(actor),
-                    "world_setup_enabled": self.world_setup_available(),
+                    "world_setup_enabled": self.world_setup_available(role),
+                    "review_enabled": self.world_available(actor) and role in {"admin", "dm"},
+                    "operator_enabled": role in {"admin", "dm"},
                     "ai_enabled": self.server.ai is not None,
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
-                    "trash": self.server.library.trash(),
+                    "trash": self.server.library.trash() if role in {"admin", "dm"} else [],
                 })
                 return
             if self.server.ai and self.path == "/api/ai/jobs":
@@ -154,13 +182,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.ai and self.path.startswith("/api/ai/jobs/"):
                 self.respond(HTTPStatus.OK, self.server.ai.detail(self.path.removeprefix("/api/ai/jobs/")))
                 return
-            if self.path == "/api/world/setup" and self.world_setup_available():
+            if self.path == "/api/world/setup" and self.world_setup_available(role):
                 self.respond(HTTPStatus.OK, self.server.world.setup())
                 return
             if self.path == "/api/world" and self.world_available(actor):
                 self.respond(HTTPStatus.OK, self.server.world.roster())
                 return
             if self.path.startswith("/api/world/review") and self.world_available(actor):
+                if not self.operator_required(role):
+                    return
                 review = urlsplit(self.path)
                 if review.path == "/api/world/review":
                     filters = parse_qs(review.query)
@@ -179,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.OK, self.server.world.detail(ident))
                 return
             if self.path == "/api/jobs":
+                if not self.operator_required(role):
+                    return
                 self.respond(HTTPStatus.OK, {"jobs": self.server.jobs.list()})
                 return
             if self.path.startswith("/api/sessions/"):
@@ -337,12 +369,16 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     raise Missing("AI processing is disabled.")
                 return
-            actor = self.browser_user()
-            if not actor:
+            user = self.browser_user()
+            if user is None:
                 return
+            actor, role = user
             if self.headers.get_all("Origin") != [self.server.origin]:
                 self.respond(HTTPStatus.FORBIDDEN, {"error": "Requests must come from the local Stenographer page."})
                 return
+            if (self.path in OPERATOR_POSTS or self.path.startswith("/api/sessions/") and self.path.endswith("/audio")):
+                if not self.operator_required(role):
+                    return
             if self.path == "/api/jobs":
                 if self.headers.get_content_type() != "application/octet-stream":
                     raise PackageError("Choose an audio file to upload.")
@@ -390,7 +426,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.ai and self.path == "/api/ai/editorial/decision":
                 self.respond(HTTPStatus.OK, self.server.ai.decide_editorial(self.read_object(), actor))
                 return
-            if self.path == "/api/world/setup" and self.world_setup_available():
+            if self.path == "/api/world/setup" and self.world_setup_available(role):
                 data = self.read_object()
                 action = data.get("operation")
                 world = self.server.world
@@ -454,6 +490,7 @@ def main(local_worker_default=False):
     parser.add_argument("--port", type=int, default=8765)
     store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
+    parser.add_argument("--invite-only", action="store_true", help="Require membership behind a trusted HTTPS authentication proxy.")
     parser.add_argument("--world", action="store_true", help="Enable the World explorer for local or authenticated browser users.")
     parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
     parser.add_argument("--ai-token-file", type=Path, help="Enable the local fixture AI queue with a separate private token.")
@@ -468,6 +505,8 @@ def main(local_worker_default=False):
     args = parser.parse_args()
     if args.public_origin and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]+", args.public_origin):
         parser.error("Use the HTTPS hostname without a path as the public origin.")
+    if args.invite_only and not args.public_origin:
+        parser.error("Invite-only access requires a trusted HTTPS authentication proxy.")
     if args.public_origin and (not args.storage_limit_gib or args.local_worker):
         parser.error("The public web process requires a positive storage limit and a separate worker.")
     if args.storage_limit_gib is not None and args.storage_limit_gib < 1:
@@ -508,7 +547,7 @@ def main(local_worker_default=False):
 
     signal.signal(signal.SIGTERM, interrupt)
     storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
-    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world, ai_token=ai_token) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world, ai_token=ai_token, invite_only=args.invite_only) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:

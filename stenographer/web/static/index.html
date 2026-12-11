@@ -24,9 +24,9 @@
     <nav id="sessions" aria-label="Saved sessions"></nav>
     <p id="empty-sessions" class="muted">Your saved transcripts will appear here.</p>
     <nav class="workspace-nav" aria-label="Workspace">
-      <a href="#queue">Transcription queue <span id="queue-count"></span></a>
+      <a id="queue-link" href="#queue" hidden>Transcription queue <span id="queue-count"></span></a>
       <a href="#characters">Characters</a>
-      <a href="#trash">Trash</a>
+      <a id="trash-link" href="#trash" hidden>Trash</a>
       <a id="ai-link" href="#ai" hidden>AI jobs</a>
       <a id="review-link" href="#review" hidden>Review</a>
       <a id="world-link" href="#world" hidden>World</a>
@@ -38,6 +38,10 @@
     </header>
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
+      <section id="library-view" aria-labelledby="library-title" hidden>
+        <div class="page-heading"><h1 id="library-title">Session library</h1></div>
+        <p id="library-instructions" class="muted"></p>
+      </section>
       <section id="upload-view" aria-labelledby="upload-title">
         <div class="page-heading">
           <h1 id="upload-title">Upload a recording</h1>
@@ -117,8 +121,8 @@
             </div>
           </div>
           <div id="audio-unavailable" hidden>
-            <p class="muted">Attach the original recording to play audio from transcript timestamps.</p>
-            <label class="secondary file-button" for="attach-file">Attach recording</label>
+            <p id="audio-unavailable-message" class="muted">Attach the original recording to play audio from transcript timestamps.</p>
+            <label id="attach-label" class="secondary file-button" for="attach-file">Attach recording</label>
             <input id="attach-file" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" class="sr-only">
           </div>
         </section>

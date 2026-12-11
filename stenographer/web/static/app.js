@@ -27,8 +27,19 @@ async function refreshLibrary() {
   byId("ai-link").hidden = !state.aiEnabled;
   state.worldEnabled = Boolean(data.world_enabled);
   state.worldSetupEnabled = Boolean(data.world_setup_enabled);
+  state.reviewEnabled = data.review_enabled ?? state.worldEnabled;
+  state.operatorEnabled = data.operator_enabled !== false;
   byId("world-link").hidden = !state.worldEnabled;
-  byId("review-link").hidden = !state.worldEnabled;
+  byId("review-link").hidden = !state.reviewEnabled;
+  for (const control of ["queue-link", "trash-link", "trash-session", "attach-label", "attach-file"]) {
+    byId(control).hidden = !state.operatorEnabled;
+  }
+  byId("audio-unavailable-message").textContent = state.operatorEnabled
+    ? "Attach the original recording to play audio from transcript timestamps."
+    : "The original recording is unavailable.";
+  byId("library-instructions").textContent = state.sessions.length
+    ? "Select a saved session from the sidebar."
+    : "No sessions have been saved yet.";
   renderNavigation();
   renderCharacters();
   renderTrash();
@@ -57,7 +68,7 @@ function showView(view) {
 }
 
 function setView(view) {
-  const labels = { upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
+  const labels = { library: "Session library", upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
     trash: "Trash", transcript: "Transcript", ai: "AI jobs", review: "Review", world: "World", "world-setup": "World setup" };
   state.view = view;
   for (const name of Object.keys(labels)) byId(`${name}-view`).hidden = name !== view;
@@ -191,11 +202,15 @@ function navigate() {
     openAI(params.get("ai"));
   } else if (state.worldSetupEnabled && route === "world-setup") {
     openWorldSetup();
-  } else if (state.worldEnabled && params.has("review")) {
+  } else if (state.reviewEnabled && params.has("review")) {
     openReview(params);
   } else if (state.worldEnabled && (route === "world" || params.has("world"))) {
     openWorld(params.get("world"));
-  } else showView(["characters", "queue", "trash"].includes(route) ? route : "upload");
+  } else if (route === "characters" || (state.operatorEnabled && ["queue", "trash"].includes(route))) {
+    showView(route);
+  } else {
+    showView(state.operatorEnabled ? "upload" : "library");
+  }
 }
 
 document.querySelectorAll('a[href^="#"]').forEach((link) => link.addEventListener("click", () => notice()));
@@ -355,6 +370,7 @@ function renderJobs() {
 
 let checkingJobs = false;
 async function refreshJobs() {
+  if (!state.operatorEnabled) return;
   if (checkingJobs) return;
   checkingJobs = true;
   try {

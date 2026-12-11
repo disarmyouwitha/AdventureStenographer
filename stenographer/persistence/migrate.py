@@ -30,11 +30,11 @@ WORLD_TABLES = {
     "world_decisions": "campaign_id, proposal_id, revision", "world_evidence": "campaign_id, id",
 }
 AI_TABLES = {"ai_jobs": "id", "ai_editorial": "id", "ai_editorial_decisions": "suggestion_id, revision"}
-TRANSFER_TABLES = {**LIBRARY_TABLES, **WORLD_TABLES, **AI_TABLES}
+TRANSFER_TABLES = {**LIBRARY_TABLES, **WORLD_TABLES, **AI_TABLES, "campaign_members": "campaign_id, username"}
 
 
 def ensure_sqlite_extensions(db):
-    for filename in ("002_world.sql", "003_ai_jobs.sql"):
+    for filename in ("002_world.sql", "003_ai_jobs.sql", "004_membership.sql"):
         db.executescript((MIGRATIONS / filename).read_text(encoding="utf-8"))
 
 

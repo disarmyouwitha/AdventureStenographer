@@ -1,0 +1,116 @@
+"""Exercise role checks through the app's trusted reverse-proxy boundary."""
+
+from contextlib import closing
+from hashlib import sha256
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+from uuid import uuid4
+
+from .access import Membership
+from .library import Library
+from .server import LocalServer
+from ..contracts.session_package import PackageError, normalize_run
+from ..contracts.worker import JOB_API
+from ..persistence.database import MySQL
+from ..persistence.migrate import TRANSFER_TABLES
+from ..persistence.test_migrate import clear_test_rows
+
+
+class AccessTests(unittest.TestCase):
+    def test_invitation_protects_transcript_media_and_operator_routes(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        config = os.environ.get("STENOGRAPHER_MYSQL_TEST_CONFIG")
+        mysql = MySQL.from_file(config) if config else None
+        if mysql:
+            if not mysql.settings["database"].endswith("rehearsal"):
+                raise ValueError("Access tests need an isolated rehearsal schema.")
+            with closing(mysql.connect()) as db:
+                if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in TRANSFER_TABLES):
+                    raise ValueError("Access tests need an empty rehearsal schema.")
+                db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
+                db.db.commit()
+            self.addCleanup(clear_test_rows, mysql)
+        library = Library(root / "library.sqlite3", mysql=mysql)
+        membership = Membership(library)
+        for actor, role in (("member", "member"), ("game-master", "dm"), ("operator", "admin")):
+            membership.grant(actor, role)
+        with self.assertRaises(PackageError):
+            membership.grant("public", "member")
+        audio = b"synthetic audio"
+        digest = sha256(audio).hexdigest()
+        ident, folder = str(uuid4()), str(uuid4())
+        manifest, transcript = normalize_run(
+            campaign_id=library.campaign_id, session_id=ident,
+            run={"run_id": "invite-synthetic", "completed_at": "2026-12-10T00:00:00+00:00", "model": "test",
+                 "source": {"sha256": digest, "filename": "Synthetic.wav"}},
+            transcript={"language": "en", "segments": [
+                {"start": 1, "end": 2, "speaker": "SPEAKER_01", "text": "Synthetic private excerpt", "words": []}
+            ]},
+        )
+        library.save(manifest, transcript, "Synthetic invite-only session")
+        audio_dir = root / "audio-jobs" / folder
+        audio_dir.mkdir(parents=True)
+        (audio_dir / "Synthetic.wav").write_bytes(audio)
+        library.register_recording(digest, folder, "Synthetic.wav")
+
+        token = "synthetic-worker-token-for-transcription"
+        with LocalServer(0, library, token, public_origin="https://invite.test", world=True, invite_only=True) as server:
+            thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
+            thread.start()
+            audio_url = f"/api/sessions/{ident}/audio"
+
+            def request(method, path, actor=None, body=None, **headers):
+                headers.setdefault("Origin", server.origin)
+                if actor is not None:
+                    headers["X-Stenographer-User"] = actor
+                if body is not None:
+                    headers["Content-Type"] = "application/json"
+                    body = json.dumps(body)
+                with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
+                    conn.request(method, path, body, {"Host": server.host, **headers})
+                    with conn.getresponse() as response:
+                        return response.status, response.read()
+
+            try:
+                for actor, status in ((None, 401), ("public", 403), ("unknown", 403), ("MEMBER", 403)):
+                    for path in ("/", "/api/library", f"/api/sessions/{ident}", audio_url, "/api/world"):
+                        code, body = request("GET", path, actor)
+                        self.assertEqual(code, status)
+                        self.assertNotIn(b"Synthetic private excerpt", body)
+                self.assertEqual(request("GET", audio_url, "member", Range="bytes=0-3"), (206, b"synt"))
+                data = json.loads(request("GET", "/api/library", "member")[1])
+                self.assertTrue(data["world_enabled"])
+                self.assertFalse(data["operator_enabled"])
+                self.assertFalse(data["review_enabled"])
+                self.assertFalse(data["world_setup_enabled"])
+                self.assertEqual(request("GET", "/api/jobs", "member")[0], 403)
+                self.assertEqual(request("GET", "/api/world/review", "member")[0], 403)
+                for path in ("/api/jobs", "/api/jobs/start", "/api/sessions/trash", audio_url, "/api/world/review/decision"):
+                    self.assertEqual(request("POST", path, "member", {})[0], 403)
+                line = library.transcript(ident)["segments"][0]
+                edit = {"session_id": ident, "run_id": manifest["run_id"], "segment_id": line["id"], "revision": 0,
+                        "text": "Allowed transcript edit."}
+                self.assertEqual(request("POST", "/api/dialogue", "member", edit, Origin="https://foreign.test")[0], 403)
+                self.assertEqual(request("POST", "/api/dialogue", "member", edit)[0], 200)
+                self.assertEqual(library.segment_history(ident, line["id"])["revisions"][0]["actor"], "member")
+                self.assertEqual(request("GET", "/api/world/review", "game-master")[0], 200)
+                self.assertEqual(request("GET", "/api/world/setup", "game-master")[0], 404)
+                self.assertEqual(request("POST", "/api/world/setup", "operator",
+                                         {"operation": "campaign", "title": "Synthetic private campaign"})[0], 200)
+                self.assertEqual(request("GET", "/api/jobs", "operator")[0], 200)
+                self.assertEqual(request("POST", JOB_API + "/claim", body={})[0], 401)
+                self.assertEqual(request("POST", JOB_API + "/claim", body={}, Authorization=f"Bearer {token}")[0], 200)
+                membership.revoke("member")
+                self.assertEqual(request("GET", audio_url, "member")[0], 403)
+                membership.grant("member", "member")
+                self.assertEqual(request("GET", audio_url, "member")[0], 200)
+            finally:
+                server.shutdown()
+                thread.join()

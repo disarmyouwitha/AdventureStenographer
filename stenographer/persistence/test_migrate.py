@@ -12,6 +12,7 @@ from .database import MySQL
 from .migrate import TRANSFER_TABLES, backup_sqlite, export_sqlite, import_sqlite
 from ..ai.jobs import AIJobs
 from ..contracts.session_package import normalize_run
+from ..web.access import Membership
 from ..web.jobs import Jobs
 from ..web.library import Library
 from ..world.model import World
@@ -71,6 +72,7 @@ class MigrationTests(unittest.TestCase):
                                 "item_id": item, "recipient_id": character_id, "evidence": [{"note": "Fictional"}]},
                                actor="rehearsal")
             ai_job, = AIJobs(library).enqueue({"task": "proofread", "session_id": active})
+            Membership(library).grant("fixture-reviewer", "dm")
             snapshot = root / "snapshot.sqlite3"
             backup_sqlite(library.database, snapshot)
             counts = import_sqlite(snapshot, mysql)
@@ -80,12 +82,14 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(counts["jobs"], 1)
             self.assertEqual(counts["world_evidence"], 1)
             self.assertEqual(counts["ai_jobs"], 1)
+            self.assertEqual(counts["campaign_members"], 1)
             with self.assertRaises(ValueError):
                 import_sqlite(snapshot, mysql)
             restored = root / "restored.sqlite3"
             self.assertEqual(export_sqlite(mysql, restored), counts)
             recovered = Library(restored)
             self.assertEqual(recovered.campaign_id, library.campaign_id)
+            self.assertEqual(Membership(recovered).role("fixture-reviewer"), "dm")
             self.assertEqual(recovered.sessions(), library.sessions())
             self.assertEqual(recovered.characters(), library.characters())
             self.assertEqual(World(recovered).detail(item), world.detail(item))
