@@ -15,7 +15,9 @@
         [21250, 23900, "SPEAKER_02", "Mira says she will help Ivo trace the bell if he helps find her brother."],
         [24410, 27360, "SPEAKER_01", "Deal. We register with the Wardens tomorrow. No reason to start a fight tonight."],
         [27910, 31590, "SPEAKER_00", "[DM] Vell points to a sliver of blue wax on the compass lid. Mira, you have seen that seal at Low Lantern."],
-        [32210, 35090, "SPEAKER_02", "My notes say Low Lanturn. Same place? Okay, I put a question mark next to the wax."]
+        [32210, 35090, "SPEAKER_02", "My notes say Low Lanturn. Same place? Okay, I put a question mark next to the wax."],
+        [35510, 36900, "SPEAKER_03", "Did somebody leave the lantern by the rope?"],
+        [37050, 39400, "SPEAKER_03", "Yes, it's hooked to the rail where we came down."]
       ]
     },
     {
@@ -54,6 +56,7 @@
     {"scene": [1, 11460], "kind": "acquisition", "item": "Tide Compass", "holder": "Ivo"},
     {"scene": [1, 17140], "kind": "rumor", "claim": "The Salt Wardens rang the bell before the wreck", "confirmed": false},
     {"scene": [1, 21250], "kind": "alliance offer", "confirmed": false},
+    {"scene": [1, 37050], "kind": "speaker boundary flag", "requires_audio_review": true},
     {"scene": [2, 10410], "kind": "transfer", "item": "Tide Compass", "recipient": "Mira", "giver": null, "review": "resolve speaker independently of prior ownership"},
     {"scene": [2, 28050], "kind": "theory", "confirmed": false},
     {"scene": [3, 12340], "kind": "loss", "item": "Tide Compass", "holder": null},

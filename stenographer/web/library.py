@@ -9,7 +9,7 @@ from uuid import UUID, uuid4, uuid5
 
 from ..world.evidence import flag_source
 from ..persistence.database import DatabaseError, sqlite_connection
-from ..persistence.migrate import ensure_sqlite_world, require_migrations
+from ..persistence.migrate import ensure_sqlite_extensions, require_migrations
 from ..contracts.session_package import LIMITS, PackageError, normalize_run
 
 
@@ -82,7 +82,7 @@ class Library:
                     filename TEXT NOT NULL
                 );
             """)
-            ensure_sqlite_world(db)
+            ensure_sqlite_extensions(db)
             db.execute("INSERT OR IGNORE INTO library_settings VALUES (1, ?)", (str(uuid4()),))
             self.campaign_id = db.execute("SELECT campaign_id FROM library_settings").fetchone()[0]
 
@@ -187,6 +187,10 @@ class Library:
         return {"original": original["text"], "revisions": revisions}
 
     def revise_dialogue(self, data, *, actor="Local editor"):
+        with closing(self.connect()) as db, db:
+            return self.revise_dialogue_in_transaction(db, data, actor=actor)
+
+    def revise_dialogue_in_transaction(self, db, data, *, actor):
         session_id = require_id(data.get("session_id"))
         segment_id = require_id(data.get("segment_id"))
         revision = required_revision(data)
@@ -197,21 +201,20 @@ class Library:
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= 10000 or "\0" in text:
             raise PackageError("Enter dialogue between 1 and 10,000 characters.")
         text = text.strip()
-        with closing(self.connect()) as db, db:
-            original = self.original_segment(db, session_id, segment_id, run_id)["text"]
-            current = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id = ? AND segment_id = ?
-                                    ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
-            latest_revision = current["revision"] if current else 0
-            if revision != latest_revision:
-                raise Conflict("This line changed while you were editing. Reload the line to review the latest version.")
-            prior_text = current["text"] if current else original
-            if text != prior_text.strip():
-                latest_revision += 1
-                db.execute("INSERT INTO dialogue_revisions VALUES (?, ?, ?, ?, ?, ?)",
-                           (session_id, segment_id, latest_revision, text, now(), actor))
-                flag_source(db, self.campaign_id, session_id, [segment_id])
-            else:
-                text = prior_text
+        original = self.original_segment(db, session_id, segment_id, run_id)["text"]
+        current = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id = ? AND segment_id = ?
+                                ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
+        latest_revision = current["revision"] if current else 0
+        if revision != latest_revision:
+            raise Conflict("This line changed while you were editing. Reload the line to review the latest version.")
+        prior_text = current["text"] if current else original
+        if text != prior_text.strip():
+            latest_revision += 1
+            db.execute("INSERT INTO dialogue_revisions VALUES (?, ?, ?, ?, ?, ?)",
+                       (session_id, segment_id, latest_revision, text, now(), actor))
+            flag_source(db, self.campaign_id, session_id, [segment_id])
+        else:
+            text = prior_text
         return {"id": segment_id, "text": text, "revision": latest_revision, "original_text": original}
 
     def trash(self):

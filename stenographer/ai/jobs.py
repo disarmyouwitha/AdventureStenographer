@@ -1,0 +1,219 @@
+"""A durable, separately leased queue for editorial and World AI work."""
+
+from contextlib import closing
+import json
+from time import time
+from uuid import uuid4
+
+from .contracts import AI_RESULT_LIMIT, ERROR_CODES, FIXTURE_CONFIG, PROMPT_VERSIONS, SCHEMA_VERSION, task_name
+from .editorial import current_editorial_line, editorial_contexts, stage_editorial
+from ..contracts.session_package import PackageError
+from ..web.library import Conflict, Missing, now, require_id, required_revision
+from ..world.model import World, choice, text
+from ..world.semantic import Semantic, digest, encode
+
+
+LEASE_SECONDS = 120
+MAX_EXPIRIES = 3
+PUBLIC_JOB_FIELDS = """id, batch_id, session_id, task, provider, model, status, attempts, world_run_id,
+                       error_code, created_at, updated_at"""
+
+
+class AIJobs:
+    def __init__(self, library):
+        self.library = library
+        self.semantic = Semantic(World(library))
+
+    def enqueue(self, data):
+        task = task_name(data.get("task"))
+        session_id = require_id(data.get("session_id"))
+        config = data.get("configuration", FIXTURE_CONFIG)
+        if config != FIXTURE_CONFIG:
+            raise PackageError("Select the configured fixture provider.")
+        batch = str(uuid4())
+        scheduled = []
+        with closing(self.library.connect()) as db, db:
+            if task == "proofread":
+                contexts = editorial_contexts(db, self.library.campaign_id, session_id,
+                                              data.get("first_segment"), data.get("last_segment"))
+            else:
+                context = self.semantic._context(db, session_id, data.get("segment_ids"))
+                contexts = [{**context, "context_digest": digest(context)}]
+            for context in contexts:
+                snapshot = {"schema_version": SCHEMA_VERSION, "prompt_version": PROMPT_VERSIONS[task], "context": context}
+                signature = digest([task, config, snapshot])
+                prior = db.execute("SELECT id, batch_id, status FROM ai_jobs WHERE signature=?", (signature,)).fetchone()
+                if prior is not None:
+                    scheduled.append(dict(prior))
+                    continue
+                ident = str(uuid4())
+                created = now()
+                db.execute("""INSERT INTO ai_jobs(id, batch_id, session_id, task, signature, snapshot, provider, model,
+                                                  status, attempts, created_at, updated_at)
+                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, ?, ?)""",
+                           (ident, batch, session_id, task, signature, encode(snapshot), config["provider"], config["model"],
+                            created, created))
+                scheduled.append({"id": ident, "batch_id": batch, "status": "queued"})
+        return scheduled
+
+    def list(self):
+        with closing(self.library.connect()) as db:
+            return [dict(row) for row in db.execute(
+                f"SELECT {PUBLIC_JOB_FIELDS} FROM ai_jobs ORDER BY created_at DESC, id LIMIT 200")]
+
+    def detail(self, ident):
+        ident = require_id(ident)
+        with closing(self.library.connect()) as db:
+            db.execute("BEGIN")
+            row = db.execute(f"SELECT {PUBLIC_JOB_FIELDS} FROM ai_jobs WHERE id=?", (ident,)).fetchone()
+            if row is None:
+                raise Missing("This AI job was not found.")
+            detail = dict(row)
+            suggestions = []
+            for entry in db.execute("SELECT * FROM ai_editorial WHERE job_id=? ORDER BY segment_id, id", (ident,)):
+                suggestion = dict(entry)
+                suggestion["evidence"] = json.loads(entry["evidence"])
+                suggestion["patch"] = json.loads(entry["patch"])
+                suggestion["decisions"] = [
+                    dict(decision) for decision in db.execute(
+                        """SELECT revision, decision, actor, reason, applied_revision, decided_at
+                           FROM ai_editorial_decisions WHERE suggestion_id=? ORDER BY revision DESC""",
+                        (entry["id"],))]
+                applied = suggestion["decisions"][0]["applied_revision"] if entry["status"] == "accepted" else None
+                suggestion["source_changed"] = current_editorial_line(db, self.library, entry, applied) is None
+                suggestions.append(suggestion)
+            return {**detail, "suggestions": suggestions}
+
+    def claim(self, data):
+        # Advertise capabilities explicitly, so a worker only receives inputs
+        # for the provider and task it was started to handle.
+        provider = data.get("provider")
+        tasks = data.get("tasks")
+        if provider != FIXTURE_CONFIG["provider"] or not isinstance(tasks, list) or not 1 <= len(tasks) <= 2:
+            raise PackageError("Declare the configured provider and supported tasks.")
+        tasks = sorted({task_name(task) for task in tasks})
+        options = ", ".join("?" for _ in tasks)
+        with closing(self.library.connect()) as db, db:
+            instant = time()
+            db.execute(f"""UPDATE ai_jobs SET status='failed', error_code='lease_expired', lease=NULL,
+                           lease_expires=NULL, updated_at=? WHERE status='processing' AND lease_expires<=?
+                           AND attempts>=? AND provider=? AND task IN ({options})""",
+                       (now(), instant, MAX_EXPIRIES, provider, *tasks))
+            row = db.execute(
+                f"""SELECT id, task, provider, model, snapshot FROM ai_jobs
+                    WHERE provider=? AND task IN ({options}) AND
+                          (status='queued' OR (status='processing' AND lease_expires<=?))
+                    ORDER BY created_at, id LIMIT 1""", (provider, *tasks, instant),
+            ).fetchone()
+            if row is None:
+                return None
+            lease = str(uuid4())
+            db.execute("""UPDATE ai_jobs SET status='processing', lease=?, lease_expires=?,
+                          attempts=attempts+1, error_code=NULL, updated_at=? WHERE id=?""",
+                       (lease, instant + LEASE_SECONDS, now(), row["id"]))
+            return {"id": row["id"], "task": row["task"], "provider": row["provider"], "model": row["model"],
+                    "lease": lease, **json.loads(row["snapshot"])}
+
+    @staticmethod
+    def _leased(db, ident, lease, *, replay=False):
+        row = db.execute("SELECT * FROM ai_jobs WHERE id=? AND lease=?",
+                         (require_id(ident), require_id(lease))).fetchone()
+        if row is not None and (row["status"] == "processing" and row["lease_expires"] > time()
+                                or replay and row["status"] == "completed"):
+            return row
+        raise Conflict("This AI worker no longer has the job lease.")
+
+    def heartbeat(self, ident, lease, _data):
+        with closing(self.library.connect()) as db, db:
+            self._leased(db, ident, lease)
+            db.execute("UPDATE ai_jobs SET lease_expires=?, updated_at=? WHERE id=?",
+                       (time() + LEASE_SECONDS, now(), ident))
+        return {"status": "processing"}
+
+    def fail(self, ident, lease, data):
+        code = choice(data.get("code"), ERROR_CODES - {"lease_expired"})
+        with closing(self.library.connect()) as db, db:
+            self._leased(db, ident, lease)
+            db.execute("""UPDATE ai_jobs SET status='failed', lease=NULL, lease_expires=NULL, error_code=?,
+                          updated_at=? WHERE id=?""", (code, now(), ident))
+        return {"status": "failed"}
+
+    def complete(self, ident, lease, data):
+        output = data.get("suggestions")
+        if not isinstance(output, list) or len(output) > 48 or len(encode(output)) > AI_RESULT_LIMIT:
+            raise PackageError("Invalid structured AI result.")
+        checksum = digest(output)
+        with closing(self.library.connect()) as db, db:
+            row = self._leased(db, ident, lease, replay=True)
+            if row["status"] == "completed":
+                if checksum != row["result_digest"]:
+                    raise Conflict("A different result was already recorded for this lease.")
+                return {"status": "completed", "world_run_id": row["world_run_id"]}
+            context = json.loads(row["snapshot"])["context"]
+            world_run = None
+            if row["task"] == "proofread":
+                stage_editorial(db, ident, context, output)
+            else:
+                extractor = f'{row["provider"]}/{row["model"]}/{PROMPT_VERSIONS["extract"]}'
+                world_run = self.semantic.stage_in_transaction(db, context, extractor, output)
+            db.execute("""UPDATE ai_jobs SET status='completed', result_digest=?, world_run_id=?,
+                          lease_expires=NULL, updated_at=? WHERE id=?""", (checksum, world_run, now(), ident))
+        return {"status": "completed", "world_run_id": world_run}
+
+    def change_status(self, ident, action):
+        action = choice(action, {"retry", "cancel"})
+        states = ("failed",) if action == "retry" else ("queued", "processing")
+        status = "queued" if action == "retry" else "cancelled"
+        with closing(self.library.connect()) as db, db:
+            row = db.execute("SELECT status FROM ai_jobs WHERE id=?", (require_id(ident),)).fetchone()
+            if row is None:
+                raise Missing("This AI job was not found.")
+            if row["status"] not in states:
+                raise Conflict("This AI job cannot change to the requested state.")
+            db.execute("""UPDATE ai_jobs SET status=?, lease=NULL, lease_expires=NULL, error_code=NULL,
+                          updated_at=? WHERE id=?""", (status, now(), ident))
+        return {"status": status}
+
+    def decide_editorial(self, data, actor):
+        ident, revision = require_id(data.get("id")), required_revision(data)
+        decision = choice(data.get("decision"), {"deferred", "accepted", "rejected"})
+        reason = data.get("reason", "")
+        actor = text(actor, 120)
+        if reason != "" or decision == "accepted":
+            reason = text(reason, 1000)
+        replacement = data.get("replacement")
+        if replacement is not None and decision != "accepted":
+            raise PackageError("Only an approved correction may have a replacement.")
+        with closing(self.library.connect()) as db, db:
+            row = db.execute("SELECT * FROM ai_editorial WHERE id=?", (ident,)).fetchone()
+            if row is None:
+                raise Missing("This proofreading suggestion was not found.")
+            if row["revision"] != revision or row["status"] not in {"pending", "deferred"}:
+                raise Conflict("Open the latest suggestion before deciding.")
+            applied = None
+            if decision == "accepted":
+                applied = self._apply_patch(db, row, replacement, actor)
+            revision += 1
+            db.execute("UPDATE ai_editorial SET status=?, revision=? WHERE id=?", (decision, revision, ident))
+            db.execute("INSERT INTO ai_editorial_decisions VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (ident, revision, decision, actor, reason, applied, now()))
+        return {"status": decision, "applied_revision": applied}
+
+    def _apply_patch(self, db, row, replacement, actor):
+        if row["kind"] != "word_correction":
+            raise PackageError("Review the flagged speaker span in the Workshop.")
+        current = current_editorial_line(db, self.library, row)
+        if current is None or current[0] != row["source_revision"]:
+            raise Conflict("The transcript line changed. Re-run proofreading for its current revision.")
+        patch = json.loads(row["patch"])
+        start, end = patch["start"], patch["end"]
+        if current[1][start:end] != patch["original"]:
+            raise Conflict("The proposed change no longer matches its source.")
+        updated = patch["replacement"] if replacement is None else text(replacement, 160)
+        if updated == patch["original"] or "\n" in updated or "\r" in updated:
+            raise PackageError("Approve a changed phrase on the same line.")
+        result = self.library.revise_dialogue_in_transaction(db, {
+            "session_id": row["session_id"], "segment_id": row["segment_id"], "run_id": row["run_id"],
+            "revision": current[0], "text": current[1][:start] + updated + current[1][end:],
+        }, actor=actor)
+        return result["revision"]

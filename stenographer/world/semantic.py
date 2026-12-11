@@ -124,6 +124,10 @@ class Semantic:
 
     def stage(self, context, extractor, proposals):
         """Accept proposal data only. Extraction never receives a database object."""
+        with closing(self.world.library.connect()) as db, db:
+            return self.stage_in_transaction(db, context, extractor, proposals)
+
+    def stage_in_transaction(self, db, context, extractor, proposals):
         if not isinstance(proposals, list) or len(proposals) > 48:
             raise PackageError("Invalid extraction proposal batch.")
         if not isinstance(context, dict) or not isinstance(context.get("segments"), list) or any(
@@ -131,23 +135,22 @@ class Semantic:
             raise PackageError("An extraction needs a valid context snapshot.")
         extractor = text(extractor, 120)
         session_id = require_id(context.get("session_id"))
-        with closing(self.world.library.connect()) as db, db:
-            current = self._context(db, session_id, [row["segment_id"] for row in context["segments"]])
-            context_hash = digest(current)
-            if context.get("context_digest") != context_hash:
-                raise Conflict("The transcript or campaign context changed. Retrieve a fresh snapshot.")
-            matching = db.execute("""SELECT id FROM world_runs WHERE campaign_id=? AND session_id=? AND source_digest=?
-                                    AND context_digest=? AND extractor=?""",
-                                  (self.id, session_id, current["source_digest"], context_hash, extractor)).fetchone()
-            run_id = matching[0] if matching else str(uuid4())
-            if not matching:
-                db.execute("INSERT INTO world_runs VALUES (?, ?, ?, ?, ?, ?, ?)",
-                           (self.id, run_id, session_id, current["source_digest"], context_hash,
-                            current["context_revision"], extractor))
-            selected = {row["segment_id"]: row for row in current["segments"]}
-            for proposal in proposals:
-                self._stage_one(db, run_id, current, selected, proposal)
-            return run_id
+        current = self._context(db, session_id, [row["segment_id"] for row in context["segments"]])
+        context_hash = digest(current)
+        if context.get("context_digest") != context_hash:
+            raise Conflict("The transcript or campaign context changed. Retrieve a fresh snapshot.")
+        matching = db.execute("""SELECT id FROM world_runs WHERE campaign_id=? AND session_id=? AND source_digest=?
+                                AND context_digest=? AND extractor=?""",
+                              (self.id, session_id, current["source_digest"], context_hash, extractor)).fetchone()
+        run_id = matching[0] if matching else str(uuid4())
+        if not matching:
+            db.execute("INSERT INTO world_runs VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (self.id, run_id, session_id, current["source_digest"], context_hash,
+                        current["context_revision"], extractor))
+        selected = {row["segment_id"]: row for row in current["segments"]}
+        for proposal in proposals:
+            self._stage_one(db, run_id, current, selected, proposal)
+        return run_id
 
     def _stage_one(self, db, run_id, context, selected, proposal):
         if not isinstance(proposal, dict) or set(proposal) - {"kind", "payload", "evidence", "unresolved", "uncertainty"}:

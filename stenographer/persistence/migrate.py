@@ -29,11 +29,13 @@ WORLD_TABLES = {
     "world_runs": "campaign_id, id", "world_proposals": "campaign_id, id",
     "world_decisions": "campaign_id, proposal_id, revision", "world_evidence": "campaign_id, id",
 }
-TRANSFER_TABLES = {**LIBRARY_TABLES, **WORLD_TABLES}
+AI_TABLES = {"ai_jobs": "id", "ai_editorial": "id", "ai_editorial_decisions": "suggestion_id, revision"}
+TRANSFER_TABLES = {**LIBRARY_TABLES, **WORLD_TABLES, **AI_TABLES}
 
 
-def ensure_sqlite_world(db):
-    db.executescript((MIGRATIONS / "002_world.sql").read_text(encoding="utf-8"))
+def ensure_sqlite_extensions(db):
+    for filename in ("002_world.sql", "003_ai_jobs.sql"):
+        db.executescript((MIGRATIONS / filename).read_text(encoding="utf-8"))
 
 
 def require_migrations(db):
@@ -103,7 +105,7 @@ def rows(db, table, key):
     # The legacy transcript fields can exceed 32 MB per row. Keep copy and
     # verification memory independent of the number of sessions.
     offset = 0
-    page_size = 1 if table in {"sessions", "session_trash"} else 128
+    page_size = 1 if table in {"sessions", "session_trash", "ai_jobs"} else 128
     while True:
         batch = db.execute(f"SELECT * FROM {table} ORDER BY {key} LIMIT ? OFFSET ?", (page_size, offset)).fetchall()
         if not batch:

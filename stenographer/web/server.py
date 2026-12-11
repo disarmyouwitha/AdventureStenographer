@@ -21,6 +21,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
+from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API
+from ..ai.jobs import AIJobs
 from ..persistence.database import DatabaseError, MySQL
 from ..world.model import World, number
 from ..world.semantic import Semantic
@@ -41,12 +43,16 @@ FILES = {
 
 
 class LocalServer(ThreadingHTTPServer):
-    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *, world=False):
+    def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *, world=False, ai_token=None):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.jobs = Jobs(library, library.database.parent / "audio-jobs")
         self.world = World(library) if world else None
         self.semantic = Semantic(self.world) if self.world else None
+        if ai_token and (public_origin or ai_token == worker_token):
+            raise ValueError("The fixture AI queue requires a private listener and a separate token.")
+        self.ai = AIJobs(library) if ai_token else None
+        self.ai_token = ai_token
         self.worker_token = worker_token
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
@@ -114,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if self.path.startswith(JOB_API + "/"):
-                if not self.trusted_worker():
+                if not self.trusted_bearer(self.server.worker_token, "A Stenographer worker token is required."):
                     return
                 job_id, _, action = self.path.removeprefix(JOB_API + "/").partition("/")
                 if action == "audio":
@@ -135,10 +141,17 @@ class Handler(BaseHTTPRequestHandler):
                     "campaign_id": self.server.library.campaign_id,
                     "world_enabled": self.world_available(actor),
                     "world_setup_enabled": self.world_setup_available(),
+                    "ai_enabled": self.server.ai is not None,
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
                     "trash": self.server.library.trash(),
                 })
+                return
+            if self.server.ai and self.path == "/api/ai/jobs":
+                self.respond(HTTPStatus.OK, {"jobs": self.server.ai.list()})
+                return
+            if self.server.ai and self.path.startswith("/api/ai/jobs/"):
+                self.respond(HTTPStatus.OK, self.server.ai.detail(self.path.removeprefix("/api/ai/jobs/")))
                 return
             if self.path == "/api/world/setup" and self.world_setup_available():
                 self.respond(HTTPStatus.OK, self.server.world.setup())
@@ -271,16 +284,15 @@ class Handler(BaseHTTPRequestHandler):
             raise PackageError("Expected a JSON object.")
         return data
 
-    def trusted_worker(self):
-        expected = self.server.worker_token
+    def trusted_bearer(self, expected, message):
         value = self.headers.get_all("Authorization") or []
         if expected and len(value) == 1 and compare_digest(value[0].encode("utf-8"), b"Bearer " + expected.encode("ascii")):
             return True
-        self.respond(HTTPStatus.UNAUTHORIZED, {"error": "A Stenographer worker token is required."})
+        self.respond(HTTPStatus.UNAUTHORIZED, {"error": message})
         return False
 
     def post_worker(self):
-        if not self.trusted_worker():
+        if not self.trusted_bearer(self.server.worker_token, "A Stenographer worker token is required."):
             return
         jobs = self.server.jobs
         if self.path == JOB_API + "/claim":
@@ -296,12 +308,33 @@ class Handler(BaseHTTPRequestHandler):
         result = handlers[action](job_id, lease, self.read_object(ARCHIVE_LIMIT if action == "complete" else 4096))
         self.respond(HTTPStatus.OK, result)
 
+    def post_ai_worker(self):
+        if not self.trusted_bearer(self.server.ai_token, "An AI worker token is required."):
+            return
+        jobs = self.server.ai
+        route = self.path.removeprefix(AI_WORKER_API + "/")
+        if route == "claim":
+            self.respond(HTTPStatus.OK, {"job": jobs.claim(self.read_object())})
+            return
+        ident, _, action = route.partition("/")
+        handlers = {"heartbeat": jobs.heartbeat, "fail": jobs.fail, "complete": jobs.complete}
+        if action not in handlers:
+            raise Missing("Unknown AI worker action.")
+        payload = self.read_object(AI_RESULT_LIMIT if action == "complete" else 4096)
+        self.respond(HTTPStatus.OK, handlers[action](ident, self.headers.get("X-Job-Lease"), payload))
+
     def do_POST(self):
         if not self.trusted_host():
             return
         try:
             if self.path.startswith(JOB_API + "/"):
                 self.post_worker()
+                return
+            if self.path.startswith(AI_WORKER_API + "/"):
+                if self.server.ai:
+                    self.post_ai_worker()
+                else:
+                    raise Missing("AI processing is disabled.")
                 return
             actor = self.browser_user()
             if not actor:
@@ -344,6 +377,17 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     self.server.upload_lock.release()
                 self.respond(HTTPStatus.OK, {"audio_available": True})
+                return
+            if self.server.ai and self.path == "/api/ai/jobs":
+                self.respond(HTTPStatus.ACCEPTED, {"jobs": self.server.ai.enqueue(self.read_object())})
+                return
+            if self.server.ai and self.path.startswith("/api/ai/jobs/"):
+                path = self.path.removeprefix("/api/ai/jobs/")
+                ident, _, action = path.partition("/")
+                self.respond(HTTPStatus.OK, self.server.ai.change_status(ident, action))
+                return
+            if self.server.ai and self.path == "/api/ai/editorial/decision":
+                self.respond(HTTPStatus.OK, self.server.ai.decide_editorial(self.read_object(), actor))
                 return
             if self.path == "/api/world/setup" and self.world_setup_available():
                 data = self.read_object()
@@ -411,6 +455,7 @@ def main(local_worker_default=False):
     parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
     parser.add_argument("--world", action="store_true", help="Enable the World explorer for local or authenticated browser users.")
     parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
+    parser.add_argument("--ai-token-file", type=Path, help="Enable the local fixture AI queue with a separate private token.")
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
     parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
     parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")
@@ -437,6 +482,20 @@ def main(local_worker_default=False):
     else:
         worker_token = secrets.token_urlsafe(32) if args.local_worker else None
 
+    ai_token = None
+    if args.ai_token_file:
+        if args.public_origin:
+            parser.error("The fixture AI queue runs only on a private listener.")
+        try:
+            token_path = args.ai_token_file.expanduser()
+            if token_path.stat().st_mode & 0o077:
+                parser.error("Make the AI token file private (mode 0600).")
+            ai_token = token_path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            parser.error("Could not read the AI worker token file.")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", ai_token) or ai_token == worker_token:
+            parser.error("Use a separate AI token of 32–128 ASCII letters, digits, underscores, or hyphens.")
+
     try:
         mysql = MySQL.from_file(args.mysql_config) if args.mysql_config else None
         library = Library(args.data_dir.expanduser() / "library.sqlite3", mysql=mysql)
@@ -448,7 +507,7 @@ def main(local_worker_default=False):
 
     signal.signal(signal.SIGTERM, interrupt)
     storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
-    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world, ai_token=ai_token) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:
