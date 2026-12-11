@@ -1,0 +1,267 @@
+"use strict";
+
+const aiTaskNames = { proofread: "Proofreading", extract: "World extraction" };
+const aiErrors = {
+  provider_failed: "The provider failed. Retry this job when ready.",
+  invalid_result: "The result failed validation. Review the provider configuration before retrying.",
+  source_changed: "The source or campaign context changed. Queue a new selection.",
+  lease_expired: "The worker did not renew its lease. Check the worker before retrying.",
+};
+
+function aiField(parent, label, input, id) {
+  input.id = id;
+  const caption = worldNode("label", label);
+  caption.htmlFor = id;
+  const wrapper = worldNode("div");
+  wrapper.append(caption, input);
+  parent.append(wrapper);
+}
+
+function renderAIEnqueue(container) {
+  if (!state.sessions.length) {
+    container.append(worldNode("p", "Save a transcript before queuing AI work.", "muted"));
+    return;
+  }
+  const form = worldNode("form", "", "card");
+  form.append(worldNode("h2", "Queue analysis"), worldNode("p", "Provider: synthetic fixture", "muted"));
+  const task = worldNode("select");
+  task.add(new Option(aiTaskNames.proofread, "proofread"));
+  if (state.worldEnabled) task.add(new Option(aiTaskNames.extract, "extract"));
+  const session = worldNode("select");
+  session.add(new Option("Select a saved transcript", ""));
+  for (const item of state.sessions) session.add(new Option(item.title, item.id));
+  session.required = true;
+  const first = worldNode("input");
+  const last = worldNode("input");
+  for (const field of [first, last]) {
+    field.type = "number";
+    field.min = 1;
+    field.step = 1;
+  }
+  aiField(form, "Task", task, "ai-task");
+  aiField(form, "Saved transcript", session, "ai-session");
+  aiField(form, "First line", first, "ai-first");
+  aiField(form, "Last line", last, "ai-last");
+  const range = worldNode("p", "", "muted");
+  const link = worldNode("a", "Open transcript");
+  link.hidden = true;
+  const message = worldNode("p", "", "muted");
+  message.setAttribute("role", "alert");
+  const submit = worldNode("button", "Queue work", "primary");
+  submit.type = "submit";
+  submit.disabled = true;
+  form.append(range, link, submit, message);
+  let transcript = null;
+
+  function updateRange() {
+    const extraction = task.value === "extract";
+    first.required = extraction;
+    last.required = extraction;
+    if (transcript && extraction && !last.value) last.value = Math.min(24, transcript.segments.length);
+    if (transcript && extraction && !first.value) first.value = 1;
+    const count = transcript?.segments.length;
+    range.textContent = count === undefined ? "" : extraction
+      ? `Choose up to 48 consecutive lines from this ${count}-line transcript.`
+      : `Leave both fields blank to proofread all ${count} lines.`;
+  }
+  task.addEventListener("change", updateRange);
+  session.addEventListener("change", async () => {
+    const ident = session.value;
+    transcript = null;
+    link.hidden = true;
+    first.value = last.value = "";
+    submit.disabled = true;
+    message.textContent = "";
+    updateRange();
+    if (!ident) return;
+    try {
+      const result = await api(`/api/sessions/${encodeURIComponent(ident)}`);
+      if (session.value !== ident) return;
+      transcript = result;
+      first.max = last.max = result.segments.length;
+      link.href = `#session=${encodeURIComponent(ident)}`;
+      link.hidden = false;
+      submit.disabled = !result.segments.length;
+      updateRange();
+    } catch (error) {
+      if (session.value === ident) message.textContent = error.message;
+    }
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!transcript) return;
+    const source = transcript.segments;
+    const begin = first.value ? Number(first.value) - 1 : 0;
+    const end = last.value ? Number(last.value) : source.length;
+    if (!Number.isInteger(begin) || !Number.isInteger(end) || begin < 0 || begin >= end || end > source.length
+        || (task.value === "extract" && end - begin > 48)) {
+      message.textContent = "Choose a valid range within this transcript.";
+      return;
+    }
+    const data = { task: task.value, session_id: session.value, expected_source: transcript.snapshot_version };
+    if (task.value === "extract") {
+      data.segment_ids = source.slice(begin, end).map(line => line.id);
+    } else {
+      if (first.value) data.first_segment = source[begin].id;
+      if (last.value) data.last_segment = source[end - 1].id;
+    }
+    submit.disabled = true;
+    try {
+      const result = await post("/api/ai/jobs", data);
+      if (form.isConnected) {
+        await openAI();
+        notice(`${result.jobs.length} ${result.jobs.length === 1 ? "chunk ready" : "chunks ready"} in AI jobs.`);
+      }
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      if (form.isConnected && transcript) submit.disabled = false;
+    }
+  });
+  container.append(form);
+}
+
+function aiJobStatus(job) {
+  return `${job.status} · ${job.provider} / ${job.model} · ${job.attempts} attempts`;
+}
+
+function aiJobTitle(job) {
+  const session = state.sessions.find(item => item.id === job.session_id);
+  return `${aiTaskNames[job.task]} · ${session ? session.title : "Saved transcript unavailable"}`;
+}
+
+function renderAIList(container, jobs) {
+  renderAIEnqueue(container);
+  const toolbar = worldNode("div", "", "toolbar");
+  toolbar.append(worldNode("h2", "Recent jobs"), action("Refresh jobs", () => openAI()));
+  container.append(toolbar);
+  if (!jobs.length) container.append(worldNode("p", "No AI work queued.", "muted"));
+  for (const job of jobs) {
+    const link = worldNode("a", aiJobTitle(job));
+    link.href = `#ai=${encodeURIComponent(job.id)}`;
+    const copy = worldNode("div");
+    copy.append(link, worldNode("p", aiJobStatus(job), "muted"));
+    const row = worldNode("article", "", "record");
+    row.append(copy);
+    container.append(row);
+  }
+}
+
+function editorialReview(root, job, suggestion) {
+  const form = worldNode("form");
+  const controls = worldNode("div", "", "toolbar");
+  const approved = suggestion.kind === "word_correction" && !suggestion.source_changed;
+  const replacement = worldNode("input");
+  replacement.maxLength = 160;
+  replacement.value = suggestion.patch.replacement || "";
+  if (approved) aiField(form, "Replacement", replacement, `ai-replacement-${suggestion.id}`);
+  const reason = worldNode("textarea");
+  reason.maxLength = 1000;
+  aiField(form, approved ? "Reason (required for approval)" : "Reason (optional)", reason, `ai-reason-${suggestion.id}`);
+  for (const [value, label] of [["accepted", "Approve correction"], ["deferred", "Defer"], ["rejected", "Reject"]]) {
+    if (value === "accepted" && !approved) continue;
+    const button = worldNode("button", label, value === "accepted" ? "primary" : "secondary");
+    button.type = "submit";
+    button.value = value;
+    controls.append(button);
+  }
+  const message = worldNode("p", "", "muted");
+  message.setAttribute("role", "alert");
+  form.append(controls, message);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const decision = event.submitter?.value;
+    if (!decision) return;
+    if (decision === "accepted" && (!reason.value.trim() || !replacement.value.trim())) {
+      message.textContent = "Enter a replacement and your approval reason.";
+      return;
+    }
+    for (const button of controls.children) button.disabled = true;
+    try {
+      await post("/api/ai/editorial/decision", {
+        id: suggestion.id, revision: suggestion.revision, decision, reason: reason.value.trim(),
+        ...(decision === "accepted" ? { replacement: replacement.value } : {}),
+      });
+      if (form.isConnected) {
+        await openAI(job.id);
+        notice(`Suggestion ${decision}.`);
+      }
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      for (const button of controls.children) button.disabled = false;
+    }
+  });
+  root.append(form);
+}
+
+function renderAISuggestion(container, job, suggestion) {
+  const root = worldNode("article", "", "card");
+  const patch = suggestion.patch;
+  const title = suggestion.kind === "speaker_boundary" ? "Possible speaker boundary" : "Word correction";
+  root.append(worldNode("h2", title), worldNode("p", suggestion.note), worldNode("p", suggestion.status, "muted"));
+  if (suggestion.source_changed) root.append(worldNode("p", "The source changed. Reprocess this excerpt before approval.", "notice"));
+  if (patch.original) {
+    const change = worldNode("p");
+    change.append(worldNode("del", patch.original), document.createTextNode(" → "), worldNode("ins", patch.replacement));
+    root.append(change);
+  }
+  for (const cite of suggestion.evidence) {
+    const evidence = worldEvidence({ ...cite, excerpt: cite.text, run_id: suggestion.run_id, session_id: suggestion.session_id });
+    const labels = [cite.speaker_label || "Unlabeled", cite.physical_player?.name, cite.portrayed_character?.name].filter(Boolean);
+    evidence.prepend(worldNode("p", labels.join(" · "), "muted"));
+    root.append(evidence);
+  }
+  if (suggestion.status === "pending" || suggestion.status === "deferred") editorialReview(root, job, suggestion);
+  for (const decision of suggestion.decisions) {
+    root.append(worldNode("p", `${decision.decision} · ${decision.actor}`, "muted"));
+    if (decision.reason) root.append(worldNode("p", decision.reason));
+  }
+  container.append(root);
+}
+
+function renderAIJob(container, job) {
+  const title = aiJobTitle(job);
+  byId("ai-title").textContent = title;
+  const back = worldNode("a", "Back to AI jobs");
+  back.href = "#ai";
+  const toolbar = worldNode("div", "", "toolbar");
+  toolbar.append(back, action("Refresh job", () => openAI(job.id)));
+  const controls = { failed: ["Retry", "retry"], queued: ["Cancel", "cancel"], processing: ["Cancel", "cancel"] };
+  if (controls[job.status]) {
+    const [label, operation] = controls[job.status];
+    toolbar.append(action(label, async () => {
+      await post(`/api/ai/jobs/${encodeURIComponent(job.id)}/${operation}`, {});
+      if (toolbar.isConnected) await openAI(job.id);
+    }));
+  }
+  container.append(toolbar, worldNode("p", aiJobStatus(job), "muted"));
+  if (job.error_code) container.append(worldNode("p", aiErrors[job.error_code]));
+  if (job.world_run_id && state.worldEnabled) {
+    const review = worldNode("a", "Open World review");
+    review.href = "#review";
+    container.append(review);
+  }
+  if (job.status === "completed" && job.task === "proofread" && !job.suggestions.length) {
+    container.append(worldNode("p", "No new proofreading suggestions for this chunk.", "muted"));
+  }
+  for (const suggestion of job.suggestions) renderAISuggestion(container, job, suggestion);
+}
+
+async function openAI(id) {
+  showView("ai");
+  notice();
+  const sequence = sessionSequence;
+  const container = byId("ai-content");
+  byId("ai-title").textContent = "AI jobs";
+  container.replaceChildren();
+  try {
+    const data = await api(id ? `/api/ai/jobs/${encodeURIComponent(id)}` : "/api/ai/jobs");
+    if (sequence !== sessionSequence) return;
+    if (id) renderAIJob(container, data);
+    else renderAIList(container, data.jobs);
+    byId("ai-title").focus();
+  } catch (error) {
+    if (sequence === sessionSequence) notice(error.message, true);
+  }
+}

@@ -64,9 +64,10 @@ select, input:not([type="file"]) { border: 1px solid #adb3a6; border-radius: 6px
 #review-content dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 16px; margin: 0; }
 #review-content dt { color: var(--muted); }
 #review-content dd { margin: 0; overflow-wrap: anywhere; }
-:is(#review-content, #world-setup-content) form label { display: block; margin-bottom: 5px; }
-:is(#review-content, #world-setup-content) form :is(input, select, textarea) { width: 100%; }
-#review-content textarea { min-height: 70px; resize: vertical; padding: 9px 11px; border: 1px solid #adb3a6; border-radius: 6px; color: inherit; }
+:is(#review-content, #world-setup-content, #ai-content) form label { display: block; margin-bottom: 5px; }
+:is(#review-content, #world-setup-content, #ai-content) form :is(input, select, textarea) { width: 100%; }
+:is(#review-content, #ai-content) textarea { min-height: 70px; resize: vertical; padding: 9px 11px; border: 1px solid #adb3a6; border-radius: 6px; color: inherit; }
+#ai-content form { display: grid; gap: 12px; }
 .separated, .transcript-actions { margin-top: 16px; }
 #speaker-mappings { margin-bottom: 20px; }
 .danger { color: #804734; }

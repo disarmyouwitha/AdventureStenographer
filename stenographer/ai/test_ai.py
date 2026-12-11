@@ -82,7 +82,8 @@ class AITests(unittest.TestCase):
         for token in (None, self.transcription_token):
             self.assertEqual(self.request("POST", AI_WORKER_API + "/claim", self.capabilities, token=token)[0], 401)
         self.assertEqual(self.request("POST", JOB_API + "/claim", {}, token=self.token)[0], 401)
-        payload = {"task": "proofread", "session_id": session}
+        payload = {"task": "proofread", "session_id": session,
+                   "expected_source": self.library.transcript(session)["snapshot_version"]}
         self.assertEqual(self.request("POST", "/api/ai/jobs", payload, origin="http://foreign.test")[0], 403)
         status, result = self.request("POST", "/api/ai/jobs", payload)
         self.assertEqual(status, 202)
@@ -113,6 +114,7 @@ class AITests(unittest.TestCase):
         self.assertEqual(after["start_ms"], before["start_ms"])
         self.assertEqual(after["speaker"], before["speaker"])
         self.assertIn("Tide Compass", after["text"])
+        self.assertEqual(self.request("POST", "/api/ai/jobs", payload)[0], 409)
         applied = next(item for item in self.jobs.detail(job["id"])["suggestions"] if item["id"] == patch["id"])
         self.assertFalse(applied["source_changed"])
         self.assertEqual(applied["decisions"][0]["applied_revision"], 1)

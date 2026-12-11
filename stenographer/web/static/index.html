@@ -7,6 +7,7 @@
   <title>Adventure Stenographer</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/review.js" defer></script>
+  <script src="/ai.js" defer></script>
   <script src="/world-setup.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
@@ -26,6 +27,7 @@
       <a href="#queue">Transcription queue <span id="queue-count"></span></a>
       <a href="#characters">Characters</a>
       <a href="#trash">Trash</a>
+      <a id="ai-link" href="#ai" hidden>AI jobs</a>
       <a id="review-link" href="#review" hidden>Review</a>
       <a id="world-link" href="#world" hidden>World</a>
     </nav>
@@ -78,6 +80,10 @@
       <section id="trash-view" aria-labelledby="trash-title" hidden>
         <div class="page-heading"><h1 id="trash-title">Trash</h1><p>Restore a session with its transcript and character assignments.</p></div>
         <div id="trash-list" class="records"></div>
+      </section>
+      <section id="ai-view" aria-labelledby="ai-title" hidden>
+        <div class="page-heading"><h1 id="ai-title" tabindex="-1">AI jobs</h1></div>
+        <div id="ai-content" class="records"></div>
       </section>
       <section id="review-view" aria-labelledby="review-title" hidden>
         <div class="page-heading"><h1 id="review-title" tabindex="-1">Review</h1></div>

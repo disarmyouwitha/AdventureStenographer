@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -104,20 +105,7 @@ class Library:
             row = db.execute(
                 "SELECT id, run_id, title, imported_at, manifest, transcript FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
-            assignments = [dict(a) for a in db.execute(
-                """SELECT a.scope, a.target, a.character_id, a.revision
-                   FROM character_assignments a WHERE a.session_id = ? AND a.revision = (
-                       SELECT max(b.revision) FROM character_assignments b
-                       WHERE b.session_id = a.session_id AND b.scope = a.scope AND b.target = a.target
-                   )""", (session_id,),
-            )]
-            edits = {edit["segment_id"]: edit for edit in db.execute(
-                """SELECT r.segment_id, r.revision, r.text FROM dialogue_revisions r
-                   JOIN (SELECT segment_id, max(revision) AS revision FROM dialogue_revisions
-                         WHERE session_id = ? GROUP BY segment_id) latest
-                   ON r.segment_id = latest.segment_id AND r.revision = latest.revision WHERE r.session_id = ?""",
-                (session_id, session_id),
-            )}
+            assignments, edits = self._latest_transcript_changes(db, session_id)
         if row is None:
             return None
         transcript = json.loads(row["transcript"])
@@ -134,7 +122,39 @@ class Library:
             "id": row["id"], "run_id": row["run_id"], "title": row["title"], "imported_at": row["imported_at"],
             "language": transcript["language"], "model": manifest["model"], "segments": segments,
             "assignments": assignments,
+            "snapshot_version": self._snapshot_version(row["run_id"], assignments, edits),
         }
+
+    @staticmethod
+    def _latest_transcript_changes(db, session_id):
+        assignments = [dict(a) for a in db.execute(
+            """SELECT a.scope, a.target, a.character_id, a.revision
+               FROM character_assignments a WHERE a.session_id = ? AND a.revision = (
+                   SELECT max(b.revision) FROM character_assignments b
+                   WHERE b.session_id = a.session_id AND b.scope = a.scope AND b.target = a.target
+               )""", (session_id,),
+        )]
+        edits = {edit["segment_id"]: edit for edit in db.execute(
+            """SELECT r.segment_id, r.revision, r.text FROM dialogue_revisions r
+               JOIN (SELECT segment_id, max(revision) AS revision FROM dialogue_revisions
+                     WHERE session_id = ? GROUP BY segment_id) latest
+               ON r.segment_id = latest.segment_id AND r.revision = latest.revision WHERE r.session_id = ?""",
+            (session_id, session_id),
+        )}
+        return assignments, edits
+
+    @staticmethod
+    def _snapshot_version(run_id, assignments, edits):
+        assignments = sorted((row["scope"], row["target"], row["revision"]) for row in assignments)
+        lines = sorted((ident, row["revision"]) for ident, row in edits.items())
+        return sha256(json.dumps([run_id, assignments, lines], ensure_ascii=True).encode()).hexdigest()
+
+    def transcript_version(self, db, session_id):
+        source = db.execute("SELECT run_id FROM sessions WHERE id=?", (session_id,)).fetchone()
+        if source is None:
+            raise Missing("This transcript is unavailable.")
+        changes = self._latest_transcript_changes(db, session_id)
+        return self._snapshot_version(source["run_id"], *changes)
 
     def session_source(self, session_id):
         require_id(session_id)

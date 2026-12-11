@@ -7,9 +7,10 @@ from threading import Event, Thread
 from time import sleep
 from urllib.parse import urlsplit
 
-from .contracts import AI_WORKER_API, PROMPT_VERSIONS, GenerationRequest, Provider
+from .contracts import AI_RESULT_LIMIT, AI_WORKER_API, PROMPT_VERSIONS, GenerationRequest, Provider
 from .fixture import FixtureProvider
 from ..worker.__main__ import Worker, WorkerError
+from ..world.semantic import encode
 
 
 class AIWorker(Worker):
@@ -42,7 +43,10 @@ class AIWorker(Worker):
                 code = "provider_failed"
             if code is None:
                 try:
-                    self.post("complete", {"suggestions": suggestions}, job)
+                    result = {"suggestions": suggestions}
+                    if len(encode(result)) > AI_RESULT_LIMIT or not isinstance(suggestions, list):
+                        raise ValueError("Invalid provider result.")
+                    self.post("complete", result, job)
                 except (ValueError, TypeError):
                     code = "invalid_result"
                 except WorkerError as error:

@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from .database import MySQL
 from .migrate import TRANSFER_TABLES, backup_sqlite, export_sqlite, import_sqlite
+from ..ai.jobs import AIJobs
 from ..contracts.session_package import normalize_run
 from ..web.jobs import Jobs
 from ..web.library import Library
@@ -69,6 +70,7 @@ class MigrationTests(unittest.TestCase):
             world.record_event({"session_id": active, "at_ms": 1000, "kind": "acquisition", "title": "Found the écu",
                                 "item_id": item, "recipient_id": character_id, "evidence": [{"note": "Fictional"}]},
                                actor="rehearsal")
+            ai_job, = AIJobs(library).enqueue({"task": "proofread", "session_id": active})
             snapshot = root / "snapshot.sqlite3"
             backup_sqlite(library.database, snapshot)
             counts = import_sqlite(snapshot, mysql)
@@ -77,6 +79,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(counts["dialogue_revisions"], 1)
             self.assertEqual(counts["jobs"], 1)
             self.assertEqual(counts["world_evidence"], 1)
+            self.assertEqual(counts["ai_jobs"], 1)
             with self.assertRaises(ValueError):
                 import_sqlite(snapshot, mysql)
             restored = root / "restored.sqlite3"
@@ -86,6 +89,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(recovered.sessions(), library.sessions())
             self.assertEqual(recovered.characters(), library.characters())
             self.assertEqual(World(recovered).detail(item), world.detail(item))
+            self.assertEqual(AIJobs(recovered).detail(ai_job["id"]), AIJobs(library).detail(ai_job["id"]))
             self.assertEqual(Jobs(recovered, jobs.directory).worker_audio(job["id"], claim["lease"]).read_bytes(),
                              b"synthetic audio")
             reopened = recovered.restore(trash_id)

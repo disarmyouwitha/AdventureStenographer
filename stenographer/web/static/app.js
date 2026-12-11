@@ -23,6 +23,8 @@ async function refreshLibrary() {
   state.sessions = data.sessions;
   state.characters = data.characters;
   state.trash = data.trash;
+  state.aiEnabled = Boolean(data.ai_enabled);
+  byId("ai-link").hidden = !state.aiEnabled;
   state.worldEnabled = Boolean(data.world_enabled);
   state.worldSetupEnabled = Boolean(data.world_setup_enabled);
   byId("world-link").hidden = !state.worldEnabled;
@@ -56,7 +58,7 @@ function showView(view) {
 
 function setView(view) {
   const labels = { upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
-    trash: "Trash", transcript: "Transcript", review: "Review", world: "World", "world-setup": "World setup" };
+    trash: "Trash", transcript: "Transcript", ai: "AI jobs", review: "Review", world: "World", "world-setup": "World setup" };
   state.view = view;
   for (const name of Object.keys(labels)) byId(`${name}-view`).hidden = name !== view;
   byId("location").textContent = labels[view];
@@ -185,6 +187,8 @@ function navigate() {
   if (id) {
     const line = params.get("line");
     openSession(id, line ? { line, run: params.get("run") } : null);
+  } else if (state.aiEnabled && params.has("ai")) {
+    openAI(params.get("ai"));
   } else if (state.worldSetupEnabled && route === "world-setup") {
     openWorldSetup();
   } else if (state.worldEnabled && params.has("review")) {

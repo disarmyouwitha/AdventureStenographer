@@ -33,6 +33,9 @@ class AIJobs:
         batch = str(uuid4())
         scheduled = []
         with closing(self.library.connect()) as db, db:
+            expected = data.get("expected_source")
+            if expected is not None and expected != self.library.transcript_version(db, session_id):
+                raise Conflict("The selected transcript changed. Reload the transcript before queuing work.")
             if task == "proofread":
                 contexts = editorial_contexts(db, self.library.campaign_id, session_id,
                                               data.get("first_segment"), data.get("last_segment"))
