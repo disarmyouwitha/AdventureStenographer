@@ -12,11 +12,20 @@ Use private 0600 JSON files containing `unix_socket`, `database`, `user` and `pa
 python -m stenographer.persistence.migrate migrate "$migration_config"
 STENOGRAPHER_MYSQL_TEST_CONFIG="$rehearsal_config" \
 STENOGRAPHER_MYSQL_RESTORE_CONFIG="$restore_config" \
-python -m unittest stenographer.web.test_library stenographer.world.test_world \
+python -m unittest stenographer.web.test_access stenographer.ai.test_ai \
+    stenographer.web.test_library stenographer.world.test_world \
     stenographer.test_post shared.test_session_package stenographer.persistence.test_migrate
 ```
 
-The tests require dedicated empty schemas ending in `rehearsal` and `restore`. During the test run they populate and clear only those schemas. Apply both migrations to both test schemas first. A rehearsal can also be run with `--mysql-config` and a separate loopback port, data directory and worker token. The worker continues using its HTTP API.
+The tests require dedicated empty schemas ending in `rehearsal` and `restore`. During the test run they populate and clear only those schemas. Apply the candidate release’s full migration set to both test schemas first. A rehearsal can also be run with `--mysql-config` and a separate loopback port, data directory and worker token. The worker continues using its HTTP API.
+
+## Upgrade the existing MySQL deployment
+
+The live release uses migrations 001 and 002. The candidate adds 003 for AI jobs, 004 for membership, and 005 for private DM notes. The live release checks for its own exact migration set at startup. Coordinate DDL and the service switch in an approved maintenance window.
+
+1. Rehearse with synthetic sessions, an active synthetic transcription lease, and the candidate release on a private listener. Verify the original rows and a pre-upgrade backup against the existing release. The rehearsal on Ranna verified both against MySQL 8.0.42. A separate loopback HTTPS Nginx test verified the authenticated proxy headers, member audio ranges, private notes, and independent worker authentication.
+2. Pause writes and worker claims in production before taking the logical database and matching media backups. Verify and retain the pair. Apply the candidate migrations with the schema administration account, then start the candidate with the existing service runtime account and flags. Check representative sessions, the worker token, and the exact access configuration before reopening traffic. The current hosted flag set leaves the new workspaces disabled. An invite-only rollout also uses the [authenticated proxy and membership setup](invite-only.md).
+3. To roll back before admitting writes, restore the pre-upgrade database and media state and start the prior release. After admitting writes, preserve the updated database and media first. Use the candidate rollback export procedure below to preserve new records or reconcile them explicitly before using a prior snapshot.
 
 ## Cutover when preserving SQLite rows
 
