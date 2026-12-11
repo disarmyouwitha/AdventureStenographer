@@ -1,6 +1,7 @@
 "use strict";
 
 const aiTaskNames = { proofread: "Proofreading", extract: "World extraction" };
+let refreshAIList = null;
 const aiErrors = {
   provider_failed: "The provider failed. Retry this job when ready.",
   invalid_result: "The result failed validation. Review the provider configuration before retrying.",
@@ -125,7 +126,9 @@ function renderAIEnqueue(container) {
 }
 
 function aiJobStatus(job) {
-  return `${job.status} · ${job.provider} / ${job.model} · ${job.attempts} attempts`;
+  if (job.status === "queued" && job.attempts === 0) return "Waiting for the AI worker";
+  if (job.status === "processing") return `Processing · attempt ${job.attempts}`;
+  return `${job.status} · ${job.attempts} ${job.attempts === 1 ? "attempt" : "attempts"}`;
 }
 
 function aiJobTitle(job) {
@@ -133,22 +136,77 @@ function aiJobTitle(job) {
   return `${aiTaskNames[job.task]} · ${session ? session.title : "Saved transcript unavailable"}`;
 }
 
+function renderAIBatches(container, jobs) {
+  const expanded = new Set(Array.from(container.querySelectorAll("details[open]"), row => row.dataset.batch));
+  const focused = document.activeElement;
+  const focusedBatch = container.contains(focused) ? focused.closest("details")?.dataset.batch : null;
+  const focusedJob = focusedBatch ? focused.getAttribute("href") : null;
+  let nextFocus;
+  const batches = new Map();
+  for (const job of jobs) {
+    const batch = batches.get(job.batch_id) ?? [];
+    batch.push(job);
+    batches.set(job.batch_id, batch);
+  }
+  const rows = [];
+  if (!jobs.length) rows.push(worldNode("p", "No AI work queued.", "muted"));
+  if (jobs.length === 200) rows.push(worldNode("p", "Showing the latest 200 chunks.", "muted"));
+  for (const [batchId, batch] of batches) {
+    const counts = { completed: 0, processing: 0, queued: 0, failed: 0, cancelled: 0 };
+    for (const job of batch) counts[job.status] += 1;
+    const progress = Object.entries(counts).filter(([, count]) => count)
+      .map(([status, count]) => `${count} ${status === "queued" ? "waiting" : status}`).join(" · ");
+    const row = worldNode("details", "", "card");
+    row.dataset.batch = batchId;
+    row.open = expanded.has(batchId);
+    const summary = worldNode("summary");
+    if (batchId === focusedBatch && !focusedJob) nextFocus = summary;
+    summary.append(worldNode("strong", aiJobTitle(batch[0])), worldNode("p", progress, "muted"));
+    const items = worldNode("ol");
+    for (const job of batch.slice().reverse()) {
+      const item = worldNode("li");
+      const link = worldNode("a", aiJobStatus(job));
+      link.href = `#ai=${encodeURIComponent(job.id)}`;
+      if (batchId === focusedBatch && link.getAttribute("href") === focusedJob) nextFocus = link;
+      item.append(link);
+      items.append(item);
+    }
+    row.append(summary, items);
+    rows.push(row);
+  }
+  container.replaceChildren(...rows);
+  nextFocus?.focus({ preventScroll: true });
+}
+
 function renderAIList(container, jobs) {
   renderAIEnqueue(container);
   const toolbar = worldNode("div", "", "toolbar");
-  toolbar.append(worldNode("h2", "Recent jobs"), action("Refresh jobs", () => openAI()));
-  container.append(toolbar);
-  if (!jobs.length) container.append(worldNode("p", "No AI work queued.", "muted"));
-  for (const job of jobs) {
-    const link = worldNode("a", aiJobTitle(job));
-    link.href = `#ai=${encodeURIComponent(job.id)}`;
-    const copy = worldNode("div");
-    copy.append(link, worldNode("p", aiJobStatus(job), "muted"));
-    const row = worldNode("article", "", "record");
-    row.append(copy);
-    container.append(row);
+  const list = worldNode("div", "", "records");
+  let signature = JSON.stringify(jobs);
+  let checking = false;
+  async function refresh() {
+    if (checking || !list.isConnected) return;
+    checking = true;
+    try {
+      const { jobs: latest } = await api("/api/ai/jobs");
+      const next = JSON.stringify(latest);
+      if (list.isConnected && next !== signature) {
+        renderAIBatches(list, latest);
+        signature = next;
+      }
+    } finally {
+      checking = false;
+    }
   }
+  toolbar.append(worldNode("h2", "Recent batches"), action("Refresh jobs", refresh));
+  renderAIBatches(list, jobs);
+  container.append(toolbar, list);
+  refreshAIList = refresh;
 }
+
+setInterval(() => {
+  if (state.view === "ai" && !document.hidden) refreshAIList?.().catch(() => {});
+}, 5000);
 
 function editorialReview(root, job, suggestion) {
   const form = worldNode("form");
@@ -239,7 +297,7 @@ function renderAIJob(container, job) {
     }));
   }
   container.append(toolbar, worldNode("p", aiJobStatus(job), "muted"));
-  container.append(worldNode("p", `Prompt ${job.prompt_version} · schema ${job.schema_version}`, "muted"));
+  container.append(worldNode("p", `${job.provider} / ${job.model} · prompt ${job.prompt_version} · schema ${job.schema_version}`, "muted"));
   if (job.error_code) container.append(worldNode("p", aiErrors[job.error_code]));
   if (job.world_run_id && state.worldEnabled) {
     const review = worldNode("a", "Open World review");
@@ -254,6 +312,7 @@ function renderAIJob(container, job) {
 
 async function openAI(id) {
   showView("ai");
+  refreshAIList = null;
   notice();
   const sequence = sessionSequence;
   const container = byId("ai-content");
