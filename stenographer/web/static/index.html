@@ -17,14 +17,8 @@
       <a class="brand" href="#">Adventure Stenographer</a>
     </div>
     <nav id="site-menu" class="workspace-nav" aria-label="Menu">
-      <details id="session-menu" open>
-        <summary>Sessions <span id="session-count"></span></summary>
-        <div id="sessions" aria-label="Saved sessions"></div>
-        <p id="empty-sessions" class="muted">Your saved transcripts will appear here.</p>
-        <button id="more-sessions" class="menu-more" type="button" aria-controls="sessions" aria-expanded="false" hidden></button>
-      </details>
-      <a id="queue-link" href="#queue" hidden>The Queue <span id="queue-count"></span></a>
-      <a href="#characters">Characters</a>
+      <a href="#library">Sessions <span id="session-count"></span></a>
+      <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
       <a href="#world">World</a>
     </nav>
   </aside>
@@ -32,8 +26,17 @@
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
       <section id="library-view" aria-labelledby="library-title" hidden>
-        <div class="page-heading"><h1 id="library-title">Session library</h1></div>
-        <p id="library-instructions" class="muted"></p>
+        <div class="page-heading"><h1 id="library-title">Sessions</h1></div>
+        <form id="library-search-form" class="card">
+          <label for="library-search">Search all transcripts</label>
+          <div class="toolbar library-search-controls">
+            <input id="library-search" type="search" placeholder="Search dialogue" minlength="2" maxlength="160">
+            <button type="submit" class="primary">Search</button>
+            <a href="#library" id="clear-library-search" class="secondary action" hidden>Clear search</a>
+          </div>
+        </form>
+        <p id="library-instructions" class="muted match-count" role="status"></p>
+        <div id="library-results" class="records"></div>
       </section>
       <section id="upload-view" aria-labelledby="upload-title">
         <div class="page-heading">
@@ -60,7 +63,7 @@
       </section>
       <section id="queue-view" aria-labelledby="queue-title" hidden>
         <div class="page-heading">
-          <h1 id="queue-title">The Queue</h1>
+          <h1 id="queue-title">Queue</h1>
           <p>New uploads start automatically when the transcription queue has room. The transcript opens as soon as it is saved.</p>
           <p id="queue-analysis-paused" class="muted" role="status" hidden>Codex analysis is paused. Transcription continues on Wintermute.</p>
           <a class="primary action" href="#upload">Upload audio</a>
@@ -69,15 +72,7 @@
       </section>
       <section id="characters-view" aria-labelledby="characters-title" hidden>
         <div class="page-heading"><h1 id="characters-title">Characters</h1></div>
-        <form class="card" id="character-form">
-          <label for="character-name">Character name</label>
-          <input id="character-name" maxlength="120" autocomplete="off" required>
-          <div class="toolbar">
-            <button class="primary" id="save-character" type="submit">Add character</button>
-            <button class="secondary" id="cancel-character" type="button" hidden>Cancel edit</button>
-          </div>
-        </form>
-        <div id="character-list" class="records separated"></div>
+        <p class="muted">Characters will be part of the rebuilt World explorer.</p>
       </section>
       <section id="world-view" aria-labelledby="world-title" hidden>
         <div class="page-heading"><h1 id="world-title">World</h1></div>

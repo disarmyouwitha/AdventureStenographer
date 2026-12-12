@@ -86,6 +86,7 @@ class LocalServer(ThreadingHTTPServer):
         self.host = urlsplit(self.origin).netloc
         self.storage_limit = storage_limit
         self.upload_lock = Lock()
+        self.transcript_search_lock = Lock()
 
     def check_storage(self, length):
         if self.storage_limit is None:
@@ -243,6 +244,20 @@ class Handler(BaseHTTPRequestHandler):
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
                 })
+                return
+            if urlsplit(self.path).path == "/api/transcript-search":
+                if len(self.path) > 3000:
+                    raise PackageError("The search query is too long.")
+                values = parse_qs(urlsplit(self.path).query).get("q", [])
+                if len(values) != 1:
+                    raise PackageError("Enter one search term or phrase.")
+                if not self.server.transcript_search_lock.acquire(blocking=False):
+                    raise Conflict("Another transcript search is running. Try again in a moment.")
+                try:
+                    results = self.server.library.search_transcripts(values[0])
+                finally:
+                    self.server.transcript_search_lock.release()
+                self.respond(HTTPStatus.OK, {"sessions": results})
                 return
             if self.path.startswith("/api/dm-notes/") and self.dm_notes_available(role):
                 ident = self.path.removeprefix("/api/dm-notes/")

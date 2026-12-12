@@ -1,7 +1,7 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const state = { sessions: [], characters: [], jobs: [], analyses: [], active: null, transcript: null, page: 120, view: "upload" };
+const state = { sessions: [], jobs: [], analyses: [], transcript: null, page: 120, view: "upload" };
 let sessionSequence = 0;
 
 async function api(path, options) {
@@ -22,7 +22,6 @@ function notice(message = "", isError = false) {
 async function refreshLibrary() {
   const data = await api("/api/library");
   state.sessions = data.sessions;
-  state.characters = data.characters;
   state.analysisEnabled = data.analysis_enabled;
   const bitrate = data.wav_mp3_kbps;
   byId("audio-file").accept = ".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" + (bitrate ? ",.w64" : "");
@@ -34,11 +33,8 @@ async function refreshLibrary() {
   byId("audio-unavailable-message").textContent = state.operatorEnabled
     ? "Attach the original recording to play audio from transcript timestamps."
     : "The original recording is unavailable.";
-  byId("library-instructions").textContent = state.sessions.length
-    ? "Select a saved session from the menu."
-    : "No sessions have been saved yet.";
-  renderNavigation();
-  renderCharacters();
+  byId("session-count").textContent = String(state.sessions.length);
+  if (state.view === "library" && !libraryQuery) renderLibrary(state.sessions);
 }
 
 
@@ -48,46 +44,6 @@ menuToggle.addEventListener("click", () => {
   menu.hidden = !menu.hidden;
   menuToggle.setAttribute("aria-expanded", String(!menu.hidden));
 });
-
-const recentSessionCount = 5;
-let showAllSessions = false;
-byId("more-sessions").addEventListener("click", () => {
-  showAllSessions = !showAllSessions;
-  renderNavigation();
-});
-
-function renderNavigation() {
-  const sessions = showAllSessions ? state.sessions : state.sessions.slice(0, recentSessionCount);
-  const links = sessions.map((session) => {
-    const link = document.createElement("a");
-    link.href = `#session=${encodeURIComponent(session.id)}`;
-    const heading = document.createElement("span");
-    heading.className = "session-nav-heading";
-    heading.textContent = session.session_number ? `Session ${session.session_number}` : session.title;
-    link.append(heading);
-    if (session.recorded_on) {
-      const date = document.createElement("time");
-      date.dateTime = session.recorded_on;
-      date.textContent = recordingDate(session.recorded_on);
-      heading.append(date);
-    }
-    if (session.session_title) {
-      const title = document.createElement("span");
-      title.className = "session-nav-title";
-      title.textContent = session.session_title;
-      link.append(title);
-    }
-    if (session.id === state.active) link.setAttribute("aria-current", "page");
-    return link;
-  });
-  byId("sessions").replaceChildren(...links);
-  byId("session-count").textContent = state.sessions.length ? String(state.sessions.length) : "";
-  byId("empty-sessions").hidden = Boolean(state.sessions.length);
-  const more = byId("more-sessions");
-  more.hidden = state.sessions.length <= recentSessionCount;
-  more.textContent = showAllSessions ? "Show recent sessions" : "Show all sessions";
-  more.setAttribute("aria-expanded", String(showAllSessions));
-}
 
 function sessionHeading(session, fallback) {
   if (!session.session_number) return session.session_title || fallback;
@@ -102,6 +58,96 @@ const recordingDateFormat = new Intl.DateTimeFormat(undefined, {
 function recordingDate(value) {
   return recordingDateFormat.format(new Date(value));
 }
+
+let libraryQuery = "";
+let libraryRequest;
+const libraryInput = byId("library-search");
+
+function openInNewTab(link) {
+  link.target = "_blank";
+  link.rel = "noopener";
+}
+
+function renderLibrary(sessions, query = "") {
+  const results = byId("library-results");
+  const status = byId("library-instructions");
+  status.textContent = query
+    ? (sessions.length ? `Matches in ${sessions.length} ${sessions.length === 1 ? "session" : "sessions"}. Results open in a new tab.` : "No matching dialogue.")
+    : (sessions.length ? `${sessions.length} saved ${sessions.length === 1 ? "session" : "sessions"}.` : "No sessions have been saved yet.");
+  results.replaceChildren(...sessions.map(session => {
+    const card = document.createElement("article");
+    card.className = "card library-session";
+    const heading = document.createElement("h2");
+    const transcript = sessionLink(session.id, sessionHeading(session, session.title));
+    transcript.className = "library-session-link";
+    if (query) {
+      transcript.hash += "&" + new URLSearchParams({ q: query });
+      openInNewTab(transcript);
+    }
+    heading.append(transcript);
+    const date = session.recorded_on ? recordingDate(session.recorded_on) : "";
+    const count = query ? session.match_count : session.segment_count;
+    const units = query ? (count === 1 ? "matching line" : "matching lines") : (count === 1 ? "segment" : "segments");
+    card.append(heading, empty([date, `${count.toLocaleString()} ${units}`].filter(Boolean).join(" · ")));
+    if (query) {
+      const list = document.createElement("ul");
+      list.className = "library-matches";
+      for (const match of session.matches) {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "#" + new URLSearchParams({ session: session.id, run: session.run_id, line: match.id, seek: "1" });
+        link.textContent = timestamp(match.start_ms);
+        openInNewTab(link);
+        const snippet = document.createElement("span");
+        const highlighted = document.createElement("mark");
+        highlighted.textContent = match.match;
+        snippet.append(match.before, highlighted, match.after);
+        item.append(link, snippet);
+        list.append(item);
+      }
+      card.append(list);
+      if (count > session.matches.length) {
+        const more = sessionLink(session.id, "See all matches in this session");
+        more.hash += "&" + new URLSearchParams({ q: query });
+        more.className = "library-session-link";
+        openInNewTab(more);
+        card.append(more);
+      }
+    }
+    return card;
+  }));
+}
+
+async function showLibrary(query = "") {
+  showView("library");
+  libraryQuery = query;
+  libraryInput.value = query;
+  byId("clear-library-search").hidden = !query;
+  libraryRequest?.abort();
+  if (!query) {
+    renderLibrary(state.sessions);
+    return;
+  }
+  const request = new AbortController();
+  libraryRequest = request;
+  const status = byId("library-instructions");
+  status.textContent = "Searching transcripts…";
+  byId("library-results").replaceChildren();
+  try {
+    const data = await api("/api/transcript-search?" + new URLSearchParams({ q: query }), { signal: request.signal });
+    if (state.view === "library" && libraryRequest === request) renderLibrary(data.sessions, query);
+  } catch (error) {
+    if (!request.signal.aborted && state.view === "library" && libraryRequest === request) status.textContent = error.message;
+  }
+}
+
+byId("library-search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const query = libraryInput.value.trim().replace(/\s+/g, " ");
+  const hash = query ? "#library&" + new URLSearchParams({ q: query }) : "#library";
+  if (location.hash === hash) showLibrary(query);
+  else location.hash = hash;
+});
 
 const titleEditor = byId("session-title-editor");
 let editingTitle;
@@ -136,7 +182,6 @@ byId("session-title-form").addEventListener("submit", async event => {
       byId("transcript-title").textContent = sessionHeading(transcript, transcript.title);
       notice("Session title saved.");
     }
-    renderNavigation();
     titleEditor.close();
   } catch (error) {
     errorMessage.textContent = error.message;
@@ -148,11 +193,9 @@ byId("session-title-form").addEventListener("submit", async event => {
 
 function showView(view) {
   sessionSequence++;
-  state.active = null;
   state.transcript = null;
   resetPlayer(false);
   setView(view);
-  renderNavigation();
 }
 
 function setView(view) {
@@ -177,7 +220,7 @@ function transcriptLine(segment) {
   if (state.transcript.audio_available) {
     time.className = "timestamp";
     time.type = "button";
-    time.addEventListener("click", () => playAt(segment.start_ms, segment.end_ms));
+    time.addEventListener("click", () => positionRecording(segment.start_ms, { play: true, end: segment.end_ms }));
     time.setAttribute("aria-label", `Play from ${timestamp(segment.start_ms)}`);
   }
   time.textContent = timestamp(segment.start_ms);
@@ -202,8 +245,9 @@ function transcriptLine(segment) {
 
 function renderTranscript() {
   if (!state.transcript) return;
-  const query = byId("search").value.trim().toLocaleLowerCase();
-  const segments = state.transcript.segments.filter((segment) => segment.text.toLocaleLowerCase().includes(query));
+  const query = byId("search").value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  const segments = state.transcript.segments.filter((segment) =>
+    segment.text.replace(/\s+/g, " ").toLocaleLowerCase().includes(query));
   const offset = Math.min(state.offset || 0, Math.max(0, Math.floor((segments.length - 1) / 120) * 120));
   const shown = Math.min(segments.length, offset + state.page);
   byId("match-count").textContent = !segments.length
@@ -214,12 +258,11 @@ function renderTranscript() {
   byId("more").hidden = shown >= segments.length;
 }
 
-async function openSession(id, citation, analysisView) {
+async function openSession(id, citation, analysisView, query) {
   const sequence = ++sessionSequence;
   try {
     const transcript = await api(`/api/sessions/${encodeURIComponent(id)}`);
     if (sequence !== sessionSequence) return;
-    state.active = id;
     state.transcript = transcript;
     byId("download-transcript").href = `/api/sessions/${encodeURIComponent(id)}/transcript.txt`;
     state.page = 120;
@@ -228,6 +271,9 @@ async function openSession(id, citation, analysisView) {
     state.offset = evidenceIndex < 0 ? 0 : Math.floor(evidenceIndex / 120) * 120;
     setView("transcript");
     resetPlayer(transcript.audio_available, id);
+    if (evidenceIndex >= 0 && citation.seek && !analysisView) {
+      positionRecording(transcript.segments[evidenceIndex].start_ms);
+    }
     byId("analysis-link").href = `#session=${encodeURIComponent(id)}&view=analysis`;
     byId("transcript-link").href = `#session=${encodeURIComponent(id)}`;
     byId("analysis-panel").hidden = !analysisView;
@@ -245,8 +291,7 @@ async function openSession(id, citation, analysisView) {
     byId("transcript-title").textContent = sessionHeading(transcript, transcript.title);
     const date = transcript.recorded_on ? recordingDate(transcript.recorded_on) : "";
     byId("transcript-meta").textContent = [date, transcript.model, transcript.language, "Saved transcript"].filter(Boolean).join(" · ");
-    byId("search").value = "";
-    renderNavigation();
+    byId("search").value = citation ? "" : query || "";
     renderTranscript();
     const cited = evidenceIndex < 0 ? null : byId(`line-${citation.line}`);
     if (cited) {
@@ -264,14 +309,21 @@ async function openSession(id, citation, analysisView) {
 function navigate() {
   const route = location.hash.slice(1);
   const params = new URLSearchParams(route);
+  if (route === "library" || route.startsWith("library&")) {
+    showLibrary(params.get("q") || "");
+    return;
+  }
   const id = params.get("session");
   if (id) {
     const line = params.get("line");
-    openSession(id, line ? { line, run: params.get("run") } : null, params.get("view") === "analysis");
+    const citation = line ? { line, run: params.get("run"), seek: params.get("seek") === "1" } : null;
+    openSession(id, citation, params.get("view") === "analysis", params.get("q"));
   } else if (["world", "characters"].includes(route) || (state.operatorEnabled && ["queue", "ai"].includes(route))) {
     showView(route === "ai" ? "queue" : route);
+  } else if (state.operatorEnabled) {
+    showView("upload");
   } else {
-    showView(state.operatorEnabled ? "upload" : "library");
+    showLibrary();
   }
 }
 
@@ -682,41 +734,12 @@ async function refreshJobs() {
   }
 }
 
-let editedCharacter = null;
-function setEditedCharacter(character = null) {
-  editedCharacter = character;
-  byId("character-name").value = character ? character.name : "";
-  byId("save-character").textContent = character ? "Save name" : "Add character";
-  byId("cancel-character").hidden = !character;
-  if (character) byId("character-name").focus();
-}
-
-function renderCharacters() {
-  byId("character-list").replaceChildren(...(state.characters.length ? state.characters.map((character) =>
-    record(character.name, "", action("Edit", () => setEditedCharacter(character)))) : [empty("No characters yet.")]));
-}
-
-byId("cancel-character").addEventListener("click", () => setEditedCharacter());
-byId("character-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = byId("save-character");
-  button.disabled = true;
-  notice();
-  try {
-    await post("/api/characters", { id: editedCharacter?.id, revision: editedCharacter?.revision, name: byId("character-name").value });
-    setEditedCharacter();
-    await refreshLibrary();
-    notice("Character saved.");
-  } catch (error) { notice(error.message, true); }
-  finally { button.disabled = false; }
-});
-
 const player = byId("recording");
-let pendingPlayback = null;
+let pendingPosition = null;
 let stopAt = null;
 
 function resetPlayer(available, id) {
-  pendingPlayback = null;
+  pendingPosition = null;
   stopAt = null;
   player.pause();
   if (available) {
@@ -731,23 +754,23 @@ function resetPlayer(available, id) {
   byId("jump-time").value = "";
 }
 
-function playAt(start, end) {
+function positionRecording(start, { play = false, end } = {}) {
   if (!state.transcript?.audio_available) return;
   if (player.readyState < 1) {
-    pendingPlayback = [start, end];
+    pendingPosition = [start, { play, end }];
     return;
   }
-  stopAt = byId("play-line").checked && end > start ? end / 1000 : null;
+  stopAt = play && byId("play-line").checked && end > start ? end / 1000 : null;
   player.currentTime = Math.min(start / 1000, player.duration);
-  player.play().catch(() => notice("The player is positioned at the selected timestamp. Press Play to listen."));
+  if (play) player.play().catch(() => notice("The player is positioned at the selected timestamp. Press Play to listen."));
 }
 
 player.addEventListener("loadedmetadata", () => {
   player.playbackRate = Number(byId("playback-speed").value);
-  if (pendingPlayback) {
-    const requested = pendingPlayback;
-    pendingPlayback = null;
-    playAt(...requested);
+  if (pendingPosition) {
+    const requested = pendingPosition;
+    pendingPosition = null;
+    positionRecording(...requested);
   }
 });
 player.addEventListener("timeupdate", () => {

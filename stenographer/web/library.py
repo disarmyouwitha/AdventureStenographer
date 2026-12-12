@@ -123,6 +123,39 @@ class Library:
             row.update(self.session_metadata(row["title"], row["title_override"]))
         return sorted(rows, key=lambda row: row["session_number"] or 0, reverse=True)
 
+    def search_transcripts(self, query):
+        query = " ".join(query.split())
+        if not 2 <= len(query) <= 160:
+            raise PackageError("Enter between 2 and 160 characters to search.")
+        pattern = re.compile(re.escape(query), re.IGNORECASE)
+        results = []
+        sessions = self.sessions()
+        with closing(self.connect()) as db:
+            for session in sessions:
+                row = db.execute("SELECT transcript FROM sessions WHERE id=? AND run_id=?",
+                                 (session["id"], session["run_id"])).fetchone()
+                if row is None:
+                    continue
+                edits = self._latest_dialogue_edits(db, session["id"])
+                matches, count = [], 0
+                for segment in json.loads(row["transcript"])["segments"]:
+                    edit = edits.get(segment["id"])
+                    text = " ".join((edit["text"] if edit else segment["text"]).split())
+                    match = pattern.search(text)
+                    if match is None:
+                        continue
+                    count += 1
+                    if len(matches) == 3:
+                        continue
+                    start = max(0, match.start() - 80)
+                    end = min(len(text), match.end() + 100)
+                    matches.append({"id": segment["id"], "start_ms": segment["start_ms"],
+                                    "before": ("…" if start else "") + text[start:match.start()],
+                                    "match": match[0], "after": text[match.end():end] + ("…" if end < len(text) else "")})
+                if count:
+                    results.append({**session, "match_count": count, "matches": matches})
+        return results
+
     def transcript(self, session_id, *, include_source=False):
         with closing(self.connect()) as db:
             db.execute("BEGIN")
@@ -189,14 +222,17 @@ class Library:
                    WHERE b.session_id = a.session_id AND b.scope = a.scope AND b.target = a.target
                )""", (session_id,),
         )]
-        edits = {edit["segment_id"]: edit for edit in db.execute(
+        return assignments, Library._latest_dialogue_edits(db, session_id)
+
+    @staticmethod
+    def _latest_dialogue_edits(db, session_id):
+        return {edit["segment_id"]: edit for edit in db.execute(
             """SELECT r.segment_id, r.revision, r.text FROM dialogue_revisions r
                JOIN (SELECT segment_id, max(revision) AS revision FROM dialogue_revisions
                      WHERE session_id = ? GROUP BY segment_id) latest
                ON r.segment_id = latest.segment_id AND r.revision = latest.revision WHERE r.session_id = ?""",
             (session_id, session_id),
         )}
-        return assignments, edits
 
     @staticmethod
     def _snapshot_version(run_id, assignments, edits):

@@ -479,6 +479,30 @@ class LocalLibraryTests(unittest.TestCase):
                 self.assertEqual(response.read(), body)
         self.assertEqual(self.api("GET", session + "/audio", **{"Sec-Fetch-Site": "cross-site"})[0], 403)
 
+    def test_transcript_search_groups_current_dialogue_by_session_and_preserves_anchors(self):
+        first = self.save_run()["session_id"]
+        segment = self.library.transcript(first)["segments"][0]
+        self.assertEqual(self.api("POST", "/api/dialogue", {
+            "session_id": first, "segment_id": segment["id"], "run_id": self.run_id,
+            "revision": 0, "text": "Under the old\nbridge.",
+        })[0], 200)
+        self.run_id = str(uuid4())
+        self.run = {**self.run, "run_id": self.run_id, "source": {"sha256": "6" * 64, "filename": "Session 12.wav"}}
+        self.transcript["segments"][0]["text"] = "OLD bridge outside the city."
+        self.write_run(self.run)
+        second = self.save_run()["session_id"]
+        code, response = self.api("GET", "/api/transcript-search?q=old%20bridge")
+        self.assertEqual(code, 200)
+        results = {session["id"]: session for session in response["sessions"]}
+        self.assertEqual(set(results), {first, second})
+        self.assertEqual(results[first]["matches"], [{
+            "id": segment["id"], "start_ms": segment["start_ms"],
+            "before": "Under the ", "match": "old bridge", "after": ".",
+        }])
+        self.assertEqual(results[second]["session_number"], 12)
+        self.assertEqual(self.api("GET", "/api/transcript-search?q=hello")[1]["sessions"], [])
+        self.assertEqual(self.api("GET", "/api/transcript-search?q=x")[0], 400)
+
     def test_dialogue_edit_conflict_history_and_text_export(self):
         saved = self.save_run()
         session_id = saved["session_id"]

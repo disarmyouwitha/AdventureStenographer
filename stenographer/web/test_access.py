@@ -56,6 +56,7 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b'autocomplete="current-password"', page)
         self.assertEqual(request("GET", "/api/library", **{"X-Stenographer-User": "operator"})[0], 401)
+        self.assertEqual(request("GET", "/api/transcript-search?q=bridge")[0], 401)
         form = {"Content-Type": "application/x-www-form-urlencoded"}
         credentials = urlencode({"username": "operator", "password": "test-signin-password"})
         self.assertEqual(request("POST", "/login", credentials, **(form | {"Origin": "https://elsewhere.invalid"}))[0], 403)
@@ -66,6 +67,7 @@ class AccessTests(unittest.TestCase):
             self.assertIn(attribute, cookie)
         token = {"Cookie": cookie.split(";", 1)[0]}
         self.assertEqual(request("GET", "/api/jobs", **token)[0], 200)
+        self.assertEqual(request("GET", "/api/transcript-search?q=bridge", **token)[0], 200)
         membership.revoke("operator")
         self.assertEqual(request("GET", "/api/jobs", **token)[0], 403)
         membership.grant("operator", "admin")
