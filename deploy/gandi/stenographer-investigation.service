@@ -1,0 +1,36 @@
+[Unit]
+Description=Adventure Stenographer clean-room investigation worker
+After=stenographer.service
+Wants=stenographer.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=/run/stenographer-investigation-app
+ExecStart=/run/stenographer-investigation-python/bin/python3.12 -m stenographer.investigation --state-dir /var/lib/stenographer-investigation --token-file /run/stenographer-investigation.token
+StateDirectory=stenographer-investigation
+StateDirectoryMode=0700
+RuntimeDirectory=stenographer-investigation-home
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=@RELEASE@:/run/stenographer-investigation-app
+BindReadOnlyPaths=@PYTHON_ROOT@:/run/stenographer-investigation-python
+BindReadOnlyPaths=@CODEX_ROOT@:/run/stenographer-investigation-codex
+BindReadOnlyPaths=@TOKEN@:/run/stenographer-investigation.token
+BindPaths=@HOME@/.codex:/run/stenographer-investigation-home/.codex
+Environment=HOME=/run/stenographer-investigation-home
+Environment=PATH=/run/stenographer-investigation-codex/bin:/run/stenographer-investigation-codex/codex-path:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONDONTWRITEBYTECODE=1
+MemoryHigh=192M
+MemoryMax=320M
+OOMScoreAdjust=500
+LimitFSIZE=64M
+
+[Install]
+WantedBy=multi-user.target

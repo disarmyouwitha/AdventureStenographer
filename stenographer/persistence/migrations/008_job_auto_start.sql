@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS job_auto_start (
+    job_id CHAR(36) PRIMARY KEY,
+    FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
+);

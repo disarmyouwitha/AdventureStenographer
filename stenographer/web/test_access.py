@@ -6,9 +6,12 @@ from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from .access import Membership
@@ -23,6 +26,55 @@ from ..persistence.test_migrate import clear_test_rows
 
 
 class AccessTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("htpasswd"), "htpasswd required")
+    def test_form_login_preserves_membership_and_worker_auth(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        password_file = root / "test.htpasswd"
+        subprocess.run(["htpasswd", "-iBc", "-C", "4", str(password_file), "operator"],
+                       input=b"test-signin-password\n", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        library = Library(root / "library.sqlite3")
+        membership = Membership(library)
+        membership.grant("operator", "admin")
+        origin = "https://staging.example.org"
+        server = LocalServer(0, library, "worker-test-token", origin, invite_only=True, password_file=password_file)
+        self.addCleanup(server.server_close)
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+
+        def request(method, path, body=None, **extra):
+            headers = {"Host": "staging.example.org", "Origin": origin, **extra}
+            with closing(HTTPConnection(*server.server_address, timeout=3)) as client:
+                client.request(method, path, body, headers)
+                with client.getresponse() as response:
+                    return response.status, response.getheader("Set-Cookie"), response.read()
+
+        status, _, page = request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(b'autocomplete="current-password"', page)
+        self.assertEqual(request("GET", "/api/library", **{"X-Stenographer-User": "operator"})[0], 401)
+        form = {"Content-Type": "application/x-www-form-urlencoded"}
+        credentials = urlencode({"username": "operator", "password": "test-signin-password"})
+        self.assertEqual(request("POST", "/login", credentials, **(form | {"Origin": "https://elsewhere.invalid"}))[0], 403)
+        self.assertEqual(request("POST", "/login", credentials + "x", **form)[0], 401)
+        status, cookie, _ = request("POST", "/login", credentials, **form)
+        self.assertEqual(status, 303)
+        for attribute in ("Secure", "HttpOnly", "SameSite=Lax", "Path=/"):
+            self.assertIn(attribute, cookie)
+        token = {"Cookie": cookie.split(";", 1)[0]}
+        self.assertEqual(request("GET", "/api/jobs", **token)[0], 200)
+        membership.revoke("operator")
+        self.assertEqual(request("GET", "/api/jobs", **token)[0], 403)
+        membership.grant("operator", "admin")
+        self.assertEqual(request("POST", "/logout", **token)[0], 200)
+        self.assertEqual(request("GET", "/api/jobs", **token)[0], 401)
+        self.assertEqual(request("POST", JOB_API + "/claim", b"{}", **{
+            "Content-Type": "application/json", "Authorization": "Bearer worker-test-token",
+        })[0], 200)
+
     def test_invitation_protects_transcript_media_and_operator_routes(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -94,7 +146,7 @@ class AccessTests(unittest.TestCase):
                 self.assertFalse(data["dm_notes_enabled"])
                 self.assertEqual(request("GET", "/api/jobs", "member")[0], 403)
                 self.assertEqual(request("GET", "/api/world/review", "member")[0], 403)
-                for path in ("/api/jobs", "/api/jobs/start", "/api/sessions/trash", audio_url, "/api/world/review/decision"):
+                for path in ("/api/jobs", "/api/jobs/start", "/api/jobs/remove", audio_url, "/api/world/review/decision"):
                     self.assertEqual(request("POST", path, "member", {})[0], 403)
                 line = library.transcript(ident)["segments"][0]
                 edit = {"session_id": ident, "run_id": manifest["run_id"], "segment_id": line["id"], "revision": 0,

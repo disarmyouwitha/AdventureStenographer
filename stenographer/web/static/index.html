@@ -6,41 +6,29 @@
   <meta name="color-scheme" content="light">
   <title>Adventure Stenographer</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/review.js" defer></script>
-  <script src="/dm-notes.js" defer></script>
-  <script src="/ai.js" defer></script>
-  <script src="/timeline.js" defer></script>
-  <script src="/world-record.js" defer></script>
-  <script src="/world-setup.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="#">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      Adventure Stenographer
-    </a>
-    <div class="sidebar-heading">
-      <h2>Sessions</h2>
-      <span id="session-count"></span>
+    <div class="sidebar-header">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu" aria-controls="site-menu" aria-expanded="true">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
+      <a class="brand" href="#">Adventure Stenographer</a>
     </div>
-    <nav id="sessions" aria-label="Saved sessions"></nav>
-    <p id="empty-sessions" class="muted">Your saved transcripts will appear here.</p>
-    <nav class="workspace-nav" aria-label="Workspace">
-      <a id="queue-link" href="#queue" hidden>Transcription queue <span id="queue-count"></span></a>
+    <nav id="site-menu" class="workspace-nav" aria-label="Menu">
+      <details id="session-menu" open>
+        <summary>Sessions <span id="session-count"></span></summary>
+        <div id="sessions" aria-label="Saved sessions"></div>
+        <p id="empty-sessions" class="muted">Your saved transcripts will appear here.</p>
+        <button id="more-sessions" class="menu-more" type="button" aria-controls="sessions" aria-expanded="false" hidden></button>
+      </details>
+      <a id="queue-link" href="#queue" hidden>The Queue <span id="queue-count"></span></a>
       <a href="#characters">Characters</a>
-      <a id="trash-link" href="#trash" hidden>Trash</a>
-      <a id="ai-link" href="#ai" hidden>AI jobs</a>
-      <a id="review-link" href="#review" hidden>Review</a>
-      <a id="dm-notes-link" href="#notes" hidden>DM notes</a>
-      <a id="world-link" href="#world" hidden>World</a>
-      <a id="timeline-link" href="#timeline" hidden>Timeline</a>
+      <a href="#world">World</a>
     </nav>
   </aside>
   <div class="workspace">
-    <header class="topbar">
-      <span id="location">Session library</span>
-    </header>
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
       <section id="library-view" aria-labelledby="library-title" hidden>
@@ -50,8 +38,6 @@
       <section id="upload-view" aria-labelledby="upload-title">
         <div class="page-heading">
           <h1 id="upload-title">Upload a recording</h1>
-          <p>Upload your recording, then click Transcribe in the queue when you’re ready.</p>
-          <p id="wav-compression" class="muted" hidden></p>
         </div>
         <form class="card audio-form" id="audio-form">
           <div class="audio-drop" id="audio-drop">
@@ -59,10 +45,9 @@
             <label class="secondary file-button" for="audio-file">Choose audio</label>
             <input id="audio-file" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" class="sr-only">
           </div>
-          <div class="filters">
-            <label for="audio-speakers">Speaker count <input id="audio-speakers" type="number" min="1" max="100" step="1" placeholder="Auto"></label>
-            <label for="audio-profile">Processing profile <select id="audio-profile"><option value="gpu">GPU · Large v3</option><option value="cpu">CPU · Small</option></select></label>
-          </div>
+          <label for="audio-title">Title (optional)
+            <input id="audio-title" type="text" maxlength="160">
+          </label>
           <button class="primary" id="queue-audio" type="submit" disabled>Upload to queue</button>
           <div class="upload-meter" id="upload-meter" hidden>
             <div class="upload-meter-caption">
@@ -75,8 +60,9 @@
       </section>
       <section id="queue-view" aria-labelledby="queue-title" hidden>
         <div class="page-heading">
-          <h1 id="queue-title">Transcription queue</h1>
-          <p>Uploads wait here until you click Transcribe. Started jobs continue on Wintermute.</p>
+          <h1 id="queue-title">The Queue</h1>
+          <p>New uploads start automatically when the transcription queue has room. The transcript opens as soon as it is saved.</p>
+          <p id="queue-analysis-paused" class="muted" role="status" hidden>Codex analysis is paused. Transcription continues on Wintermute.</p>
           <a class="primary action" href="#upload">Upload audio</a>
         </div>
         <div id="job-list" class="records"></div>
@@ -93,87 +79,82 @@
         </form>
         <div id="character-list" class="records separated"></div>
       </section>
-      <section id="trash-view" aria-labelledby="trash-title" hidden>
-        <div class="page-heading"><h1 id="trash-title">Trash</h1><p>Restore a session with its transcript and character assignments.</p></div>
-        <div id="trash-list" class="records"></div>
-      </section>
-      <section id="ai-view" aria-labelledby="ai-title" hidden>
-        <div class="page-heading"><h1 id="ai-title" tabindex="-1">AI jobs</h1></div>
-        <div id="ai-content" class="records"></div>
-      </section>
-      <section id="notes-view" aria-labelledby="notes-title" hidden>
-        <div class="page-heading"><h1 id="notes-title" tabindex="-1">DM notes</h1></div>
-        <div id="notes-content" class="records"></div>
-      </section>
-      <section id="review-view" aria-labelledby="review-title" hidden>
-        <div class="page-heading"><h1 id="review-title" tabindex="-1">Review</h1></div>
-        <div id="review-content" class="records"></div>
-      </section>
-      <section id="world-setup-view" aria-labelledby="world-setup-title" hidden>
-        <div class="page-heading"><h1 id="world-setup-title" tabindex="-1">World setup</h1></div>
-        <div id="world-setup-content" class="records"></div>
-      </section>
-      <section id="timeline-view" aria-labelledby="timeline-title" hidden>
-        <div class="page-heading"><h1 id="timeline-title" tabindex="-1">Timeline</h1></div>
-        <div id="timeline-content" class="records"></div>
-      </section>
       <section id="world-view" aria-labelledby="world-title" hidden>
         <div class="page-heading"><h1 id="world-title">World</h1></div>
-        <div id="world-content" class="records"></div>
+        <p class="muted">The World explorer is being rebuilt.</p>
       </section>
       <section id="transcript-view" aria-labelledby="transcript-title" hidden>
         <div class="page-heading">
           <h1 id="transcript-title" tabindex="-1"></h1>
           <p id="transcript-meta"></p>
           <div class="toolbar transcript-actions">
-            <button id="map-speakers" class="secondary" type="button">Assign speakers</button>
-            <button id="ai-clean-transcript" class="secondary" type="button" hidden>Clean transcript with AI</button>
-            <button id="ai-analyze-world" class="secondary" type="button" hidden>Analyze session for World</button>
-            <button id="ai-review-lines" class="secondary" type="button" aria-pressed="false" hidden></button>
-            <button id="trash-session" class="subtle danger" type="button">Move to Trash</button>
+            <a id="download-transcript" class="secondary action" download>Download transcript.txt</a>
+            <a id="analysis-link" class="secondary action">Session analysis</a>
+            <a id="transcript-link" class="secondary action" hidden>Back to transcript</a>
+            <button id="edit-session-title" class="secondary" type="button">Edit session title</button>
           </div>
         </div>
-        <section class="card recording-player" aria-labelledby="recording-title">
-          <h2 id="recording-title">Session recording</h2>
-          <div id="player-controls" hidden>
-            <audio id="recording" controls preload="metadata"></audio>
-            <div class="toolbar playback-options">
-              <label for="playback-speed">Speed</label>
-              <select id="playback-speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-              <label class="check"><input id="play-line" type="checkbox"> Play only the selected line</label>
+        <section id="analysis-panel" class="card separated" aria-labelledby="analysis-title" hidden>
+          <h2 id="analysis-title" tabindex="-1">Session analysis</h2>
+          <p id="analysis-status" class="muted" role="status"></p>
+          <div id="analysis-controls" class="toolbar"></div>
+          <div id="analysis-result" hidden>
+            <label for="analysis-section">Section</label>
+            <select id="analysis-section"></select>
+            <div id="analysis-content" class="analysis-content"></div>
+            <details class="separated">
+              <summary>Output files</summary>
+              <ul id="analysis-files"></ul>
+            </details>
+          </div>
+        </section>
+        <div id="transcript-workshop">
+          <section class="card recording-player" aria-labelledby="recording-title">
+            <h2 id="recording-title">Session recording</h2>
+            <div id="player-controls" hidden>
+              <audio id="recording" controls preload="metadata"></audio>
+              <div class="toolbar playback-options">
+                <label for="playback-speed">Speed</label>
+                <select id="playback-speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+                <label class="check"><input id="play-line" type="checkbox"> Play only the selected line</label>
+              </div>
             </div>
+            <div id="audio-unavailable" hidden>
+              <p id="audio-unavailable-message" class="muted">Attach the original recording to play audio from transcript timestamps.</p>
+              <label id="attach-label" class="secondary file-button" for="attach-file">Attach recording</label>
+              <input id="attach-file" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" class="sr-only">
+            </div>
+          </section>
+          <div class="filters transcript-filters">
+            <label for="search">Search transcript
+              <input id="search" type="search" placeholder="Search dialogue">
+            </label>
+            <form id="jump-form">
+              <label for="jump-time">Jump to timestamp</label>
+              <div class="toolbar">
+                <input id="jump-time" placeholder="HH:MM:SS" size="12" required>
+                <button class="secondary" type="submit">Jump</button>
+              </div>
+            </form>
           </div>
-          <div id="audio-unavailable" hidden>
-            <p id="audio-unavailable-message" class="muted">Attach the original recording to play audio from transcript timestamps.</p>
-            <label id="attach-label" class="secondary file-button" for="attach-file">Attach recording</label>
-            <input id="attach-file" type="file" accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" class="sr-only">
-          </div>
-        </section>
-        <section id="speaker-mappings" class="card separated" aria-labelledby="speaker-map-title" hidden>
-          <h2 id="speaker-map-title">Session speaker defaults</h2>
-          <p class="muted">Set a default character for a detected voice. Individual lines can override it.</p>
-          <div id="mapping-list" class="records"></div>
-        </section>
-        <div class="filters">
-          <label for="search">Search transcript
-            <input id="search" type="search" placeholder="Search dialogue">
-          </label>
-          <label for="speakers">Speaker
-            <select id="speakers"></select>
-          </label>
-          <label for="character-filter">Character
-            <select id="character-filter"></select>
-          </label>
+          <p id="match-count" class="muted match-count" role="status"></p>
+          <div id="transcript-lines" class="lines transcript"></div>
+          <button id="more" class="secondary more" type="button" hidden>Show more</button>
         </div>
-        <form id="jump-form" class="toolbar separated">
-          <label for="jump-time">Jump to timestamp</label>
-          <input id="jump-time" placeholder="HH:MM:SS" size="12" required>
-          <button class="secondary" type="submit">Jump</button>
-        </form>
-        <p id="match-count" class="muted match-count" role="status"></p>
-        <div id="transcript-lines" class="lines transcript"></div>
-        <button id="more" class="secondary more" type="button" hidden>Show more</button>
       </section>
+      <dialog id="session-title-editor" aria-labelledby="session-title-editor-label">
+        <form id="session-title-form">
+          <h2 id="session-title-editor-label">Edit session title</h2>
+          <label for="session-title-input">Session title</label>
+          <input id="session-title-input" type="text" maxlength="160">
+          <p id="session-title-default" class="muted"></p>
+          <p id="session-title-error" class="muted" role="status" hidden></p>
+          <div class="toolbar">
+            <button id="save-session-title" class="primary" type="submit">Save title</button>
+            <button id="cancel-session-title" class="secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="dialogue-editor" aria-labelledby="edit-title">
         <form id="dialogue-form">
           <h2 id="edit-title">Edit dialogue</h2>

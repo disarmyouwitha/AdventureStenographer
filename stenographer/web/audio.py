@@ -1,8 +1,10 @@
 """Private original recordings and byte ranges for the transcript player."""
 
 import hashlib
+import json
 from pathlib import Path
 import re
+from subprocess import DEVNULL, PIPE, SubprocessError, run
 from uuid import uuid4
 
 from .library import require_id
@@ -14,12 +16,48 @@ AUDIO_TYPES = {
     ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aac": "audio/aac",
 }
 
+# ffprobe detects the container from the bytes and opens only these demuxers.
+AUDIO_FORMATS = {
+    ".mp3": ("mp3", "mp3"), ".wav": ("wav", None), ".w64": ("w64", None),
+    ".m4a": ("mov", None), ".flac": ("flac", "flac"), ".ogg": ("ogg", None),
+    ".opus": ("ogg", "opus"), ".aac": ("aac", "aac"),
+}
 
-def audio_filename(filename):
+
+class InvalidAudio(PackageError):
+    pass
+
+
+def validate_audio(path, extension):
+    container, codec = AUDIO_FORMATS[extension]
+    message = f"The upload is not a readable {extension[1:].upper()} audio file. Export it again and retry."
+    try:
+        probe = run([
+            "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", container,
+            "-probesize", "1048576", "-analyzeduration", "3000000", "-max_streams", "32",
+            "-read_intervals", "%+#64", "-count_packets",
+            "-show_entries", "stream=codec_name,codec_type,nb_read_packets:stream_disposition=attached_pic",
+            "-of", "json", str(path.resolve()),
+        ], check=True, stdin=DEVNULL, stdout=PIPE, stderr=DEVNULL, timeout=15)
+        streams = json.loads(probe.stdout)["streams"]
+        audio = next(stream for stream in streams if stream.get("codec_type") == "audio")
+        packets = int(audio.get("nb_read_packets", 0))
+    except (SubprocessError, ValueError, KeyError, StopIteration) as error:
+        raise InvalidAudio(message) from error
+    if (audio.get("codec_name") in (None, "unknown") or (codec and audio["codec_name"] != codec)
+            or packets < 1 or any(stream.get("codec_type") != "audio"
+                                  and not stream.get("disposition", {}).get("attached_pic") for stream in streams)):
+        raise InvalidAudio(message)
+
+
+def audio_filename(filename, *, allow_wave64=False):
     filename = Path(filename.replace(chr(92), "/")).name.strip()
+    filename = re.sub(r"(?:\.compressed)+\.", ".", filename, flags=re.IGNORECASE)
     extension = Path(filename).suffix.lower()
-    if extension not in AUDIO_TYPES or not Path(filename).stem.strip():
-        raise PackageError("Choose MP3, WAV, M4A, FLAC, OGG, Opus, or AAC audio.")
+    supported = extension in AUDIO_TYPES or (allow_wave64 and extension == ".w64")
+    if not supported or not Path(filename).stem.strip():
+        wave64 = ", W64" if allow_wave64 else ""
+        raise PackageError(f"Choose MP3, WAV{wave64}, M4A, FLAC, OGG, Opus, or AAC audio.")
     if any(ord(char) < 32 or 127 <= ord(char) <= 159 for char in filename):
         raise PackageError("The audio filename contains an invalid character.")
     # Keep Linux filenames under 255 bytes even when the title is Unicode.
@@ -27,7 +65,7 @@ def audio_filename(filename):
     return stem + extension
 
 
-def receive_audio(stream, length, destination):
+def receive_audio(stream, length, destination, *, expected_digest=None):
     remaining = length
     digest = hashlib.sha256()
     # Publish the original only after receiving the full upload.
@@ -41,11 +79,15 @@ def receive_audio(stream, length, destination):
                 output.write(chunk)
                 digest.update(chunk)
                 remaining -= len(chunk)
+        checksum = digest.hexdigest()
+        if expected_digest is not None and checksum != expected_digest:
+            raise PackageError("That file doesn’t match the original recording for this session.")
+        validate_audio(partial, destination.suffix)
         partial.rename(destination)
     except (OSError, PackageError):
         partial.unlink(missing_ok=True)
         raise
-    return digest.hexdigest()
+    return checksum
 
 
 def attach_audio(library, directory, session_id, stream, length, filename):
@@ -55,9 +97,7 @@ def attach_audio(library, directory, session_id, stream, length, filename):
     folder.mkdir(mode=0o700)
     destination = folder / filename
     try:
-        digest = receive_audio(stream, length, destination)
-        if digest != expected:
-            raise PackageError("That file doesn’t match the original recording for this session.")
+        digest = receive_audio(stream, length, destination, expected_digest=expected)
         library.register_recording(digest, folder.name, filename)
     except Exception:
         destination.unlink(missing_ok=True)

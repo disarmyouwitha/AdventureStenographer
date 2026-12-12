@@ -1,11 +1,12 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const state = { sessions: [], characters: [], trash: [], jobs: [], active: null, transcript: null, page: 120, view: "upload" };
+const state = { sessions: [], characters: [], jobs: [], analyses: [], active: null, transcript: null, page: 120, view: "upload" };
 let sessionSequence = 0;
 
 async function api(path, options) {
   const response = await fetch(path, options);
+  if (response.status === 401) location.reload();
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Adventure Stenographer could not complete the request.");
   return data;
@@ -22,50 +23,128 @@ async function refreshLibrary() {
   const data = await api("/api/library");
   state.sessions = data.sessions;
   state.characters = data.characters;
-  state.trash = data.trash;
-  const compression = byId("wav-compression");
-  compression.hidden = !data.wav_mp3_kbps;
-  compression.textContent = data.wav_mp3_kbps
-    ? `We convert WAV uploads to ${data.wav_mp3_kbps} kbps MP3 before transcription. Keep the original on your device.` : "";
-  state.aiEnabled = Boolean(data.ai_enabled);
-  state.aiTasks = data.ai_tasks ?? [];
-  state.aiProvider = data.ai_provider;
-  byId("ai-link").hidden = !state.aiEnabled;
-  state.worldEnabled = Boolean(data.world_enabled);
-  state.worldSetupEnabled = Boolean(data.world_setup_enabled);
-  state.reviewEnabled = data.review_enabled ?? state.worldEnabled;
-  state.notesEnabled = Boolean(data.dm_notes_enabled);
+  state.analysisEnabled = data.analysis_enabled;
+  const bitrate = data.wav_mp3_kbps;
+  byId("audio-file").accept = ".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" + (bitrate ? ",.w64" : "");
+  state.compressionFormat = bitrate ? `${bitrate} kbps${bitrate === 48 ? " mono" : ""} MP3` : "";
   state.operatorEnabled = data.operator_enabled !== false;
-  byId("world-link").hidden = !state.worldEnabled;
-  byId("timeline-link").hidden = !state.worldEnabled;
-  byId("review-link").hidden = !state.reviewEnabled;
-  byId("dm-notes-link").hidden = !state.notesEnabled;
-  for (const control of ["queue-link", "trash-link", "trash-session", "attach-label", "attach-file"]) {
+  for (const control of ["queue-link", "attach-label", "attach-file"]) {
     byId(control).hidden = !state.operatorEnabled;
   }
   byId("audio-unavailable-message").textContent = state.operatorEnabled
     ? "Attach the original recording to play audio from transcript timestamps."
     : "The original recording is unavailable.";
   byId("library-instructions").textContent = state.sessions.length
-    ? "Select a saved session from the sidebar."
+    ? "Select a saved session from the menu."
     : "No sessions have been saved yet.";
   renderNavigation();
   renderCharacters();
-  renderTrash();
 }
 
+
+const menuToggle = byId("menu-toggle");
+menuToggle.addEventListener("click", () => {
+  const menu = byId("site-menu");
+  menu.hidden = !menu.hidden;
+  menuToggle.setAttribute("aria-expanded", String(!menu.hidden));
+});
+
+const recentSessionCount = 5;
+let showAllSessions = false;
+byId("more-sessions").addEventListener("click", () => {
+  showAllSessions = !showAllSessions;
+  renderNavigation();
+});
+
 function renderNavigation() {
-  const links = state.sessions.map((session) => {
+  const sessions = showAllSessions ? state.sessions : state.sessions.slice(0, recentSessionCount);
+  const links = sessions.map((session) => {
     const link = document.createElement("a");
     link.href = `#session=${encodeURIComponent(session.id)}`;
-    link.textContent = session.title;
+    const heading = document.createElement("span");
+    heading.className = "session-nav-heading";
+    heading.textContent = session.session_number ? `Session ${session.session_number}` : session.title;
+    link.append(heading);
+    if (session.recorded_on) {
+      const date = document.createElement("time");
+      date.dateTime = session.recorded_on;
+      date.textContent = recordingDate(session.recorded_on);
+      heading.append(date);
+    }
+    if (session.session_title) {
+      const title = document.createElement("span");
+      title.className = "session-nav-title";
+      title.textContent = session.session_title;
+      link.append(title);
+    }
     if (session.id === state.active) link.setAttribute("aria-current", "page");
     return link;
   });
   byId("sessions").replaceChildren(...links);
   byId("session-count").textContent = state.sessions.length ? String(state.sessions.length) : "";
   byId("empty-sessions").hidden = Boolean(state.sessions.length);
+  const more = byId("more-sessions");
+  more.hidden = state.sessions.length <= recentSessionCount;
+  more.textContent = showAllSessions ? "Show recent sessions" : "Show all sessions";
+  more.setAttribute("aria-expanded", String(showAllSessions));
 }
+
+function sessionHeading(session, fallback) {
+  if (!session.session_number) return session.session_title || fallback;
+  const number = `Session ${session.session_number}`;
+  return session.session_title ? `${number} · ${session.session_title}` : number;
+}
+
+const recordingDateFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+});
+
+function recordingDate(value) {
+  return recordingDateFormat.format(new Date(value));
+}
+
+const titleEditor = byId("session-title-editor");
+let editingTitle;
+byId("edit-session-title").addEventListener("click", () => {
+  editingTitle = state.transcript;
+  if (!editingTitle) return;
+  byId("session-title-input").value = editingTitle.session_title || "";
+  byId("session-title-default").textContent = editingTitle.catalog_title
+    ? `Leave blank to restore the Spotify title, “${editingTitle.catalog_title}”.` : "Leave blank to clear the custom title.";
+  byId("session-title-error").hidden = true;
+  titleEditor.showModal();
+  byId("session-title-input").focus();
+});
+byId("cancel-session-title").addEventListener("click", () => titleEditor.close());
+byId("session-title-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const transcript = editingTitle;
+  const button = byId("save-session-title");
+  const errorMessage = byId("session-title-error");
+  button.disabled = true;
+  errorMessage.hidden = true;
+  try {
+    const updated = await post("/api/session-title", {
+      session_id: transcript.id,
+      title: byId("session-title-input").value,
+      previous: transcript.title_override,
+    });
+    Object.assign(transcript, updated);
+    const session = state.sessions.find(item => item.id === transcript.id);
+    if (session) Object.assign(session, updated);
+    if (state.transcript === transcript) {
+      byId("transcript-title").textContent = sessionHeading(transcript, transcript.title);
+      notice("Session title saved.");
+    }
+    renderNavigation();
+    titleEditor.close();
+  } catch (error) {
+    errorMessage.textContent = error.message;
+    errorMessage.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
 
 function showView(view) {
   sessionSequence++;
@@ -77,11 +156,10 @@ function showView(view) {
 }
 
 function setView(view) {
-  const labels = { library: "Session library", upload: "Upload audio", queue: "Transcription queue", characters: "Characters",
-    trash: "Trash", transcript: "Transcript", ai: "AI jobs", review: "Review", notes: "DM notes", timeline: "Timeline", world: "World", "world-setup": "World setup" };
   state.view = view;
-  for (const name of Object.keys(labels)) byId(`${name}-view`).hidden = name !== view;
-  byId("location").textContent = labels[view];
+  for (const name of ["library", "upload", "queue", "characters", "transcript", "world"]) {
+    byId(`${name}-view`).hidden = name !== view;
+  }
 }
 
 function timestamp(milliseconds) {
@@ -89,10 +167,6 @@ function timestamp(milliseconds) {
   const minute = Math.floor(seconds / 60) % 60;
   const hour = Math.floor(seconds / 3600);
   return [hour, minute, seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
-}
-
-function speakerName(speaker) {
-  return speaker ? speaker.replace(/^SPEAKER_(\d+)$/, "Speaker $1") : "Unknown speaker";
 }
 
 function transcriptLine(segment) {
@@ -109,15 +183,9 @@ function transcriptLine(segment) {
   time.textContent = timestamp(segment.start_ms);
   if (segment.end_ms !== undefined) time.title = `Ends at ${timestamp(segment.end_ms)}`;
   const details = document.createElement("div");
-  const speaker = document.createElement("strong");
-  const character = characterName(segmentCharacter(segment));
-  const player = state.transcript.speaker_players?.[segment.speaker];
-  const names = [character, player].filter(Boolean);
-  speaker.textContent = speakerName(segment.speaker) + (names.length ? ` (${names.join(" · ")})` : "");
-  speaker.classList.toggle("unknown", !segment.speaker);
   const text = document.createElement("p");
   text.textContent = segment.text.trim();
-  details.append(speaker, text);
+  details.append(text);
   const lineActions = document.createElement("div");
   lineActions.className = "toolbar line-actions";
   const edit = document.createElement("button");
@@ -127,15 +195,7 @@ function transcriptLine(segment) {
   edit.setAttribute("aria-label", `Edit dialogue at ${time.textContent}`);
   edit.addEventListener("click", () => editDialogue(segment));
   lineActions.append(edit);
-  if (state.characters.length) {
-    const inherited = assignment("speaker", segment.speaker).character_id;
-    const options = characterSelect("segment", segment.id,
-      inherited ? `Use speaker default · ${characterName(inherited)}` : "Unassigned");
-    options.setAttribute("aria-label", `Character at ${time.textContent}`);
-    lineActions.append(options);
-  }
   details.append(lineActions);
-  for (const suggestion of transcriptReview(segment)) details.append(inlineAIReview(segment, suggestion));
   row.append(time, details);
   return row;
 }
@@ -143,22 +203,7 @@ function transcriptLine(segment) {
 function renderTranscript() {
   if (!state.transcript) return;
   const query = byId("search").value.trim().toLocaleLowerCase();
-  const speakerOption = byId("speakers").selectedOptions[0];
-  const filter = speakerOption.dataset.speaker;
-  const characterFilter = byId("character-filter").value;
-  const reviewButton = byId("ai-review-lines");
-  const count = state.transcript.ai_review?.length || 0;
-  reviewButton.hidden = !count && !state.reviewOnly;
-  reviewButton.textContent = state.reviewOnly ? "Show full transcript" : `Review suggestions (${count})`;
-  reviewButton.setAttribute("aria-pressed", String(Boolean(state.reviewOnly)));
-  const segments = state.transcript.segments.filter((segment) => (
-    (!state.reviewOnly || transcriptReview(segment).length > 0)
-    &&
-    (filter === undefined || (segment.speaker || "") === filter)
-    && (!characterFilter || segmentCharacter(segment) === characterFilter)
-    && (!query || segment.text.toLocaleLowerCase().includes(query)
-      || characterName(segmentCharacter(segment)).toLocaleLowerCase().includes(query))
-  ));
+  const segments = state.transcript.segments.filter((segment) => segment.text.toLocaleLowerCase().includes(query));
   const offset = Math.min(state.offset || 0, Math.max(0, Math.floor((segments.length - 1) / 120) * 120));
   const shown = Math.min(segments.length, offset + state.page);
   byId("match-count").textContent = !segments.length
@@ -169,44 +214,45 @@ function renderTranscript() {
   byId("more").hidden = shown >= segments.length;
 }
 
-async function openSession(id, citation) {
+async function openSession(id, citation, analysisView) {
   const sequence = ++sessionSequence;
   try {
     const transcript = await api(`/api/sessions/${encodeURIComponent(id)}`);
     if (sequence !== sessionSequence) return;
     state.active = id;
     state.transcript = transcript;
-    state.reviewOnly = false;
-    indexTranscriptReview();
-    byId("ai-clean-transcript").hidden = state.aiProvider !== "codex";
-    byId("ai-analyze-world").hidden = state.aiProvider !== "codex" || !state.worldEnabled;
+    byId("download-transcript").href = `/api/sessions/${encodeURIComponent(id)}/transcript.txt`;
     state.page = 120;
     const sameRun = citation?.run === transcript.run_id;
     const evidenceIndex = sameRun ? transcript.segments.findIndex(segment => segment.id === citation.line) : -1;
     state.offset = evidenceIndex < 0 ? 0 : Math.floor(evidenceIndex / 120) * 120;
     setView("transcript");
     resetPlayer(transcript.audio_available, id);
-    byId("speaker-mappings").hidden = true;
-    byId("transcript-title").textContent = transcript.title;
-    byId("transcript-meta").textContent = [transcript.model, transcript.language, "Saved transcript"].join(" · ");
+    byId("analysis-link").href = `#session=${encodeURIComponent(id)}&view=analysis`;
+    byId("transcript-link").href = `#session=${encodeURIComponent(id)}`;
+    byId("analysis-panel").hidden = !analysisView;
+    byId("analysis-link").hidden = analysisView || !state.analysisEnabled;
+    byId("transcript-link").hidden = !analysisView;
+    byId("transcript-workshop").hidden = analysisView;
+    state.analysisStatus = null;
+    byId("analysis-result").hidden = true;
+    byId("analysis-controls").replaceChildren();
+    byId("analysis-status").textContent = "";
+    if (analysisView) {
+      byId("analysis-title").focus();
+      refreshAnalysis();
+    }
+    byId("transcript-title").textContent = sessionHeading(transcript, transcript.title);
+    const date = transcript.recorded_on ? recordingDate(transcript.recorded_on) : "";
+    byId("transcript-meta").textContent = [date, transcript.model, transcript.language, "Saved transcript"].filter(Boolean).join(" · ");
     byId("search").value = "";
-    const labels = [...new Set(transcript.segments.map((segment) => segment.speaker || ""))].sort();
-    const options = labels.map((label) => {
-      const option = new Option(speakerName(label));
-      option.dataset.speaker = label;
-      return option;
-    });
-    byId("speakers").replaceChildren(new Option("All speakers"), ...options);
-    byId("character-filter").replaceChildren(new Option("All characters", ""),
-      ...state.characters.map((character) => new Option(character.name, character.id)));
     renderNavigation();
-    renderMappings();
     renderTranscript();
     const cited = evidenceIndex < 0 ? null : byId(`line-${citation.line}`);
     if (cited) {
       cited.tabIndex = -1;
       cited.focus();
-    } else {
+    } else if (!analysisView) {
       byId("transcript-title").focus();
       if (citation) notice("The cited transcript line belongs to an earlier version.", true);
     }
@@ -221,21 +267,9 @@ function navigate() {
   const id = params.get("session");
   if (id) {
     const line = params.get("line");
-    openSession(id, line ? { line, run: params.get("run") } : null);
-  } else if (state.aiEnabled && params.has("ai")) {
-    openAI(params.get("ai"));
-  } else if (state.worldSetupEnabled && route === "world-setup") {
-    openWorldSetup();
-  } else if (state.notesEnabled && params.has("notes")) {
-    openDMNotes(params.get("notes"));
-  } else if (state.reviewEnabled && params.has("review")) {
-    openReview(params);
-  } else if (state.worldEnabled && params.has("timeline")) {
-    openTimeline(params);
-  } else if (state.worldEnabled && params.has("world")) {
-    openWorld(params.get("world"), params.get("through"), params.get("query"));
-  } else if (route === "characters" || (state.operatorEnabled && ["queue", "trash"].includes(route))) {
-    showView(route);
+    openSession(id, line ? { line, run: params.get("run") } : null, params.get("view") === "analysis");
+  } else if (["world", "characters"].includes(route) || (state.operatorEnabled && ["queue", "ai"].includes(route))) {
+    showView(route === "ai" ? "queue" : route);
   } else {
     showView(state.operatorEnabled ? "upload" : "library");
   }
@@ -248,20 +282,7 @@ function resetTranscriptPage() {
   renderTranscript();
 }
 byId("search").addEventListener("input", resetTranscriptPage);
-byId("speakers").addEventListener("change", resetTranscriptPage);
-byId("character-filter").addEventListener("change", resetTranscriptPage);
 byId("more").addEventListener("click", () => { state.page += 120; renderTranscript(); });
-
-byId("ai-review-lines").addEventListener("click", () => {
-  state.reviewOnly = !state.reviewOnly;
-  byId("search").value = "";
-  byId("speakers").selectedIndex = 0;
-  byId("character-filter").value = "";
-  resetTranscriptPage();
-});
-
-byId("ai-clean-transcript").addEventListener("click", event => queueSessionAI("proofread", event.currentTarget));
-byId("ai-analyze-world").addEventListener("click", event => queueSessionAI("extract", event.currentTarget));
 
 function post(path, data) {
   return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
@@ -317,10 +338,179 @@ function sessionLink(id, label) {
   return link;
 }
 
+const analysisStates = {
+  available: "Ready for analysis",
+  queued: "Waiting for Codex",
+  paused: "Codex analysis paused",
+  analyzing: "Codex analyzing",
+  validating: "Checking analysis files",
+  retrying: "Analysis failed · retry scheduled",
+  failed: "Analysis failed",
+  completed: "Analysis ready",
+  unavailable: "Analysis unavailable",
+};
+
+const analysisSections = [
+  ["session.md", "Session recap"], ["characters.json", "Characters"], ["world.json", "World"],
+  ["relationships.json", "Relationships"], ["events.json", "Events"], ["threads.json", "Threads"],
+  ["lexicon.json", "Lexicon"], ["unresolved.json", "Unresolved questions"],
+];
+
+function analysisLink(id, label) {
+  const link = sessionLink(id, label);
+  link.hash += "&view=analysis";
+  return link;
+}
+
+function requestAnalysis(id, runId) {
+  return post("/api/analysis", { id, run_id: runId });
+}
+
+function analysisFile(id, filename) {
+  return `/api/sessions/${encodeURIComponent(id)}/analysis/${encodeURIComponent(filename)}`;
+}
+
+function writeEvidence(container, text, transcript, segmentIds) {
+  const uuid = /\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/gi;
+  const parts = text.split(uuid);
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index];
+    if (index % 2 && segmentIds.has(part)) {
+      const reference = document.createElement("a");
+      reference.href = "#" + new URLSearchParams({ session: transcript.id, run: transcript.run_id, line: part });
+      reference.textContent = part;
+      reference.title = "Jump to evidence in the transcript";
+      container.append(reference);
+    } else {
+      container.append(part);
+    }
+  }
+}
+
+function renderRecap(text, transcript, segmentIds) {
+  const content = document.createDocumentFragment();
+  let list;
+  for (const line of text.split("\n")) {
+    if (!line.trim()) {
+      list = undefined;
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
+    const node = document.createElement(heading ? (heading[1].length < 3 ? "h3" : "h4") : bullet ? "li" : "p");
+    writeEvidence(node, (heading?.[2] ?? bullet?.[1] ?? line).replace(/\*\*([^*]+)\*\*|\x60([^\x60]+)\x60/g, "$1$2"),
+      transcript, segmentIds);
+    if (bullet) {
+      if (!list) {
+        list = document.createElement("ul");
+        content.append(list);
+      }
+      list.append(node);
+    } else {
+      list = undefined;
+      content.append(node);
+    }
+  }
+  return content;
+}
+
+function renderAnalysisRecords(data, transcript, segmentIds) {
+  const content = document.createDocumentFragment();
+  const render = (value, parent) => {
+    if (value === null || typeof value !== "object") {
+      writeEvidence(parent, typeof value === "string" ? value : JSON.stringify(value), transcript, segmentIds);
+      return;
+    }
+    const collection = document.createElement(Array.isArray(value) ? "ul" : "dl");
+    if (!Object.keys(value).length) {
+      parent.append("None recorded.");
+      return;
+    }
+    for (const [key, item] of Object.entries(value)) {
+      const node = document.createElement(Array.isArray(value) ? "li" : "dd");
+      if (!Array.isArray(value)) {
+        const label = document.createElement("dt");
+        label.textContent = key.replaceAll("_", " ");
+        collection.append(label);
+      }
+      render(item, node);
+      collection.append(node);
+    }
+    parent.append(collection);
+  };
+  render(data, content);
+  return content;
+}
+
+let analysisSectionSequence = 0;
+async function loadAnalysisSection() {
+  const selection = ++analysisSectionSequence;
+  const transcript = state.transcript;
+  const filename = byId("analysis-section").value;
+  const content = byId("analysis-content");
+  const current = () => state.transcript === transcript && selection === analysisSectionSequence;
+  content.replaceChildren(empty("Loading analysis…"));
+  try {
+    const response = await fetch(analysisFile(transcript.id, filename));
+    if (!response.ok) throw new Error("This analysis section could not be loaded.");
+    const segmentIds = new Set(transcript.segments.map((segment) => segment.id));
+    const rendered = filename === "session.md"
+      ? renderRecap(await response.text(), transcript, segmentIds)
+      : renderAnalysisRecords(await response.json(), transcript, segmentIds);
+    if (current()) content.replaceChildren(rendered);
+  } catch (error) {
+    if (current()) content.replaceChildren(empty(error.message));
+  }
+}
+byId("analysis-section").addEventListener("change", loadAnalysisSection);
+
+let checkingAnalysis = null;
+async function refreshAnalysis() {
+  const transcript = state.transcript;
+  if (!transcript || byId("analysis-panel").hidden || checkingAnalysis === transcript ||
+      state.analysisStatus === "completed") return;
+  checkingAnalysis = transcript;
+  try {
+    const result = await api(`/api/sessions/${encodeURIComponent(transcript.id)}/analysis`);
+    if (state.transcript !== transcript || result.status === state.analysisStatus) return;
+    state.analysisStatus = result.status;
+    byId("analysis-status").textContent = analysisStates[result.status] || "Analysis unavailable";
+    const controls = byId("analysis-controls");
+    controls.replaceChildren();
+    if (state.operatorEnabled && ["available", "failed"].includes(result.status)) {
+      controls.append(action(result.status === "failed" ? "Retry analysis" : "Run analysis", async () => {
+        await requestAnalysis(transcript.id, transcript.run_id);
+        await refreshAnalysis();
+        await refreshJobs();
+      }));
+    }
+    if (result.status === "completed") {
+      byId("analysis-result").hidden = false;
+      byId("analysis-section").replaceChildren(...analysisSections
+        .filter(([filename]) => result.files.includes(filename))
+        .map(([filename, label]) => new Option(label, filename)));
+      byId("analysis-files").replaceChildren(...result.files.map((filename) => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = analysisFile(transcript.id, filename);
+        link.download = filename;
+        link.textContent = filename;
+        item.append(link);
+        return item;
+      }));
+      loadAnalysisSection();
+    }
+  } catch (error) {
+    if (state.transcript === transcript) byId("analysis-status").textContent = error.message;
+  } finally {
+    if (checkingAnalysis === transcript) checkingAnalysis = null;
+  }
+}
+
 let selectedAudio = null;
 let uploading = false;
 
-function uploadRecording(file, reportProgress, reportSent) {
+function uploadRecording(file, title, reportProgress, reportSent) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.upload.addEventListener("progress", (event) => {
@@ -341,8 +531,8 @@ function uploadRecording(file, reportProgress, reportSent) {
     request.responseType = "json";
     request.setRequestHeader("Content-Type", "application/octet-stream");
     request.setRequestHeader("X-Audio-Name", encodeURIComponent(file.name.toWellFormed()));
-    request.setRequestHeader("X-Speaker-Count", byId("audio-speakers").value);
-    request.setRequestHeader("X-Processing-Profile", byId("audio-profile").value);
+    if (title) request.setRequestHeader("X-Session-Title", encodeURIComponent(title.toWellFormed()));
+    request.setRequestHeader("X-Auto-Transcribe", "1");
     request.send(file);
   });
 }
@@ -387,11 +577,12 @@ byId("audio-form").addEventListener("submit", async (event) => {
   meter.hidden = false;
   notice();
   try {
-    await uploadRecording(selectedAudio, showProgress, () => {
+    await uploadRecording(selectedAudio, byId("audio-title").value, showProgress, () => {
       showProgress(100);
       status.textContent = "Saving to queue…";
     });
     selectedAudio = null;
+    byId("audio-title").value = "";
     byId("audio-name").textContent = "Drop audio here";
     if (state.view === "upload") location.hash = "queue";
     await refreshJobs();
@@ -405,8 +596,12 @@ byId("audio-form").addEventListener("submit", async (event) => {
 });
 
 function renderJobs() {
-  const active = state.jobs.filter((job) => ["uploading", "compressing", "waiting", "queued", "processing"].includes(job.status));
-  byId("queue-count").textContent = active.length ? String(active.length) : "";
+  const activeStages = ["queued", "analyzing", "validating", "retrying"];
+  const active = state.jobs.filter((job) => ["uploading", "compressing", "waiting", "queued", "processing"].includes(job.status)
+    || activeStages.includes(job.analysis)).length
+    + state.analyses.filter((session) => activeStages.includes(session.analysis)).length;
+  byId("queue-count").textContent = active ? String(active) : "";
+  byId("queue-analysis-paused").hidden = !state.analysisPaused;
   const records = state.jobs.map((job) => {
     const controls = [];
     if (job.status === "waiting") {
@@ -416,6 +611,7 @@ function renderJobs() {
       }));
     } else if (job.status === "completed" && state.sessions.some((session) => session.id === job.session_id && session.run_id === job.run_id)) {
       controls.push(sessionLink(job.session_id, "Open transcript"));
+      if (job.analysis) controls.push(...analysisActions(job.session_id, job.run_id, job.analysis));
     } else if (job.status === "failed") {
       controls.push(action(job.run_id ? "Save transcript" : "Retry", async () => {
         await post("/api/jobs/retry", { id: job.id });
@@ -432,9 +628,38 @@ function renderJobs() {
         await refreshJobs();
       }));
     }
-    return record(job.filename, [job.message, job.warning].filter(Boolean).join(" · "), ...controls);
+    if (["completed", "failed"].includes(job.status)) {
+      const remove = action("×", async () => {
+        if (job.status === "failed" &&
+            !window.confirm(`Remove “${job.filename}” and delete its uploaded files?`)) return;
+        await post("/api/jobs/remove", { id: job.id, status: job.status });
+        await refreshJobs();
+      });
+      remove.classList.add("queue-remove");
+      remove.title = "Remove from queue";
+      remove.setAttribute("aria-label", `Remove ${job.filename} from queue`);
+      controls.push(remove);
+    }
+    const message = job.status === "compressing" && state.compressionFormat
+      ? `Converting to ${state.compressionFormat}` : job.message;
+    return record(sessionHeading(job, job.filename),
+      [message, analysisStates[job.analysis], job.warning, job.session_number ? job.filename : ""].filter(Boolean).join(" · "), ...controls);
   });
-  byId("job-list").replaceChildren(...(records.length ? records : [empty("No transcription jobs yet.")]));
+  for (const session of state.analyses) {
+    records.push(record(session.title, analysisStates[session.analysis],
+      sessionLink(session.id, "Open transcript"), ...analysisActions(session.id, session.run_id, session.analysis)));
+  }
+  byId("job-list").replaceChildren(...(records.length ? records : [empty("No jobs yet.")]));
+}
+
+function analysisActions(id, runId, status) {
+  if (["available", "failed"].includes(status)) {
+    return [action(status === "failed" ? "Retry analysis" : "Run analysis", async () => {
+      await requestAnalysis(id, runId);
+      await refreshJobs();
+    })];
+  }
+  return [analysisLink(id, status === "completed" ? "Open analysis" : "Analysis details")];
 }
 
 let checkingJobs = false;
@@ -443,10 +668,13 @@ async function refreshJobs() {
   if (checkingJobs) return;
   checkingJobs = true;
   try {
-    const { jobs } = await api("/api/jobs");
-    if (JSON.stringify(jobs) === JSON.stringify(state.jobs)) return;
+    const { jobs, analyses, analysis_paused: paused } = await api("/api/jobs");
+    if (JSON.stringify(jobs) === JSON.stringify(state.jobs) &&
+        JSON.stringify(analyses) === JSON.stringify(state.analyses) && paused === state.analysisPaused) return;
     const previous = new Set(state.jobs.filter((job) => job.status === "completed").map((job) => job.id));
     state.jobs = jobs;
+    state.analyses = analyses;
+    state.analysisPaused = paused;
     if (jobs.some((job) => job.status === "completed" && !previous.has(job.id))) await refreshLibrary();
     renderJobs();
   } finally {
@@ -479,91 +707,6 @@ byId("character-form").addEventListener("submit", async (event) => {
     setEditedCharacter();
     await refreshLibrary();
     notice("Character saved.");
-  } catch (error) { notice(error.message, true); }
-  finally { button.disabled = false; }
-});
-
-function assignment(scope, target) {
-  return state.transcript?.assignments.find((entry) => entry.scope === scope && entry.target === target)
-    || { character_id: null, revision: 0 };
-}
-
-function characterName(id) {
-  return state.characters.find((character) => character.id === id)?.name || "";
-}
-
-function segmentCharacter(segment) {
-  return assignment("segment", segment.id).character_id || assignment("speaker", segment.speaker).character_id;
-}
-
-function characterSelect(scope, target, fallback) {
-  const select = document.createElement("select");
-  select.className = "character-select";
-  const original = assignment(scope, target);
-  select.append(new Option(fallback, ""), ...state.characters.map((character) => new Option(character.name, character.id)));
-  select.value = original.character_id || "";
-  select.addEventListener("change", async () => {
-    const transcript = state.transcript;
-    select.disabled = true;
-    try {
-      const updated = await post("/api/assignments", { session_id: transcript.id, scope, target,
-        revision: original.revision, character_id: select.value || null });
-      if (state.transcript !== transcript) return;
-      transcript.assignments = transcript.assignments.filter((entry) => !(entry.scope === scope && entry.target === target));
-      transcript.assignments.push(updated);
-      renderMappings();
-      renderTranscript();
-      notice("Character assignment saved.");
-    } catch (error) {
-      select.value = original.character_id || "";
-      notice(error.message, true);
-    } finally { select.disabled = false; }
-  });
-  return select;
-}
-
-function renderMappings() {
-  const counts = new Map();
-  for (const line of state.transcript.segments) {
-    if (line.speaker) counts.set(line.speaker, (counts.get(line.speaker) || 0) + 1);
-  }
-  const records = [...counts.entries()].sort().map(([speaker, count]) => {
-    const select = characterSelect("speaker", speaker, "Unassigned");
-    select.setAttribute("aria-label", `Default character for ${speakerName(speaker)}`);
-    return record(speakerName(speaker), `${count} lines`, select);
-  });
-  byId("mapping-list").replaceChildren(...(!state.characters.length ? [empty("Add a character from the sidebar first.")]
-    : records.length ? records : [empty("This run has no detected speakers. Assign characters on individual lines.")]));
-}
-
-byId("map-speakers").addEventListener("click", () => {
-  const panel = byId("speaker-mappings");
-  panel.hidden = !panel.hidden;
-});
-
-function renderTrash() {
-  const records = state.trash.map((item) => record(item.title, new Date(item.trashed_at).toLocaleString(),
-    action("Restore", async () => {
-      const restored = await post("/api/sessions/restore", { id: item.id });
-      await refreshLibrary();
-      renderJobs();
-      location.hash = `session=${encodeURIComponent(restored.session_id)}`;
-      notice("Session restored.");
-    })));
-  byId("trash-list").replaceChildren(...(records.length ? records : [empty("Trash is empty.")]));
-}
-
-byId("trash-session").addEventListener("click", async () => {
-  const session = state.transcript;
-  if (!session) return;
-  const button = byId("trash-session");
-  button.disabled = true;
-  try {
-    await post("/api/sessions/trash", { id: session.id });
-    await refreshLibrary();
-    renderJobs();
-    location.hash = "trash";
-    notice("Session moved to Trash.");
   } catch (error) { notice(error.message, true); }
   finally { button.disabled = false; }
 });
@@ -658,8 +801,6 @@ byId("jump-form").addEventListener("submit", (event) => {
   const found = segments.findIndex((segment) => segment.end_ms >= ms);
   const index = found < 0 ? segments.length - 1 : found;
   byId("search").value = "";
-  byId("speakers").selectedIndex = 0;
-  byId("character-filter").value = "";
   state.page = 120;
   state.offset = Math.floor(index / 120) * 120;
   renderTranscript();
@@ -715,7 +856,6 @@ async function saveDialogueRevision(transcript, segment, text) {
     segment_id: segment.id, revision: segment.revision || 0, text });
   if (state.transcript !== transcript) return;
   Object.assign(segment, saved);
-  await refreshTranscriptReview(transcript);
   renderTranscript();
   notice("Dialogue saved.");
 }
@@ -734,289 +874,9 @@ byId("dialogue-form").addEventListener("submit", async (event) => {
   } finally { save.disabled = false; }
 });
 
-function worldNode(tag, text = "", className = "") {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.textContent = text;
-  return node;
-}
-
-function worldLink(entity) {
-  const link = worldNode("a", entity.name);
-  link.href = `#world=${encodeURIComponent(entity.id)}`;
-  return link;
-}
-
-function worldList(container, title, entries, empty) {
-  container.append(worldNode("h2", title));
-  if (!entries.length) {
-    container.append(worldNode("p", empty, "muted"));
-    return;
-  }
-  const list = worldNode("ul");
-  for (const entry of entries) {
-    const item = worldNode("li");
-    item.append(entry);
-    list.append(item);
-  }
-  container.append(list);
-}
-
-function worldEvidence(source) {
-  const row = worldNode("div");
-  if (source.segment_id) {
-    const link = worldNode("a", `Transcript · ${timestamp(source.start_ms)} · revision ${source.segment_revision}`);
-    link.href = `#${new URLSearchParams({ session: source.session_id, line: source.segment_id, run: source.run_id })}`;
-    row.append(link);
-  }
-  row.append(worldNode("p", source.excerpt));
-  if (source.needs_review) row.append(worldNode("p", "Source changed. Review this evidence.", "muted"));
-  return row;
-}
-
-function eventCorrection(event, roster, item, parent) {
-  const disclosure = worldNode("details");
-  disclosure.append(worldNode("summary", "Correct this event"));
-  const form = worldNode("form", "", "card");
-  const title = worldNode("input");
-  title.value = event.title;
-  title.required = true;
-  title.maxLength = 160;
-  const kind = worldNode("select");
-  for (const name of ["acquisition", "transfer", "loss", "destruction"]) {
-    kind.add(new Option(name, name, false, name === event.kind));
-  }
-  const eventState = worldNode("select");
-  for (const name of ["confirmed", "retracted"]) {
-    eventState.add(new Option(name, name, false, name === event.state));
-  }
-  const from = worldNode("select");
-  const to = worldNode("select");
-  for (const [select, ident] of [[from, event.giver_id], [to, event.recipient_id]]) {
-    select.add(new Option("None", ""));
-    for (const character of roster.characters) select.add(new Option(character.name, character.id));
-    select.value = ident || "";
-  }
-  const reason = worldNode("textarea");
-  reason.required = true;
-  reason.maxLength = 1000;
-  const status = worldNode("p", "", "muted");
-  status.setAttribute("role", "status");
-  const save = worldNode("button", "Save correction", "primary");
-  save.type = "submit";
-  for (const [key, name, field] of [["title", "Title", title], ["type", "Event type", kind],
-    ["state", "State", eventState], ["from", "Previous holder", from], ["to", "Recipient", to], ["reason", "Reason for correction", reason]]) {
-    const wrapper = worldNode("div");
-    const label = worldNode("label", name);
-    field.id = `event-${event.id}-${key}`;
-    label.htmlFor = field.id;
-    wrapper.append(label, field);
-    form.append(wrapper);
-  }
-  disclosure.append(form);
-  const source = replacementEvidence(form, roster, `event-${event.id}`, event);
-  form.append(save, status);
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    save.disabled = true;
-    try {
-      await post("/api/world/events/correct", {
-        id: event.id, revision: event.revision, title: title.value, kind: kind.value, state: eventState.value, item_id: item.id,
-        giver_id: from.value || null, recipient_id: to.value || null, reason: reason.value, ...source(),
-      });
-      if (state.view === "world") {
-        await openWorld(item.id);
-        notice("Correction saved.");
-      }
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      save.disabled = false;
-    }
-  });
-  parent.append(disclosure);
-}
-
-function worldEntityRoute(ident, through = "") {
-  return `#${new URLSearchParams({ world: ident, ...(through ? { through } : {}) })}`;
-}
-
-function worldHistoricalLink(entity, through) {
-  const link = worldLink(entity);
-  link.href = worldEntityRoute(entity.id, through);
-  return link;
-}
-
-function throughSelect(sessions, active) {
-  const select = worldNode("select");
-  select.add(new Option("Present", ""));
-  for (const session of sessions) select.add(new Option(`${session.sequence}. ${session.title}`, session.id));
-  select.value = active || "";
-  return select;
-}
-
-function renderWorldDetail(container, roster, data) {
-  const { entity } = data;
-  byId("world-title").textContent = entity.name;
-  const index = worldNode("a", "Back to World");
-  index.href = "#world";
-  container.append(index);
-  const through = data.through?.id;
-  const relatedLink = (record) => worldHistoricalLink(record, through);
-  if (roster.sessions.length) {
-    const filter = worldNode("div");
-    const label = worldNode("label", "View through session");
-    const select = throughSelect(roster.sessions, through);
-    select.id = "world-through";
-    label.htmlFor = select.id;
-    select.addEventListener("change", () => { location.hash = worldEntityRoute(entity.id, select.value); });
-    filter.append(label, select);
-    container.append(filter);
-  }
-  if (entity.description) container.append(worldNode("p", entity.description));
-  if (data.aliases.length) container.append(worldNode("p", `Also known as ${data.aliases.join(", ")}`, "muted"));
-  if (entity.kind === "character") {
-    worldList(container, "Possessions", data.possessions.map(relatedLink), "No recorded possessions.");
-  }
-  if (data.relationships.length || entity.kind === "character") {
-    const relations = data.relationships.map(relation => {
-      const row = worldNode("div");
-      row.append(relatedLink(relation.other));
-      row.append(worldNode("p", `${relation.predicate.replaceAll("_", " ")} · ${relation.state}`));
-      if (relation.needs_review) row.append(worldNode("p", "Needs review", "muted"));
-      row.append(...relation.evidence.map(worldEvidence));
-      if (relation.revisions.length > 1) {
-        const history = worldNode("details");
-        history.append(worldNode("summary", "Relationship history"));
-        for (const revision of relation.revisions) {
-          const former = roster.records.find(record => record.id === revision.object_id);
-          history.append(worldNode("p", `Revision ${revision.revision} · ${revision.state} · ${former?.name || "Unknown record"} · ${revision.actor} · ${revision.reason}`));
-        }
-        row.append(history);
-      }
-      if (!through) manualWorldRelationship(row, roster, entity, relation);
-      return row;
-    });
-    worldList(container, "Relationships", relations, "No recorded relationships.");
-  }
-  if (!through) {
-    manualWorldAlias(container, roster, entity);
-    manualWorldRelationship(container, roster, entity);
-  }
-  if (entity.kind !== "item") return;
-  const holder = roster.characters.find(character => character.id === data.holder_id);
-  const role = data.through ? "Holder at this point " : "Current holder ";
-  const ownership = worldNode("p", holder ? role : `Ownership ${data.ownership_state}`);
-  if (holder) ownership.append(relatedLink(holder));
-  container.append(ownership);
-  const events = data.events.map(event => {
-    const row = worldNode("article", "", "card");
-    row.append(worldNode("h3", event.title), worldNode("p", `${event.session_title} · ${event.kind} · ${event.state} · revision ${event.revision}`));
-    const from = roster.characters.find(character => character.id === event.giver_id);
-    const to = roster.characters.find(character => character.id === event.recipient_id);
-    for (const [person, label] of [[from, "Previous holder "], [to, "Recipient "]]) {
-      if (!person) continue;
-      const participant = worldNode("p", label);
-      participant.append(relatedLink(person));
-      row.append(participant);
-    }
-    if (event.needs_review) row.append(worldNode("p", "Needs review", "muted"));
-    row.append(...event.evidence.map(worldEvidence));
-    if (event.revisions.length > 1) {
-      const history = worldNode("details");
-      history.append(worldNode("summary", "Revision history"));
-      for (const revision of event.revisions) {
-        history.append(worldNode("p", `Revision ${revision.revision} · ${revision.title} · ${revision.actor} · ${revision.reason}`));
-      }
-      row.append(history);
-    }
-    if (!through) eventCorrection(event, roster, entity, row);
-    return row;
-  });
-  worldList(container, "Ownership history", events, "No ownership events recorded.");
-}
-
-function worldSearch(container, query, result) {
-  const form = worldNode("form", "", "toolbar");
-  const label = worldNode("label", "Search World");
-  const input = worldNode("input");
-  input.type = "search";
-  input.id = "world-search";
-  input.maxLength = 160;
-  input.required = true;
-  input.value = query || "";
-  label.htmlFor = input.id;
-  const search = worldNode("button", "Search", "secondary");
-  search.type = "submit";
-  form.append(label, input, search);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (input.value.trim()) location.hash = `#${new URLSearchParams({ world: "", query: input.value.trim() })}`;
-  });
-  container.append(form);
-  if (!result) return;
-  const reset = worldNode("a", "Back to World");
-  reset.href = "#world";
-  container.append(reset);
-  const records = result.records.map(record => {
-    const row = worldNode("span");
-    row.append(worldLink(record));
-    if (record.alias) row.append(document.createTextNode(` · Alias: ${record.alias}`));
-    return row;
-  });
-  const sessions = result.sessions.map(session => {
-    const link = worldNode("a", session.title);
-    link.href = `#session=${encodeURIComponent(session.id)}`;
-    return link;
-  });
-  worldList(container, "World records", records, "No matching World records.");
-  worldList(container, "Saved sessions", sessions, "No matching saved sessions.");
-  if (result.has_more) container.append(worldNode("p", "Refine your search to see additional results.", "muted"));
-}
-
-async function openWorld(id, through, query) {
-  showView("world");
-  const sequence = sessionSequence;
-  const container = byId("world-content");
-  byId("world-title").textContent = "World";
-  container.replaceChildren();
-  try {
-    const [roster, detail, result] = await Promise.all([
-      api("/api/world"),
-      id ? api(`/api/world/entities/${encodeURIComponent(id)}${through ? `?through=${encodeURIComponent(through)}` : ""}`) : null,
-      !id && query ? api(`/api/world/search?${new URLSearchParams({ q: query })}`) : null,
-    ]);
-    if (sequence !== sessionSequence) return;
-    if (!detail && !result && state.worldSetupEnabled) {
-      const setup = worldNode("a", roster.campaign ? "Manage World setup" : "Set up your campaign");
-      setup.href = "#world-setup";
-      container.append(setup);
-    }
-    if (detail) {
-      renderWorldDetail(container, roster, detail);
-    } else if (roster.campaign) {
-      byId("world-title").textContent = roster.campaign.title;
-      worldSearch(container, query, result);
-      if (result) return;
-      worldList(container, "Characters", roster.characters.map(worldLink), "No characters recorded.");
-      worldList(container, "Items", roster.items.map(worldLink), "No items recorded.");
-      const groups = [
-        ["Locations", new Set(["location"])], ["Factions", new Set(["faction"])],
-        ["Quests, mysteries, and plots", new Set(["quest", "mystery", "plot"])],
-      ];
-      for (const [label, kinds] of groups) {
-        const records = roster.records.filter(record => kinds.has(record.kind));
-        if (records.length) worldList(container, label, records.map(worldLink));
-      }
-      manualWorldEntity(container, roster);
-    } else {
-      container.append(worldNode("p", "This library has no world campaign yet.", "muted"));
-    }
-  } catch (error) {
-    if (sequence === sessionSequence) notice(error.message, true);
-  }
-}
-
 window.addEventListener("hashchange", navigate);
 refreshLibrary().then(() => { navigate(); renderJobs(); return refreshJobs(); }).catch((error) => notice(error.message, true));
-setInterval(() => refreshJobs().catch(() => {}), 3000);
+setInterval(() => {
+  refreshJobs().catch(() => {});
+  refreshAnalysis();
+}, 3000);

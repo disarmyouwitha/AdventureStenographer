@@ -1,20 +1,22 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import hashlib
+from io import BytesIO
 from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import tempfile
 from threading import Barrier, Thread
 import unittest
 from unittest.mock import patch
-from uuid import UUID, uuid5
+from uuid import UUID, uuid4, uuid5
 import wave
 
-from .compression import audio_info
+from .compression import audio_info, sync_directory
 from .import_transcript import apply_package, preview_package
 from .library import Conflict, Library, StenographerRuns
 from ..persistence.database import MySQL
@@ -23,7 +25,16 @@ from ..persistence.test_migrate import clear_test_rows
 from .server import LocalServer
 from ..contracts.session_package import PackageError, write_package
 from ..contracts.worker import JOB_API
+from ..investigation.state import Analysis
 from ..worker.__main__ import Worker, WorkerError
+
+
+def synthetic_wav():
+    audio = BytesIO()
+    with wave.open(audio, "wb") as output:
+        output.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        output.writeframes(b"\0" * 32000)
+    return audio.getvalue()
 
 
 class LocalLibraryTests(unittest.TestCase):
@@ -36,7 +47,6 @@ class LocalLibraryTests(unittest.TestCase):
         if mysql:
             if not mysql.settings["database"].endswith("rehearsal"):
                 raise ValueError("Tests need a dedicated MySQL schema ending in rehearsal.")
-            from uuid import uuid4
             with closing(mysql.connect()) as db:
                 if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in TRANSFER_TABLES):
                     raise ValueError("The rehearsal schema must be empty before testing.")
@@ -118,13 +128,125 @@ class LocalLibraryTests(unittest.TestCase):
                 self.assertEqual((response.status, response.headers["Content-Type"], len(response.read())),
                                  (206, "audio/mpeg", 256))
 
-    def test_invalid_wav_can_retry_without_losing_the_upload(self):
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg audio tools required")
+    def test_wave64_upload_becomes_transcription_mp3(self):
+        path = self.root / "Wave64.w64"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi",
+                        "-i", "sine=frequency=440:duration=2", "-ac", "2", "-f", "w64", str(path)], check=True)
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": path.name}
+        self.assertEqual(self.api("POST", "/api/jobs", path.read_bytes(), **headers)[0], 400)
+        self.server.jobs.wav_mp3_kbps = 48
+        code, uploaded = self.api("POST", "/api/jobs", path.read_bytes(), **headers, **{"X-Auto-Transcribe": "1"})
+        self.assertEqual((code, uploaded["status"]), (202, "compressing"))
+        self.assertTrue(self.server.jobs.compress_next())
+        job = self.server.jobs.get(uploaded["id"])
+        self.assertEqual((job["status"], job["filename"]), ("queued", "Wave64.mp3"))
+        folder = self.server.jobs.directory / job["id"]
+        self.assertFalse((folder / path.name).exists())
+        self.assertEqual(audio_info(folder / job["filename"], "mp3")[1], 1)
+
+    def test_auto_transcribe_leaves_an_upload_waiting_when_queue_is_full(self):
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav", "X-Auto-Transcribe": "1"}
+        for _ in range(10):
+            _, uploaded = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
+            self.assertEqual(uploaded["status"], "queued")
+        _, overflow = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
+        self.assertEqual(overflow["status"], "waiting")
+        self.assertIn("Queue full", overflow["message"])
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg audio tools required")
+    def test_48_kbps_upload_uses_mono_for_transcription(self):
+        path = self.root / "Stereo.mp3"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi",
+                        "-i", "sine=frequency=440:duration=2", "-ac", "2", "-b:a", "224k", str(path)], check=True)
+        self.server.jobs.wav_mp3_kbps = 48
+        _, uploaded = self.api("POST", "/api/jobs", path.read_bytes(),
+                               **{"Content-Type": "application/octet-stream", "X-Audio-Name": path.name})
+        self.assertEqual(uploaded["status"], "compressing")
+        self.assertTrue(self.server.jobs.compress_next())
+        job = self.server.jobs.get(uploaded["id"])
+        self.assertEqual((job["status"], job["filename"]), ("waiting", path.name))
+        output = self.server.jobs.directory / job["id"] / job["filename"]
+        facts = json.loads(subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+             "stream=channels,sample_rate,bit_rate", "-of", "json", str(output)]))["streams"][0]
+        self.assertEqual(facts, {"channels": 1, "sample_rate": "32000", "bit_rate": "48000"})
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg audio tools required")
+    def test_hosted_mp3_compression_and_resume_keep_source_identity(self):
+        source = self.root / "Uploaded.mp3"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi",
+                        "-i", "sine=frequency=440:duration=4", "-b:a", "256k", str(source)],
+                       check=True)
+        original = source.read_bytes()
         self.server.jobs.wav_mp3_kbps = 80
-        original = b"invalid synthetic wav"
+        status, uploaded = self.api("POST", "/api/jobs", original,
+                                    **{"Content-Type": "application/octet-stream", "X-Audio-Name": "Uploaded.compressed.mp3"})
+        self.assertEqual((status, uploaded["status"]), (202, "compressing"))
+        job_id = uploaded["id"]
+        folder = self.server.jobs.directory / job_id
+        retained = folder / "compression.source"
+        with patch("stenographer.web.jobs.sync_directory",
+                   side_effect=[None, OSError("Interrupted after replacing the recording")]), self.assertRaises(OSError):
+            self.server.jobs.compress_next()
+        sync_directory(folder)
+        self.assertEqual(self.server.jobs.get(job_id)["size"], len(original))
+        self.assertEqual(retained.read_bytes(), original)
+        unlink = Path.unlink
+
+        def interrupt_cleanup(path, *args, **kwargs):
+            if path == retained:
+                raise OSError("Interrupted after publishing the job")
+            return unlink(path, *args, **kwargs)
+
+        with patch("stenographer.web.jobs.encode_mp3") as encoder, patch.object(Path, "unlink", interrupt_cleanup), self.assertRaises(OSError):
+            self.server.jobs.compress_next()
+        encoder.assert_not_called()
+        published = self.server.jobs.get(job_id)
+        self.assertEqual((published["status"], published["filename"]), ("compressing", "Uploaded.mp3"))
+        self.assertEqual(retained.read_bytes(), original)
+        with patch("stenographer.web.jobs.encode_mp3") as encoder:
+            self.assertTrue(self.server.jobs.compress_next())
+            encoder.assert_not_called()
+        with closing(self.library.connect()) as db:
+            digest = db.execute("SELECT sha256 FROM job_transport WHERE job_id=?", (job_id,)).fetchone()[0]
+        prepared = (folder / published["filename"]).read_bytes()
+        self.assertEqual(hashlib.sha256(prepared).hexdigest(), digest)
+        self.assertEqual(json.loads((folder / "original.json").read_text())["sha256"],
+                         hashlib.sha256(original).hexdigest())
+        self.assertLess(len(prepared), len(original) // 2)
+        self.assertFalse(retained.exists())
+        self.assertEqual(self.server.jobs.get(job_id)["status"], "waiting")
+
+    def test_upload_slots_are_independent_of_active_transcription_capacity(self):
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "example.wav"}
+        jobs = []
+        for _ in range(11):
+            status, job = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
+            self.assertEqual((status, job["status"]), (202, "waiting"))
+            jobs.append(job["id"])
+
+        self.assertEqual(self.api("POST", "/api/jobs/start", {"id": jobs[0]})[0], 200)
+        self.assertEqual(self.server.jobs.claim()["id"], jobs[0])
+        for job_id in jobs[1:10]:
+            self.assertEqual(self.api("POST", "/api/jobs/start", {"id": job_id})[0], 200)
+        self.assertEqual(self.api("POST", "/api/jobs/start", {"id": jobs[1]})[0], 200)
+        self.assertEqual(self.api("POST", "/api/jobs/start", {"id": jobs[10]})[0], 409)
+        self.assertEqual(self.server.jobs.get(jobs[10])["status"], "waiting")
+
+        status, job = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
+        self.assertEqual((status, job["status"]), (202, "waiting"))
+        self.server.jobs.update(jobs[0], status="failed")
+        self.assertEqual(self.api("POST", "/api/jobs/start", {"id": jobs[10]})[0], 200)
+        self.assertEqual(self.api("POST", "/api/jobs/retry", {"id": jobs[0]})[0], 409)
+
+    def test_valid_wav_can_retry_failed_conversion_without_losing_the_upload(self):
+        self.server.jobs.wav_mp3_kbps = 80
+        original = synthetic_wav()
         headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "broken.wav"}
         status, job = self.api("POST", "/api/jobs", original, **headers)
         self.assertEqual(status, 202)
-        with patch("stenographer.web.jobs.encode_wav", side_effect=ValueError("Bad WAV")):
+        with patch("stenographer.web.jobs.encode_mp3", side_effect=ValueError("Bad WAV")):
             self.assertTrue(self.server.jobs.compress_next())
         self.assertEqual(self.server.jobs.get(job["id"])["status"], "failed")
         self.assertEqual((self.server.jobs.directory / job["id"] / "broken.wav").read_bytes(), original)
@@ -187,7 +309,7 @@ class LocalLibraryTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertCountEqual(list(pool.map(edit, ("Éowyn 🏹", "Éowyn of the Coast"))), ["saved", "conflict"])
         self.assertEqual(len(self.library.segment_history(session["id"], segment["id"])["revisions"]), 1)
-        self.assertEqual(self.api("POST", "/api/jobs", b"synthetic", **{
+        self.assertEqual(self.api("POST", "/api/jobs", synthetic_wav(), **{
             "Content-Type": "application/octet-stream", "X-Audio-Name": "claim.wav",
         })[0], 202)
         self.server.jobs.prepare_waiting(self.server.jobs.list()[0]["id"])
@@ -257,21 +379,21 @@ class LocalLibraryTests(unittest.TestCase):
                 runs.prepare(run_id, self.library.campaign_id)
         self.assertEqual(self.library.sessions(), [])
 
-    def test_trash_frees_source_and_restore_preserves_assignments(self):
+    def test_retired_trash_routes_are_unavailable_and_assignments_remain(self):
         saved = self.save_run()
         session_id = saved["session_id"]
         _, character = self.api("POST", "/api/characters", {"name": "Example character"})
         segment_id = self.library.transcript(session_id)["segments"][0]["id"]
         assignment = {"session_id": session_id, "scope": "segment", "target": segment_id,
                       "revision": 0, "character_id": character["id"]}
-        self.assertEqual(self.api("POST", "/api/assignments", assignment)[0], 200)
-        self.assertEqual(self.api("POST", "/api/assignments", assignment)[0], 409)
-        _, removed = self.api("POST", "/api/sessions/trash", {"id": session_id})
-        self.assertEqual(self.api("GET", f"/api/sessions/{session_id}")[0], 404)
-        self.assertEqual(self.save_run()["status"], "saved")
-        self.assertEqual(self.api("POST", "/api/sessions/restore", {"id": removed["trash_id"]})[0], 409)
-        self.api("POST", "/api/sessions/trash", {"id": session_id})
-        self.assertEqual(self.api("POST", "/api/sessions/restore", {"id": removed["trash_id"]})[0], 200)
+        self.library.assign_character(assignment)
+        self.assertEqual(self.api("POST", "/api/assignments", assignment)[0], 404)
+        self.assertEqual(self.api("POST", "/api/sessions/trash", {"id": session_id})[0], 404)
+        self.assertEqual(self.api("POST", "/api/sessions/restore", {"id": session_id})[0], 404)
+        status, browser_transcript = self.api("GET", f"/api/sessions/{session_id}")
+        self.assertEqual(status, 200)
+        self.assertNotIn("speaker", browser_transcript["segments"][0])
+        self.assertNotIn("assignments", browser_transcript)
         transcript = self.library.transcript(session_id)
         self.assertEqual(transcript["segments"][0]["speaker"], "SPEAKER_00")
         self.assertEqual(transcript["assignments"][0]["character_id"], character["id"])
@@ -284,16 +406,17 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", "/api/characters", edit)[0], 409)
         assignment = {"session_id": saved["session_id"], "scope": "speaker", "target": "SPEAKER_55",
                       "revision": 0, "character_id": character["id"]}
-        self.assertEqual(self.api("POST", "/api/assignments", assignment)[0], 400)
+        with self.assertRaises(PackageError):
+            self.library.assign_character(assignment)
         assignment["target"] = "SPEAKER_00"
-        self.assertEqual(self.api("POST", "/api/assignments", assignment)[0], 200)
+        self.library.assign_character(assignment)
 
     def test_queue_upload_is_streamed_persistent_and_claimed_in_order(self):
-        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "first.mp3", "X-Speaker-Count": "5"}
-        code, first = self.api("POST", "/api/jobs", b"synthetic test upload", **headers)
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "first.wav", "X-Speaker-Count": "5"}
+        code, first = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
         self.assertEqual(code, 202)
         headers["X-Audio-Name"] = "second.wav"
-        code, second = self.api("POST", "/api/jobs", b"second synthetic test upload", **headers)
+        code, second = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
         self.assertEqual(code, 202)
         restored = LocalServer(0, self.library.reopen())
         self.addCleanup(restored.server_close)
@@ -307,18 +430,23 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(restored.jobs.claim()["id"], second["id"])
         self.assertIsNone(restored.jobs.claim())
         self.assertEqual(first["speakers"], 5)
-        self.assertEqual((restored.jobs.directory / first["id"] / "first.mp3").read_bytes(), b"synthetic test upload")
+        self.assertEqual((restored.jobs.directory / first["id"] / "first.wav").read_bytes(), synthetic_wav())
 
     def test_queue_rejects_invalid_audio_selection(self):
         headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "bad.txt"}
         self.assertEqual(self.api("POST", "/api/jobs", b"text", **headers)[0], 400)
         headers.update({"X-Audio-Name": "valid.wav", "X-Speaker-Count": "0"})
         self.assertEqual(self.api("POST", "/api/jobs", b"test data", **headers)[0], 400)
+        headers.pop("X-Speaker-Count")
+        self.assertEqual(self.api("POST", "/api/jobs", b"Not audio", **headers)[0], 400)
+        headers.update({"X-Audio-Name": "mismatch.mp3", "X-Auto-Transcribe": "1"})
+        self.assertEqual(self.api("POST", "/api/jobs", synthetic_wav(), **headers)[0], 400)
         self.assertEqual(self.api("GET", "/api/jobs")[1]["jobs"], [])
+        self.assertEqual(list(self.server.jobs.directory.iterdir()), [])
 
     def test_upload_waits_until_transcribe_is_clicked_even_with_old_auto_header(self):
-        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "manual.mp3", "X-Start-Mode": "auto"}
-        code, job = self.api("POST", "/api/jobs", b"synthetic test upload", **headers)
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "manual.wav", "X-Start-Mode": "auto"}
+        code, job = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
         self.assertEqual(code, 202)
         self.assertEqual(job["status"], "waiting")
         self.assertIsNone(self.server.jobs.claim())
@@ -328,20 +456,20 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.server.jobs.claim()["id"], job["id"])
 
     def test_exact_recording_attachment_and_byte_range(self):
-        original = b"0123456789"
+        original = synthetic_wav()
         self.run["source"]["sha256"] = hashlib.sha256(original).hexdigest()
         self.write_run(self.run)
         saved = self.save_run()
         session = f"/api/sessions/{saved['session_id']}"
-        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "synthetic.mp3"}
+        headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "synthetic.wav"}
         self.assertEqual(self.api("POST", session + "/audio", b"different", **headers)[0], 400)
         self.assertFalse(self.api("GET", session)[1]["audio_available"])
         self.assertEqual(self.api("POST", session + "/audio", original, **headers)[0], 200)
         self.assertTrue(self.api("GET", session)[1]["audio_available"])
         for requested, expected_status, body, range_header in (
-            ("bytes=3-5", 206, b"345", "bytes 3-5/10"),
-            ("bytes=-2", 206, b"89", "bytes 8-9/10"),
-            ("bytes=10-", 416, b"", "bytes */10"),
+            ("bytes=3-5", 206, original[3:6], f"bytes 3-5/{len(original)}"),
+            ("bytes=-2", 206, original[-2:], f"bytes {len(original)-2}-{len(original)-1}/{len(original)}"),
+            (f"bytes={len(original)}-", 416, b"", f"bytes */{len(original)}"),
         ):
             with closing(HTTPConnection(*self.server.server_address, timeout=3)) as conn:
                 conn.request("GET", session + "/audio", headers={"Range": requested})
@@ -351,7 +479,7 @@ class LocalLibraryTests(unittest.TestCase):
                 self.assertEqual(response.read(), body)
         self.assertEqual(self.api("GET", session + "/audio", **{"Sec-Fetch-Site": "cross-site"})[0], 403)
 
-    def test_dialogue_edit_conflict_history_and_trash_restore(self):
+    def test_dialogue_edit_conflict_history_and_text_export(self):
         saved = self.save_run()
         session_id = saved["session_id"]
         segment_id = self.library.transcript(session_id)["segments"][0]["id"]
@@ -361,16 +489,72 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", "/api/dialogue", change)[0], 409)
         self.assertEqual(self.api("POST", "/api/dialogue", {**change, "run_id": "other-run", "revision": 1})[0], 409)
         self.assertEqual(self.api("POST", "/api/dialogue", {**change, "text": "<em>hello</em>", "revision": 1})[1]["revision"], 2)
-        _, removed = self.api("POST", "/api/sessions/trash", {"id": session_id})
-        self.assertEqual(self.api("POST", "/api/sessions/restore", {"id": removed["trash_id"]})[0], 200)
+        with closing(HTTPConnection(*self.server.server_address, timeout=3)) as conn:
+            conn.request("GET", f"/api/sessions/{session_id}/transcript.txt")
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(response.getheader("Content-Type").startswith("text/plain"))
+                text = response.read().decode()
+                self.assertIn(f"[00:00:00.123] [{segment_id}] <em>hello</em>", text)
+                self.assertNotIn("SPEAKER_00", text)
         code, history = self.api("GET", f"/api/sessions/{session_id}/segments/{segment_id}/history")
         self.assertEqual(code, 200)
         self.assertEqual(history["original"], "<em>hello</em>")
         self.assertEqual([r["text"] for r in history["revisions"]], ["<em>hello</em>", "Corrected dialogue"])
 
+    def test_investigation_source_is_private_and_preserves_worker_segment_ids(self):
+        self.run_id = str(uuid4())
+        self.write_run({**self.run, "run_id": self.run_id})
+        saved = self.save_run()
+        session_id = saved["session_id"]
+        path = "/api/investigation-worker/source"
+        data = {"id": session_id, "run_id": self.run_id}
+        self.assertEqual(self.api("POST", path, data)[0], 404)
+        token = "synthetic-investigation-token"
+        self.server.investigation_token = token
+        self.assertEqual(self.api("POST", path, data)[0], 401)
+        self.assertEqual(self.api("POST", path, data, Host="example.invalid",
+                                  Authorization=f"Bearer {token}")[0], 404)
+        status, bundle = self.api("POST", path, data, Authorization=f"Bearer {token}")
+        self.assertEqual(status, 200)
+        canonical = bundle["canonical"]["segments"][0]
+        self.assertIn(canonical["id"], bundle["readable"])
+        self.assertIn("words", canonical)
+        self.assertNotIn("speaker", canonical)
+        self.assertNotIn("speaker", canonical["words"][0])
+        self.assertNotIn("SPEAKER_00", bundle["readable"])
+        self.assertEqual(canonical["id"], self.library.transcript(session_id)["segments"][0]["id"])
+
+    def test_analysis_status_and_output_routes_are_scoped_to_saved_run(self):
+        self.run_id = str(uuid4())
+        self.write_run({**self.run, "run_id": self.run_id})
+        session_id = self.save_run()["session_id"]
+        route = f"/api/sessions/{session_id}/analysis"
+        analysis = self.server.analysis = Analysis(self.root / "analyses")
+        self.assertEqual(self.api("GET", route)[1]["status"], "available")
+        self.assertEqual(self.api("POST", "/api/analysis", {"id": session_id, "run_id": str(uuid4())})[0], 409)
+        self.assertEqual(self.api("POST", "/api/analysis", {"id": session_id, "run_id": self.run_id})[0], 202)
+        self.assertEqual(self.api("GET", route)[1]["status"], "queued")
+        self.assertEqual(self.api("GET", "/api/jobs")[1]["analyses"][0]["analysis"], "queued")
+        (analysis.root / "paused").touch()
+        self.assertEqual(self.api("GET", route)[1]["status"], "paused")
+        folder = analysis.directory({"id": session_id, "run_id": self.run_id}) / "result/output"
+        folder.mkdir(parents=True)
+        (folder / "session.md").write_text("# Test recap")
+        (folder / "world.json").symlink_to(folder / "session.md")
+        self.assertEqual(self.api("GET", route)[1]["status"], "completed")
+        self.assertEqual(self.api("GET", route + "/world.json")[0], 404)
+        self.assertEqual(self.api("GET", route + "/private.json")[0], 404)
+        with closing(HTTPConnection(*self.server.server_address, timeout=3)) as conn:
+            conn.request("GET", route + "/session.md")
+            with conn.getresponse() as response:
+                self.assertEqual(response.getheader("Content-Disposition"), 'attachment; filename="session.md"')
+                self.assertEqual(response.read(), b"# Test recap")
+
     def test_remote_worker_lease_and_result_are_bound_to_the_original_audio(self):
-        original = b"synthetic recording"
-        upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav", "X-Speaker-Count": "2"}
+        original = synthetic_wav()
+        upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav",
+                  "X-Speaker-Count": "2", "X-Session-Title": "An%20%C3%A9cu"}
         _, queued = self.api("POST", "/api/jobs", original, **upload)
         auth = {"Authorization": "Bearer " + self.worker_token}
         self.assertEqual(self.api("POST", JOB_API + "/claim", {})[0], 401)
@@ -390,7 +574,7 @@ class LocalLibraryTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), original)
         worker = Worker(self.server.local_origin, self.worker_token)
-        with patch("stenographer.worker.__main__.DOWNLOAD_RANGE_BYTES", 5):
+        with patch("stenographer.worker.__main__.DOWNLOAD_RANGE_BYTES", 4096):
             with tempfile.TemporaryDirectory() as directory:
                 downloaded = worker.download(job, Path(directory))
                 self.assertEqual(downloaded.read_bytes(), original)
@@ -405,13 +589,51 @@ class LocalLibraryTests(unittest.TestCase):
         result["run"]["source"]["sha256"] = job["sha256"]
         code, saved = self.api("POST", job_url + "/complete", result, **auth)
         self.assertEqual((code, saved["status"]), (200, "completed"))
+        session_path = f"/api/sessions/{saved['session_id']}"
+        self.assertEqual(self.api("GET", session_path)[1]["session_title"], "An écu")
+        edit = {"session_id": saved["session_id"], "title": "An expedition", "previous": "An écu"}
+        self.assertEqual(self.api("POST", "/api/session-title", edit)[1]["session_title"], "An expedition")
+        self.assertEqual(self.api("POST", "/api/session-title", {**edit, "title": "Stale update"})[0], 409)
+        self.assertEqual(self.api("GET", "/api/library")[1]["sessions"][0]["session_title"], "An expedition")
+        self.assertEqual(self.api("POST", "/api/session-title",
+                                  {**edit, "title": "", "previous": "An expedition"})[1]["session_title"], None)
+        staged = self.server.jobs.directory / job["id"] / "runs" / job["lease"] / "transcript.json"
+        self.assertNotIn("SPEAKER_00", staged.read_text())
+        canonical = self.library.transcript(saved["session_id"], include_source=True)["canonical"]
+        self.assertNotIn("speaker", canonical["segments"][0])
+        self.assertNotIn("speaker", canonical["segments"][0]["words"][0])
         self.assertEqual(self.api("POST", job_url + "/complete", result, **auth)[1]["session_id"], saved["session_id"])
         self.assertEqual(len(self.library.sessions()), 1)
         self.assertTrue(self.api("GET", f"/api/sessions/{saved['session_id']}")[1]["audio_available"])
+        analysis = self.server.analysis = Analysis(self.root / "analyses")
+        analysis.request(self.library.sessions()[0])
+        remove = {"id": job["id"], "status": "completed"}
+        self.assertEqual(self.api("POST", "/api/jobs/remove", remove)[0], 200)
+        self.assertEqual(self.api("POST", "/api/jobs/remove", remove)[0], 200)
+        self.assertEqual(self.api("GET", "/api/jobs")[1]["jobs"], [])
+        self.assertEqual(self.api("GET", "/api/jobs")[1]["analyses"], [])
+        self.assertEqual(self.server.jobs.completed_sessions()[0]["id"], saved["session_id"])
+        self.assertEqual(self.api("POST", job_url + "/complete", result, **auth)[0], 200)
+        self.assertTrue(self.api("GET", f"/api/sessions/{saved['session_id']}")[1]["audio_available"])
+
+    def test_remove_failed_job_cleans_up_audio_and_rejects_stale_status(self):
+        _, uploaded = self.api("POST", "/api/jobs", synthetic_wav(),
+                               **{"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav"})
+        ident = uploaded["id"]
+        folder = self.server.jobs.directory / ident
+        remove = {"id": ident, "status": "failed"}
+        self.assertEqual(self.api("POST", "/api/jobs/remove", remove)[0], 409)
+        self.assertTrue((folder / "test.wav").is_file())
+        self.server.jobs.update(ident, status="failed")
+        self.assertEqual(self.api("POST", "/api/jobs/remove", remove)[0], 200)
+        self.assertEqual(self.api("POST", "/api/jobs/remove", remove)[0], 200)
+        self.assertFalse(folder.exists())
+        with closing(self.library.connect()) as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM job_transport WHERE job_id=?", (ident,)).fetchone())
 
     def test_worker_can_reclaim_an_expired_lease_and_stale_worker_cannot_mutate(self):
         upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav"}
-        _, queued = self.api("POST", "/api/jobs", b"synthetic recording", **upload)
+        _, queued = self.api("POST", "/api/jobs", synthetic_wav(), **upload)
         self.server.jobs.prepare_waiting(queued["id"])
         previous = self.server.jobs.claim()
         with closing(self.library.connect()) as db, db:
@@ -425,7 +647,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(code, 409)
 
     def test_worker_retries_saved_transcript_after_disconnect_and_restart(self):
-        original = b"synthetic recording"
+        original = synthetic_wav()
         upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav"}
         _, queued = self.api("POST", "/api/jobs", original, **upload)
         self.server.jobs.prepare_waiting(queued["id"])

@@ -1,0 +1,77 @@
+"""Read the private, per-run analysis state shared by Ranna's web and worker processes."""
+
+from datetime import datetime
+import json
+from pathlib import Path
+from uuid import UUID
+
+
+FILES = ("session.md", "world.json", "characters.json", "relationships.json", "lexicon.json",
+         "events.json", "threads.json", "unresolved.json", "manifest.json", "transcript.txt", "transcript.json")
+MAX_FILE_BYTES = 48 * 1024**2
+
+
+def status(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+class Analysis:
+    def __init__(self, root):
+        self.root = Path(root).resolve()
+
+    @property
+    def paused(self):
+        return (self.root / "paused").is_file()
+
+    def directory(self, session):
+        return self.root / str(UUID(session["id"])) / str(UUID(session["run_id"]))
+
+    def tracked(self, session):
+        try:
+            folder = self.directory(session)
+        except ValueError:
+            return False
+        return any((folder / name).exists() for name in ("requested", "status.json", "result"))
+
+    def summary(self, session, *, automatic=False):
+        try:
+            folder = self.directory(session)
+        except ValueError:
+            return "unavailable"
+        if (folder / "result").is_dir():
+            return "completed"
+        if self.paused:
+            return "paused"
+        if (folder / "requested").is_file():
+            return "queued"
+        current = status(folder / "status.json")
+        if current:
+            if current["status"] == "failed" and current["attempts"] < 2:
+                return "retrying"
+            return "analyzing" if current["status"] == "running" else current["status"]
+        cutoff = status(self.root / "enabled.json").get("at")
+        if automatic and cutoff and datetime.fromisoformat(session["imported_at"]) >= datetime.fromisoformat(cutoff):
+            return "queued"
+        return "available"
+
+    def request(self, session):
+        folder = self.directory(session)
+        state = status(folder / "status.json").get("status")
+        if (folder / "result").is_dir() or (not self.paused and state in {"running", "analyzing", "validating"}):
+            return
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "requested").touch(mode=0o600, exist_ok=True)
+
+    def output(self, session, filename):
+        if filename not in FILES:
+            return None
+        folder = self.directory(session) / "result" / "output"
+        path = folder / filename
+        if path.resolve() != path or not path.is_file():
+            return None
+        with path.open("rb") as handle:
+            data = handle.read(MAX_FILE_BYTES + 1)
+        return data if len(data) <= MAX_FILE_BYTES else None

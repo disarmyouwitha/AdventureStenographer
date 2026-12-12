@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import wave
 from uuid import uuid4
 
 from .database import MySQL
@@ -39,7 +40,13 @@ class MigrationTests(unittest.TestCase):
             root = Path(directory)
             library = Library(root / "source.sqlite3")
             jobs = Jobs(library, root / "audio-jobs")
-            job = jobs.upload(BytesIO(b"synthetic audio"), 15, "Étoile 🌙.wav", 2, "gpu")
+            recording = BytesIO()
+            with wave.open(recording, "wb") as audio:
+                audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+                audio.writeframes(b"\0" * 32000)
+            size = recording.tell()
+            recording.seek(0)
+            job = jobs.upload(recording, size, "Étoile 🌙.wav", 2, "gpu")
             jobs.prepare_waiting(job["id"])
             claim = jobs.claim()
             for index in (1, 2):

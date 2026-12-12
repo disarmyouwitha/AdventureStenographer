@@ -1,11 +1,13 @@
 """Persistent, single-campaign library for the local transcript viewer."""
 
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
+import unicodedata
 from uuid import UUID, uuid4, uuid5
 
 from ..world.evidence import flag_source
@@ -15,9 +17,10 @@ from ..contracts.session_package import LIMITS, PackageError, normalize_run
 
 
 class Library:
-    def __init__(self, database, *, mysql=None):
+    def __init__(self, database, *, mysql=None, session_titles=None):
         self.database = Path(database)
         self.mysql = mysql
+        self.session_titles = dict(session_titles or {})
         if mysql is not None:
             with closing(self.connect()) as db:
                 require_migrations(db)
@@ -91,19 +94,41 @@ class Library:
         return self.mysql.connect() if self.mysql else sqlite_connection(self.database)
 
     def reopen(self):
-        return Library(self.database, mysql=self.mysql)
+        return Library(self.database, mysql=self.mysql, session_titles=self.session_titles)
+
+    def session_metadata(self, recording_title, title_override=None):
+        match = re.match(r"(?i)^(?:(?:DnD )?Session\s+|sesh\s*)(\d{1,4})\b", recording_title)
+        match = match or re.match(r"(?i)^ep(\d{1,4})\s+Audio, Rec \(\d+\)$", recording_title)
+        number = int(match[1]) if match else None
+        title = self.session_titles.get(str(number))
+        date_match = re.match(r"\s*-?\s*(\d{1,2})-(\d{1,2})-(\d{2})(?=$|[ ,])",
+                              recording_title[match.end():]) if match else None
+        recorded_on = None
+        if date_match:
+            month, day, year = map(int, date_match.groups())
+            try:
+                recorded_on = date(2000 + year, month, day).isoformat()
+            except ValueError:
+                pass
+        return {"session_number": number, "session_title": title_override or title, "recorded_on": recorded_on,
+                "title_override": title_override, "catalog_title": title}
 
     def sessions(self):
         with closing(self.connect()) as db:
-            return [dict(row) for row in db.execute(
-                "SELECT id, run_id, title, imported_at, segment_count FROM sessions ORDER BY imported_at DESC, id"
+            rows = [dict(row) for row in db.execute(
+                """SELECT s.id,s.run_id,s.title,s.imported_at,s.segment_count,t.title AS title_override
+                   FROM sessions s LEFT JOIN session_titles t ON t.session_id=s.id ORDER BY s.imported_at DESC,s.id"""
             )]
+        for row in rows:
+            row.update(self.session_metadata(row["title"], row["title_override"]))
+        return sorted(rows, key=lambda row: row["session_number"] or 0, reverse=True)
 
-    def transcript(self, session_id):
+    def transcript(self, session_id, *, include_source=False):
         with closing(self.connect()) as db:
             db.execute("BEGIN")
             row = db.execute(
-                "SELECT id, run_id, title, imported_at, manifest, transcript FROM sessions WHERE id = ?", (session_id,)
+                """SELECT s.id,s.run_id,s.title,s.imported_at,s.manifest,s.transcript,t.title AS title_override
+                   FROM sessions s LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=?""", (session_id,)
             ).fetchone()
             assignments, edits = self._latest_transcript_changes(db, session_id)
             players = {} if row is None else {entry["speaker_label"]: entry["name"] for entry in db.execute(
@@ -123,12 +148,37 @@ class Library:
             edit = edits.get(segment["id"])
             if edit is not None:
                 segment.update(original_text=segment["text"], text=edit["text"], revision=edit["revision"])
-        return {
+        result = {
             "id": row["id"], "run_id": row["run_id"], "title": row["title"], "imported_at": row["imported_at"],
             "language": transcript["language"], "model": manifest["model"], "segments": segments,
             "assignments": assignments, "speaker_players": players,
             "snapshot_version": self._snapshot_version(row["run_id"], assignments, edits),
         }
+        result.update(self.session_metadata(row["title"], row["title_override"]))
+        if include_source:
+            result.update(canonical=transcript, manifest=manifest)
+        return result
+
+    def save_session_title(self, data):
+        ident = require_id(data.get("session_id"))
+        title, previous = validate_session_title(data.get("title")), data.get("previous")
+        with closing(self.connect()) as db, db:
+            session = db.execute("""SELECT s.title,t.title AS title_override FROM sessions s
+                                    LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=?""", (ident,)).fetchone()
+            if session is None:
+                raise Missing("This session is no longer in the library.")
+            current = session["title_override"]
+            if current != previous and current != title:
+                raise Conflict("The title changed. Reopen the session and try again.")
+            if title != current:
+                if title is None:
+                    db.execute("DELETE FROM session_titles WHERE session_id=?", (ident,))
+                elif current is None:
+                    db.execute("INSERT INTO session_titles (session_id,title) VALUES (?,?)", (ident,title))
+                else:
+                    db.execute("UPDATE session_titles SET title=? WHERE session_id=?", (title,ident))
+        return self.session_metadata(session["title"], title)
+
 
     @staticmethod
     def _latest_transcript_changes(db, session_id):
@@ -257,6 +307,9 @@ class Library:
             assignments = db.execute("SELECT * FROM character_assignments WHERE session_id = ?", (session_id,))
             trash_id = str(uuid4())
             snapshot = dict(session)
+            title = db.execute("SELECT title FROM session_titles WHERE session_id=?", (session_id,)).fetchone()
+            if title:
+                snapshot["title_override"] = title["title"]
             snapshot["dialogue_revisions"] = [dict(row) for row in db.execute(
                 "SELECT * FROM dialogue_revisions WHERE session_id = ?", (session_id,),
             )]
@@ -280,6 +333,9 @@ class Library:
                       "imported_at", "segment_count", "manifest", "transcript")
             db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        tuple(session[field] for field in fields))
+            if session.get("title_override"):
+                db.execute("INSERT INTO session_titles (session_id,title) VALUES (?,?)",
+                           (session["id"], session["title_override"]))
             fields = ("session_id", "scope", "target", "revision", "character_id", "changed_at")
             db.executemany("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
                            [tuple(row[field] for field in fields) for row in json.loads(row["assignments"])])
@@ -371,7 +427,7 @@ class Library:
         with closing(self.connect()) as db, db:
             return self.save_in_transaction(db, manifest, transcript, title)
 
-    def save_in_transaction(self, db, manifest, transcript, title):
+    def save_in_transaction(self, db, manifest, transcript, title, *, title_override=None):
         if manifest["campaign_id"] != self.campaign_id:
             raise PackageError("Package targets a different campaign.")
         result = self.matching_session(db, manifest)
@@ -386,6 +442,9 @@ class Library:
                 json.dumps(transcript, ensure_ascii=True),
             ),
         )
+        if title_override:
+            db.execute("INSERT INTO session_titles (session_id,title) VALUES (?,?)",
+                       (manifest["session_id"], title_override))
         return {"status": "saved", "session_id": manifest["session_id"], "title": title}
 
 
@@ -422,7 +481,7 @@ class StenographerRuns:
             raise PackageError("The run ID does not match its folder.")
         return run
 
-    def prepare(self, run_id, campaign_id):
+    def prepare(self, run_id, campaign_id, *, include_speakers=True):
         try:
             run = self.details(run_id)
             path = self.run_path(run_id)
@@ -430,12 +489,20 @@ class StenographerRuns:
             session_id = str(uuid5(UUID(campaign_id), run["source"]["sha256"]))
             manifest, normalized = normalize_run(
                 campaign_id=campaign_id, session_id=session_id, run=run, transcript=transcript,
+                include_speakers=include_speakers,
             )
             return manifest, normalized, run_title(run)
         except PackageError:
             raise
         except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
             raise PackageError("This run is incomplete or has invalid transcript data.") from error
+
+
+def validate_session_title(title):
+    if (not isinstance(title, str) or len(title) > 160 or
+            any(unicodedata.category(char) in {"Cc", "Cs"} for char in title)):
+        raise PackageError("Enter a single-line title up to 160 characters.")
+    return title.strip() or None
 
 
 def run_title(run):

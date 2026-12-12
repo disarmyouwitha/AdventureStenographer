@@ -123,6 +123,8 @@ class Worker:
             sys.executable, "-m", "stenographer.wisp", str(source),
             "--output", str(output), "--profile", job["profile"], "--json-events",
         ]
+        if job.get("diarize") is False:
+            args.append("--no-diarize")
         if job["speakers"] is not None:
             speakers = str(job["speakers"])
             args.extend(["--min-speakers", speakers, "--max-speakers", speakers])

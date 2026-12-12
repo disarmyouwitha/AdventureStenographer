@@ -1,8 +1,10 @@
 # Invite-only campaign preview
 
-The app can enforce campaign membership through a trusted HTTPS authentication proxy. The proxy authenticates a named user and overwrites `X-Stenographer-User` with that identity. The app listener stays on loopback. Apply repository migrations to the candidate database and keep the current public deployment separate until a cutover is approved.
+The app can enforce campaign membership through its HTTPS sign-in page or through a trusted authentication proxy. The app listener stays on loopback.
 
-Use the authenticated Nginx template or an equivalent configuration. For browser requests, set the upstream identity from `$remote_user` and clear the forwarded Authorization header. The application reserves the shared `public` identity for open previews. Keep the worker route on its separate bearer-token authentication.
+The Nginx template uses the sign-in page. Install Apache's `htpasswd` utility and add `--password-file /etc/stenographer/login.htpasswd` on the web service. Keep the password file readable by the web service account and inaccessible to other users. An existing Nginx htpasswd file can be copied to that location with its hashes intact. Update that file when managing credentials. The proxy clears browser identity and Authorization headers and rate-limits login requests. The app checks membership for each browser request. Sessions expire after 12 hours or on a web service restart.
+
+Deployments using external authentication can omit `--password-file` and have their trusted proxy set the upstream `X-Stenographer-User` from the authenticated name. The application reserves the shared `public` identity for open previews. Keep the worker route on its separate bearer-token authentication.
 
 Grant access separately from creating a password-file entry. The operator runs the following against the candidate data directory. Add `--mysql-config "$runtime_config"` before the subcommand for MySQL.
 

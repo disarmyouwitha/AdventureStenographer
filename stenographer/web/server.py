@@ -22,14 +22,20 @@ from .access import Membership, valid_username
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
+from .signin import SignIn
+from .transcript_text import transcript_text
+from ..investigation.state import Analysis, FILES as ANALYSIS_FILES
 from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API, configured_codex
 from ..ai.jobs import AIJobs
 from ..persistence.database import DatabaseError, MySQL
 from ..world.notes import DMNotes
 from ..world.model import KINDS, World, choice, number
 from ..world.semantic import Semantic
-from ..contracts.session_package import ARCHIVE_LIMIT, PackageError
+from ..contracts.session_package import ARCHIVE_LIMIT, PackageError, without_speakers
 from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
+
+
+INVESTIGATION_API = "/api/investigation-worker"
 
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent.parent
@@ -38,31 +44,28 @@ ROOT = APP.parent.parent
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/ai.js": ("ai.js", "text/javascript; charset=utf-8"),
-    "/timeline.js": ("timeline.js", "text/javascript; charset=utf-8"),
-    "/world-record.js": ("world-record.js", "text/javascript; charset=utf-8"),
-    "/review.js": ("review.js", "text/javascript; charset=utf-8"),
-    "/dm-notes.js": ("dm-notes.js", "text/javascript; charset=utf-8"),
-    "/world-setup.js": ("world-setup.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 
 
 OPERATOR_POSTS = {
-    "/api/jobs", "/api/jobs/start", "/api/jobs/retry", "/api/jobs/save",
-    "/api/sessions/trash", "/api/sessions/restore", "/api/world/review/decision",
+    "/api/jobs", "/api/jobs/start", "/api/jobs/retry", "/api/jobs/save", "/api/jobs/remove", "/api/analysis",
+    "/api/world/review/decision",
 }
 
 
 class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
-                 world=False, ai_token=None, invite_only=False, codex_ai=False, wav_mp3_kbps=None):
+                 world=False, ai_token=None, invite_only=False, codex_ai=False, wav_mp3_kbps=None,
+                 investigation_token=None, investigation_state=None, password_file=None):
         if ai_token and (ai_token == worker_token or public_origin and (not invite_only or not codex_ai)):
             raise ValueError("Hosted AI requires signed-in members, Codex and a separate worker token.")
         if codex_ai and not ai_token:
             raise ValueError("Codex requires a separate AI worker token.")
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
+        if password_file and not invite_only:
+            raise ValueError("Form sign-in requires invite-only HTTPS.")
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.jobs = Jobs(library, library.database.parent / "audio-jobs", wav_mp3_kbps)
@@ -70,9 +73,12 @@ class LocalServer(ThreadingHTTPServer):
         self.semantic = Semantic(self.world) if self.world else None
         self.dm_notes = DMNotes(library) if world else None
         self.membership = Membership(library) if invite_only else None
+        self.signin = SignIn(password_file) if password_file else None
         self.ai = AIJobs(library, configured_codex() if codex_ai else None) if ai_token else None
         self.ai_token = ai_token
         self.worker_token = worker_token
+        self.investigation_token = investigation_token
+        self.analysis = Analysis(investigation_state) if investigation_state else None
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
         self.local_host = urlsplit(self.local_origin).netloc
@@ -99,20 +105,26 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, _template, *_args):
         pass
 
-    def send_data(self, status, body, content_type):
+    def send_data(self, status, body, content_type, *, filename=None, cookie=None, redirect=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        if redirect:
+            self.send_header("Location", redirect)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none';")
+        self.send_header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self';")
         self.end_headers()
         self.wfile.write(body)
 
-    def respond(self, status, data):
-        self.send_data(status, json.dumps(data, ensure_ascii=True).encode(), "application/json; charset=utf-8")
+    def respond(self, status, data, *, cookie=None):
+        self.send_data(status, json.dumps(data, ensure_ascii=True).encode(), "application/json; charset=utf-8", cookie=cookie)
 
     def trusted_host(self):
         if self.headers.get_all("Host") == [self.server.host]:
@@ -123,11 +135,18 @@ class Handler(BaseHTTPRequestHandler):
     def browser_user(self):
         if not self.server.public_origin:
             return "Local editor", "admin"
-        users = self.headers.get_all("X-Stenographer-User") or []
-        if len(users) != 1 or not valid_username(users[0]):
-            self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
+        signin = self.server.signin
+        if signin:
+            actor = signin.identity(signin.token(self.headers))
+        else:
+            users = self.headers.get_all("X-Stenographer-User") or []
+            actor = users[0] if len(users) == 1 else None
+        if not valid_username(actor):
+            if signin and self.command == "GET" and self.path in ("/", "/login"):
+                self.send_data(HTTPStatus.OK, (APP / "static/signin.html").read_bytes(), "text/html; charset=utf-8")
+            else:
+                self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
             return None
-        actor = users[0]
         if self.server.membership is None:
             return actor, "admin"
         role = self.server.membership.role(actor)
@@ -135,6 +154,28 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.FORBIDDEN, {"error": "This account is not invited to the campaign."})
             return None
         return actor, role
+
+    def post_signin(self):
+        signin = self.server.signin
+        if self.headers.get_all("Origin") != [self.server.origin]:
+            self.respond(HTTPStatus.FORBIDDEN, {"error": "Open the Stenographer sign-in page."})
+            return
+        if self.path == "/logout":
+            self.respond(HTTPStatus.OK, {"signed_out": True}, cookie=signin.end(signin.token(self.headers)))
+            return
+        if self.headers.get_content_type() != "application/x-www-form-urlencoded":
+            raise PackageError("Use the Stenographer sign-in form.")
+        length = self.content_length(4096)
+        data = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True, max_num_fields=2)
+        user, = data.get("username", [""])
+        password, = data.get("password", [""])
+        if (not valid_username(user) or not 1 <= len(password.encode("utf-8")) <= 256
+                or any(ch in password for ch in "\0\r\n")
+                or not signin.verify(user, password) or not self.server.membership.role(user)):
+            self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Check your username and password and try again."})
+            return
+        cookie = signin.start(user, signin.token(self.headers))
+        self.send_data(HTTPStatus.SEE_OTHER, b"", "text/plain; charset=utf-8", cookie=cookie, redirect="/")
 
     def world_available(self, actor):
         return self.server.world is not None and (not self.server.public_origin or actor != "public")
@@ -169,10 +210,18 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 self.respond(HTTPStatus.NOT_FOUND, {"error": "Unknown worker action."})
                 return
+            if self.server.signin and self.path in ("/style.css", "/signin.js"):
+                name = self.path[1:]
+                content_type = "text/css" if name == "style.css" else "text/javascript"
+                self.send_data(HTTPStatus.OK, (APP / "static" / name).read_bytes(), content_type + "; charset=utf-8")
+                return
             user = self.browser_user()
             if user is None:
                 return
             actor, role = user
+            if self.server.signin and self.path == "/login":
+                self.send_data(HTTPStatus.SEE_OTHER, b"", "text/plain; charset=utf-8", redirect="/")
+                return
             if self.path in FILES:
                 filename, content_type = FILES[self.path]
                 self.send_data(HTTPStatus.OK, (APP / "static" / filename).read_bytes(), content_type)
@@ -180,18 +229,19 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/library":
                 self.respond(HTTPStatus.OK, {
                     "campaign_id": self.server.library.campaign_id,
+                    "sign_out_enabled": self.server.signin is not None,
                     "world_enabled": self.world_available(actor),
                     "world_setup_enabled": self.world_setup_available(role),
                     "review_enabled": self.world_available(actor) and role in {"admin", "dm"},
                     "dm_notes_enabled": self.dm_notes_available(role),
                     "operator_enabled": role in {"admin", "dm"},
+                    "analysis_enabled": self.server.analysis is not None,
                     "wav_mp3_kbps": self.server.jobs.wav_mp3_kbps,
                     "ai_enabled": self.server.ai is not None and role in {"admin", "dm"},
                     "ai_tasks": self.server.ai.tasks if self.server.ai and role in {"admin", "dm"} else (),
                     "ai_provider": self.server.ai.configuration["provider"] if self.server.ai and role in {"admin", "dm"} else None,
                     "sessions": self.server.library.sessions(),
                     "characters": self.server.library.characters(),
-                    "trash": self.server.library.trash() if role in {"admin", "dm"} else [],
                 })
                 return
             if self.path.startswith("/api/dm-notes/") and self.dm_notes_available(role):
@@ -251,12 +301,49 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/jobs":
                 if not self.operator_required(role):
                     return
-                self.respond(HTTPStatus.OK, {"jobs": self.server.jobs.list()})
+                jobs = self.server.jobs.list()
+                sessions = {(s["id"], s["run_id"]): s for s in self.server.library.sessions()}
+                other = []
+                for job in jobs:
+                    session = sessions.pop((job["session_id"], job["run_id"]), None)
+                    pending = job.pop("pending_title")
+                    override = session["title_override"] if session else pending
+                    job.update(self.server.library.session_metadata(Path(job["filename"]).stem, override))
+                    if self.server.analysis and job["status"] == "completed" and session:
+                        job["analysis"] = self.server.analysis.summary(session, automatic=True)
+                if self.server.analysis:
+                    other = [s | {"analysis": self.server.analysis.summary(s)} for s in sessions.values()
+                             if self.server.analysis.tracked(s)]
+                self.respond(HTTPStatus.OK, {"jobs": [job for job in jobs if job["status"] != "dismissed"], "analyses": other,
+                                            "analysis_paused": bool(self.server.analysis and self.server.analysis.paused)})
                 return
             if self.path.startswith("/api/sessions/"):
                 route = self.path.removeprefix("/api/sessions/").split("/")
                 if len(route) == 2 and route[1] == "audio":
                     self.send_audio(route[0])
+                    return
+                if len(route) == 2 and route[1] == "transcript.txt":
+                    library = self.server.library
+                    session = library.transcript(require_id(route[0]))
+                    if session is None:
+                        raise Missing("This session was not found.")
+                    self.send_data(HTTPStatus.OK, transcript_text(session), "text/plain; charset=utf-8",
+                                   filename="transcript.txt")
+                    return
+                if len(route) in (2, 3) and route[1] == "analysis":
+                    session = self.analysis_session(route[0])
+                    analysis = self.server.analysis
+                    if len(route) == 2:
+                        automatic = any(s["id"] == session["id"] and s["run_id"] == session["run_id"]
+                                        for s in self.server.jobs.completed_sessions())
+                        state = analysis.summary(session, automatic=automatic)
+                        self.respond(HTTPStatus.OK, {"status": state, "files": ANALYSIS_FILES if state == "completed" else ()})
+                        return
+                    data = analysis.output(session, route[2])
+                    if data is None:
+                        raise Missing("This analysis file is unavailable.")
+                    kind = "application/json" if route[2].endswith(".json") else "text/plain"
+                    self.send_data(HTTPStatus.OK, data, kind + "; charset=utf-8", filename=route[2])
                     return
                 if len(route) == 4 and route[1] == "segments" and route[3] == "history":
                     self.respond(HTTPStatus.OK, self.server.library.segment_history(route[0], route[2]))
@@ -264,6 +351,11 @@ class Handler(BaseHTTPRequestHandler):
                 if len(route) == 1:
                     session = self.server.library.transcript(route[0])
                     if session is not None:
+                        if self.server.world is None:
+                            session.pop("assignments", None)
+                            session.pop("speaker_players", None)
+                            for segment in session["segments"]:
+                                segment.pop("speaker", None)
                         session["audio_available"] = self.audio_path(route[0]) is not None
                         if self.server.ai and role in {"admin", "dm"}:
                             session["ai_review"] = self.server.ai.transcript_review(session["id"], session["run_id"])
@@ -278,6 +370,14 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
         except (sqlite3.Error, DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
+
+    def analysis_session(self, session_id):
+        ident = require_id(session_id)
+        if self.server.analysis:
+            session = next((s for s in self.server.library.sessions() if s["id"] == ident), None)
+            if session:
+                return session
+        raise Missing("Session analysis is unavailable.")
 
     def audio_path(self, session_id):
         return (recording_path(self.server.library, self.server.jobs.directory, session_id)
@@ -398,7 +498,45 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.read_object(AI_RESULT_LIMIT if action == "complete" else 4096)
         self.respond(HTTPStatus.OK, handlers[action](ident, self.headers.get("X-Job-Lease"), payload))
 
+    def post_investigation_worker(self):
+        if self.headers.get_all("Host") != [self.server.local_host] or not self.server.investigation_token:
+            raise Missing("Unknown route.")
+        if not self.trusted_bearer(self.server.investigation_token, "An investigation worker token is required."):
+            return
+        data = self.read_object()
+        library = self.server.library
+        if self.path == INVESTIGATION_API + "/sessions":
+            sessions = {(s["id"], s["run_id"]): s for s in self.server.jobs.completed_sessions()}
+            if self.server.analysis:
+                for s in library.sessions():
+                    if self.server.analysis.tracked(s):
+                        sessions.setdefault((s["id"], s["run_id"]), s)
+            self.respond(HTTPStatus.OK, {"sessions": sorted(sessions.values(), key=lambda s: (s["imported_at"], s["id"]))})
+        elif self.path == INVESTIGATION_API + "/source":
+            session_id, run_id = require_id(data.get("id")), require_id(data.get("run_id"))
+            session = library.transcript(session_id, include_source=True)
+            if session is None or session["run_id"] != run_id:
+                raise Missing("This transcription is no longer available.")
+            self.respond(HTTPStatus.OK, {
+                "session": {key: session[key] for key in ("id", "run_id", "title", "imported_at", "snapshot_version")},
+                "canonical": without_speakers(session["canonical"]),
+                "manifest": {key: value for key, value in session["manifest"].items() if key != "files"},
+                "readable": transcript_text(session).decode("utf-8"),
+            })
+        else:
+            raise Missing("Unknown route.")
+
     def do_POST(self):
+        if self.path.startswith(INVESTIGATION_API + "/"):
+            try:
+                self.post_investigation_worker()
+            except Missing as error:
+                self.respond(HTTPStatus.NOT_FOUND, {"error": str(error)})
+            except (PackageError, ValueError):
+                self.respond(HTTPStatus.BAD_REQUEST, {"error": "Invalid investigation request."})
+            except (OSError, DatabaseError, sqlite3.Error):
+                self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not load investigation source."})
+            return
         ai_worker = self.path.startswith(AI_WORKER_API + "/")
         if ai_worker:
             # The HTTPS proxy supplies the public Host. AI jobs carrying private
@@ -417,6 +555,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.post_ai_worker()
                 else:
                     raise Missing("AI processing is disabled.")
+                return
+            if self.server.signin and self.path in ("/login", "/logout"):
+                self.post_signin()
                 return
             user = self.browser_user()
             if user is None:
@@ -444,6 +585,8 @@ class Handler(BaseHTTPRequestHandler):
                     job = self.server.jobs.upload(
                         self.rfile, length, unquote(self.headers.get("X-Audio-Name", "")),
                         int(hint) if hint else None, self.headers.get("X-Processing-Profile", "gpu"),
+                        title=unquote(self.headers.get("X-Session-Title", "")),
+                        auto_start=self.headers.get("X-Auto-Transcribe") == "1",
                     )
                 finally:
                     self.server.upload_lock.release()
@@ -543,14 +686,29 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/dialogue":
                 self.respond(HTTPStatus.OK, library.revise_dialogue(self.read_object(128 * 1024), actor=actor))
                 return
+            if self.path == "/api/session-title":
+                self.respond(HTTPStatus.OK, library.save_session_title(self.read_object()))
+                return
+            if self.path == "/api/analysis":
+                request = self.read_object()
+                session = self.analysis_session(request.get("id"))
+                if request.get("run_id") != session["run_id"]:
+                    raise Conflict("The session has a different transcription run. Reopen it before requesting analysis.")
+                try:
+                    self.server.analysis.request(session)
+                except ValueError as error:
+                    raise Missing("This transcript does not support analysis.") from error
+                self.respond(HTTPStatus.ACCEPTED, {"status": self.server.analysis.summary(session)})
+                return
+            if self.path == "/api/assignments" and self.server.world is not None:
+                self.respond(HTTPStatus.OK, library.assign_character(self.read_object()))
+                return
             actions = {
-                "/api/sessions/trash": lambda data: library.move_to_trash(require_id(data.get("id"))),
-                "/api/sessions/restore": lambda data: library.restore(require_id(data.get("id"))),
                 "/api/characters": library.save_character,
-                "/api/assignments": library.assign_character,
                 "/api/jobs/start": lambda data: self.server.jobs.prepare_waiting(data.get("id")),
                 "/api/jobs/retry": lambda data: self.server.jobs.retry(data.get("id")),
                 "/api/jobs/save": lambda data: self.server.jobs.save_result(data.get("id")),
+                "/api/jobs/remove": lambda data: self.server.jobs.remove(data.get("id"), data.get("status")),
             }
             if self.path in actions:
                 self.respond(HTTPStatus.OK, actions[self.path](self.read_object()))
@@ -574,14 +732,16 @@ def main(local_worker_default=False):
     store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
     parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
     parser.add_argument("--invite-only", action="store_true", help="Require membership behind a trusted HTTPS authentication proxy.")
-    parser.add_argument("--world", action="store_true", help="Enable the World explorer for local or authenticated browser users.")
+    parser.add_argument("--password-file", type=Path, help="Use an htpasswd file for the HTTPS sign-in page.")
     parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
-    parser.add_argument("--ai-token-file", type=Path, help="Use a separate private token for the loopback AI worker.")
-    parser.add_argument("--codex-ai", action="store_true", help="Enable Codex analysis through a local AI worker.")
+    parser.add_argument("--session-titles", type=Path, help="Read a JSON object of numbered session titles.")
+    parser.add_argument("--investigation-token-file", type=Path, help="Allow a private loopback investigation worker.")
+    parser.add_argument("--investigation-state", type=Path, default=Path("/var/lib/stenographer-investigation"))
     parser.add_argument("--worker-token-file", type=Path, help="Enable the worker API with a private token file.")
     parser.add_argument("--public-origin", help="HTTPS origin served by a trusted authentication proxy.")
     parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")
-    parser.add_argument("--wav-mp3-kbps", choices=(80, 96, 128), type=int, help="Transcode uploaded WAVs to MP3 at this bitrate.")
+    parser.add_argument("--audio-mp3-kbps", "--wav-mp3-kbps", dest="wav_mp3_kbps", choices=(48, 80, 96, 128),
+                        type=int, help="Transcode uploaded WAV and MP3 recordings to MP3. The 48 kbps setting uses mono.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--local-worker", dest="local_worker", action="store_true")
     mode.add_argument("--no-worker", dest="local_worker", action="store_false")
@@ -592,12 +752,18 @@ def main(local_worker_default=False):
         parser.error("Use the HTTPS hostname without a path as the public origin.")
     if args.invite_only and not args.public_origin:
         parser.error("Invite-only access requires a trusted HTTPS authentication proxy.")
+    if args.password_file:
+        args.password_file = args.password_file.expanduser().resolve()
+        if not args.invite_only or not shutil.which("htpasswd") or not os.access(args.password_file, os.R_OK):
+            parser.error("Form sign-in requires invite-only HTTPS, htpasswd, and a readable password file.")
     if args.public_origin and (not args.storage_limit_gib or args.local_worker):
         parser.error("The public web process requires a positive storage limit and a separate worker.")
     if args.storage_limit_gib is not None and args.storage_limit_gib < 1:
         parser.error("The storage limit must be positive.")
-    if args.wav_mp3_kbps is not None and not all(shutil.which(name) for name in ("ffmpeg", "ffprobe")):
-        parser.error("WAV compression requires ffmpeg and ffprobe.")
+    if not shutil.which("ffprobe"):
+        parser.error("Audio validation requires ffprobe.")
+    if args.wav_mp3_kbps is not None and not shutil.which("ffmpeg"):
+        parser.error("Audio compression requires ffmpeg.")
 
     if args.worker_token_file:
         try:
@@ -609,25 +775,28 @@ def main(local_worker_default=False):
     else:
         worker_token = secrets.token_urlsafe(32) if args.local_worker else None
 
-    if args.codex_ai and not args.ai_token_file:
-        parser.error("Codex requires a separate AI worker token file.")
-    ai_token = None
-    if args.ai_token_file:
-        if args.public_origin and (not args.codex_ai or not args.invite_only):
-            parser.error("Hosted AI requires --codex-ai and --invite-only.")
+    investigation_token = None
+    if args.investigation_token_file:
+        if args.public_origin and not args.invite_only:
+            parser.error("Hosted investigations require --invite-only.")
         try:
-            token_path = args.ai_token_file.expanduser()
+            token_path = args.investigation_token_file.expanduser()
             if token_path.stat().st_mode & 0o077:
-                parser.error("Make the AI token file private (mode 0600).")
-            ai_token = token_path.read_text(encoding="utf-8").strip()
+                parser.error("Make the investigation worker token file private (mode 0600).")
+            investigation_token = token_path.read_text(encoding="utf-8").strip()
         except (OSError, UnicodeError):
-            parser.error("Could not read the AI worker token file.")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", ai_token) or ai_token == worker_token:
-            parser.error("Use a separate AI token of 32–128 ASCII letters, digits, underscores, or hyphens.")
+            parser.error("Could not read the investigation worker token file.")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", investigation_token) or investigation_token == worker_token:
+            parser.error("Use a separate investigation token of 32–128 ASCII letters, digits, underscores, or hyphens.")
 
     try:
         mysql = MySQL.from_file(args.mysql_config) if args.mysql_config else None
-        library = Library(args.data_dir.expanduser() / "library.sqlite3", mysql=mysql)
+        titles = json.loads(args.session_titles.expanduser().read_text(encoding="utf-8")) if args.session_titles else {}
+        if not isinstance(titles, dict) or any(not isinstance(title, str) or not 1 <= len(title) <= 140
+                                               or not re.fullmatch("[1-9][0-9]{0,3}", number)
+                                               for number, title in titles.items()):
+            parser.error("Session titles must map session numbers to titles of up to 140 characters.")
+        library = Library(args.data_dir.expanduser() / "library.sqlite3", mysql=mysql, session_titles=titles)
     except (DatabaseError, ImportError, OSError, ValueError):
         parser.exit(1, "Could not open the library. Check the database settings, driver and migrations.\n")
 
@@ -636,8 +805,10 @@ def main(local_worker_default=False):
 
     signal.signal(signal.SIGTERM, interrupt)
     storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
-    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit, world=args.world,
-                     ai_token=ai_token, invite_only=args.invite_only, codex_ai=args.codex_ai,
+    with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit,
+                     invite_only=args.invite_only, investigation_token=investigation_token,
+                     investigation_state=args.investigation_state if investigation_token else None,
+                     password_file=args.password_file,
                      wav_mp3_kbps=args.wav_mp3_kbps) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
@@ -660,7 +831,7 @@ def main(local_worker_default=False):
                         if server.jobs.compress_next():
                             continue
                     except (OSError, sqlite3.Error, DatabaseError):
-                        print("Could not advance the WAV compression queue. Retrying.", flush=True)
+                        print("Could not advance the audio compression queue. Retrying.", flush=True)
                     stop_compressor.wait(3)
 
             Thread(target=compress_queue, name="wav-compression", daemon=True).start()

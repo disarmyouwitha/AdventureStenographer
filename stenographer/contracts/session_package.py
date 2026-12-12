@@ -168,7 +168,15 @@ def _encode(value):
     return (json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n").encode("utf-8")
 
 
-def normalize_run(*, campaign_id, session_id, run, transcript):
+def without_speakers(transcript):
+    if isinstance(transcript, dict):
+        return {key: without_speakers(value) for key, value in transcript.items() if key != "speaker"}
+    if isinstance(transcript, list):
+        return [without_speakers(value) for value in transcript]
+    return transcript
+
+
+def normalize_run(*, campaign_id, session_id, run, transcript, include_speakers=True):
     """Prepare portable transcript documents from a completed Stenographer run."""
     namespace = _uuid(session_id)
     _uuid(campaign_id)
@@ -181,6 +189,8 @@ def normalize_run(*, campaign_id, session_id, run, transcript):
         segment["words"] = [_span(word, word["word"]) for word in (source.get("words") or [])]
         segments.append(segment)
     normalized = {"language": transcript["language"], "segments": segments}
+    if not include_speakers:
+        normalized = without_speakers(normalized)
     payload = _encode(normalized)
     manifest = {
         "version": VERSION,

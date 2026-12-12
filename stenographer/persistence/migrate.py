@@ -33,12 +33,14 @@ AI_TABLES = {"ai_jobs": "id", "ai_editorial": "id", "ai_editorial_decisions": "s
              "ai_attribution": "id"}
 TRANSFER_TABLES = {
     **LIBRARY_TABLES, **WORLD_TABLES, **AI_TABLES, "campaign_members": "campaign_id, username",
-    "dm_note_revisions": "campaign_id, session_id, revision",
+    "dm_note_revisions": "campaign_id, session_id, revision", "session_titles": "session_id", "job_titles": "job_id",
+    "job_auto_start": "job_id",
 }
 
 
 def ensure_sqlite_extensions(db):
-    for filename in ("002_world.sql", "003_ai_jobs.sql", "004_membership.sql", "005_dm_notes.sql", "006_ai_attribution.sql"):
+    for filename in ("002_world.sql", "003_ai_jobs.sql", "004_membership.sql", "005_dm_notes.sql",
+                     "006_ai_attribution.sql", "007_session_titles.sql", "008_job_auto_start.sql"):
         db.executescript((MIGRATIONS / filename).read_text(encoding="utf-8"))
 
 
