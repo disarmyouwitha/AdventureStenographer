@@ -857,6 +857,8 @@ async function showReview(id) {
 
 let worldSnapshot = null;
 let worldSelected = null;
+let worldPage = 0;
+const worldPageSize = 8;
 let worldSources = new Map();
 let worldMode = "records";
 let worldGraphPage = 0;
@@ -964,8 +966,10 @@ function openWorldRecord(id, focusTarget) {
   const changedRecord = worldSelected !== id;
   if (changedRecord) worldGraphPage = 0;
   if (![...list.children].some(node => node.dataset.recordId === id)) {
-    byId("world-search").value = "";
-    byId("world-category").value = "";
+    if (!matchingWorldRecords().some(({entry}) => entry.id === id)) {
+      byId("world-search").value = "";
+      byId("world-category").value = "";
+    }
     worldSelected = id;
     renderWorld();
   } else {
@@ -1174,17 +1178,31 @@ function showWorldRecord(id, focus = false) {
   if (focus) (worldMode === "connections" ? byId("world-graph").querySelector("h2") : heading).focus();
 }
 
-function renderWorld() {
-  if (!worldSnapshot) return;
+function matchingWorldRecords() {
   const terms = byId("world-search").value.trim().toLowerCase();
   const category = byId("world-category").value;
-  const { records, changed } = worldSnapshot;
-  const visible = [...records.values()].filter(({entry, search}) =>
+  return [...worldSnapshot.records.values()].filter(({entry, search}) =>
     (!category || entry.type === category) && search.join(" ").toLowerCase().includes(terms));
+}
+
+function renderWorld(page = null) {
+  if (!worldSnapshot) return;
+  const { changed } = worldSnapshot;
+  const matches = matchingWorldRecords();
+  const preferred = matches.findIndex(({entry}) => entry.id === worldSelected);
+  const character = matches.findIndex(({entry}) => entry.type === "character");
+  const selectedIndex = preferred >= 0 ? preferred : Math.max(0, character);
+  const lastPage = Math.max(0, Math.ceil(matches.length / worldPageSize) - 1);
+  worldPage = Math.min(lastPage, Math.max(0, page ?? Math.floor(selectedIndex / worldPageSize)));
+  const start = worldPage * worldPageSize;
+  const visible = matches.slice(start, start + worldPageSize);
   const count = byId("world-match-count");
-  count.textContent = visible.length ? `${visible.length} matching ${visible.length === 1 ? "record" : "records"}` : "No matching World records.";
-  const selected = visible.find(({entry}) => entry.id === worldSelected) ??
-    visible.find(({entry}) => entry.type === "character") ?? visible[0];
+  count.textContent = lastPage ? `Showing ${start + 1}–${start + visible.length} of ${matches.length} records` :
+    visible.length ? `${visible.length} matching ${visible.length === 1 ? "record" : "records"}` : "No matching World records.";
+  byId("world-record-pages").hidden = lastPage === 0;
+  byId("world-record-previous").disabled = worldPage === 0;
+  byId("world-record-next").disabled = worldPage === lastPage;
+  const selected = visible.includes(matches[selectedIndex]) ? matches[selectedIndex] : visible[0];
   const list = byId("world-records");
   list.replaceChildren(...visible.map(({entry, label}) => {
     const button = document.createElement("button");
@@ -1283,8 +1301,15 @@ byId("world-source").addEventListener("change", event => {
   location.hash = preview ? "world&" + new URLSearchParams({preview}) : "world";
 });
 byId("world-through").addEventListener("change", () => loadWorld());
-byId("world-search").addEventListener("input", renderWorld);
-byId("world-category").addEventListener("change", renderWorld);
+byId("world-search").addEventListener("input", () => renderWorld());
+byId("world-category").addEventListener("change", () => renderWorld());
+for (const [id, direction, opposite] of [["world-record-previous", -1, "world-record-next"],
+  ["world-record-next", 1, "world-record-previous"]]) {
+  byId(id).addEventListener("click", () => {
+    renderWorld(worldPage + direction);
+    if (byId(id).disabled) byId(opposite).focus();
+  });
+}
 const worldModeButtons = document.querySelectorAll("[data-world-mode]");
 for (const button of worldModeButtons) {
   button.addEventListener("click", () => {

@@ -102,7 +102,13 @@
             </div>
           </div>
           <div class="world-explorer-layout">
-            <div id="world-records" role="group" aria-label="Matching World records"></div>
+            <div>
+              <div id="world-records" role="group" aria-label="Matching World records"></div>
+              <div id="world-record-pages" class="toolbar world-record-pages" role="group" aria-label="World record pages" hidden>
+                <button id="world-record-previous" class="secondary" type="button">Previous</button>
+                <button id="world-record-next" class="secondary" type="button">Next</button>
+              </div>
+            </div>
             <div class="world-inspector">
               <section id="world-graph" class="card" aria-label="Connection graph" hidden></section>
               <section id="world-detail" class="card world-detail" aria-label="Selected World record" hidden></section>
