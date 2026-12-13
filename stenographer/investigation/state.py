@@ -8,9 +8,9 @@ from uuid import UUID
 from .changes import CHANGE_FILE
 
 
-CAMPAIGN_EXPORTS = ("world.json", "characters.json", "relationships.json", "lexicon.json",
+REQUIRED_FILES = ("session.md", CHANGE_FILE, "manifest.json", "transcript.txt", "transcript.json")
+FILES = REQUIRED_FILES + ("world.json", "characters.json", "relationships.json", "lexicon.json",
                           "events.json", "threads.json", "unresolved.json")
-FILES = ("session.md", CHANGE_FILE, "manifest.json", "transcript.txt", "transcript.json") + CAMPAIGN_EXPORTS
 MAX_FILE_BYTES = 48 * 1024**2
 RETRY_DELAY = timedelta(minutes=5)
 
