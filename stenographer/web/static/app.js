@@ -314,7 +314,7 @@ function navigate() {
     const line = params.get("line");
     const citation = line ? { line, run: params.get("run"), seek: params.get("seek") === "1" } : null;
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
-  } else if (route === "world" || route.startsWith("world&")) {
+  } else if (!route || route === "world" || route.startsWith("world&")) {
     showWorld(state.operatorEnabled ? params.get("preview") : null);
   } else if (route === "queue" && state.operatorEnabled) {
     showView(route);

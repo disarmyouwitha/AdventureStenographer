@@ -16,7 +16,7 @@ flowchart LR
     Files --> Web
 ```
 
-The website starts in **Sessions**. Catalog search returns matching dialogue grouped by session. Search results open in a new tab. A timestamp link takes the reader to the corresponding line and cues the recording. The session page supports audio playback, per-line playback, skipping, and a TXT export with stable segment IDs and timestamps. A title override is separate from the session number and recording date inferred from a recognized filename. The web transcript is read-only.
+The website starts in **World**. The **Sessions** catalog search returns matching dialogue grouped by session. Search results open in a new tab. A timestamp link takes the reader to the corresponding line and cues the recording. The session page supports audio playback, per-line playback, skipping, and a TXT export with stable segment IDs and timestamps. A title override is separate from the session number and recording date inferred from a recognized filename. The web transcript is read-only.
 
 ### Ingestion and persistence
 
