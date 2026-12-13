@@ -1,12 +1,12 @@
 # Adventure Stenographer
 
-Adventure Stenographer turns tabletop recordings into searchable, playable transcripts and gives Codex a workspace to investigate each session. The next product layer is a campaign World explorer built from reviewed investigation output.
+Adventure Stenographer turns tabletop recordings into searchable, playable transcripts and gives Codex a workspace to investigate each session. The campaign World view is built from reviewed investigation output.
 
 ## What runs today
 
-- **Ranna** hosts the [web app](https://stenographer.ranna.ink/). **Sessions** opens the catalog and searches dialogue across sessions. **Upload** accepts recordings and shows transcription jobs. A session has a transcript, recording, timestamp links, and a text export. **World** is a placeholder.
+- **Ranna** hosts the [web app](https://stenographer.ranna.ink/). **Sessions** opens the catalog and searches dialogue across sessions. **Upload** accepts recordings and shows transcription jobs. A session has a transcript, recording, timestamp links, and a text export. **Review** lets operators correct proposed changes before they appear in **World**.
 - **Wintermute** takes transcription jobs from Ranna, runs WhisperX locally, and returns timestamped segments. Ranna stores the session in MySQL and keeps the recording on disk.
-- **Cleanroom Codex** is the investigation path. A separate Ranna worker builds a per-session workspace for `codex exec` and publishes validated files to **Session analysis**. Production analysis is currently paused. Hosted runs start with empty campaign memory. Carrying reviewed knowledge forward is the next step.
+- **Cleanroom Codex** is the investigation path. A separate Ranna worker builds a per-session workspace for `codex exec` and publishes validated files to **Session analysis**. The automatic queue is paused during the first review pilot. Approved changes become the read-only campaign memory for the next session.
 
 ## Where things live
 

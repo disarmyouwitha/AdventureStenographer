@@ -1,10 +1,13 @@
 from datetime import timedelta
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from .__main__ import JSON_OUTPUTS, eligible, now, process, status, write_json
+from .__main__ import eligible, now, process, status, write_json
+from .changes import verify_changes
+from .state import Analysis
 
 
 class InvestigationTests(unittest.TestCase):
@@ -13,12 +16,21 @@ class InvestigationTests(unittest.TestCase):
         self.item = {"id": str(uuid4()), "run_id": str(uuid4()), "imported_at": time.isoformat()}
         self.bundle = {"session": self.item, "manifest": {}, "readable": "Synthetic test.",
                        "canonical": {"segments": [{"id": str(uuid4()), "start_ms": 5, "end_ms": 20, "text": "Test."}]}}
+        self.segment = self.bundle["canonical"]["segments"][0]["id"]
+        self.evidence = [{"session_id": self.item["id"], "run_id": self.item["run_id"], "segment_id": self.segment}]
+
+    def changes(self, version=None):
+        return {"schema_version": 1, "session_id": self.item["id"], "run_id": self.item["run_id"],
+                "base_memory_version": version, "operations": []}
 
     def fake(self, work, _model):
         self.assertEqual((work / "input/transcript.txt").read_text(), "Synthetic test.")
-        for name in JSON_OUTPUTS:
-            write_json(work / f"output/{name}.json", self.bundle["canonical"] if name == "transcript" else {})
-        (work / "output/transcript.txt").write_text("Test.")
+        memory = json.loads((work / "memory/campaign.json").read_text())
+        self.assertTrue((work / "CAMPAIGN_CHANGES.md").is_file())
+        write_json(work / "output/transcript.json", self.bundle["canonical"])
+        write_json(work / "output/manifest.json", {})
+        write_json(work / "output/campaign-changes.json", self.changes(memory["version"]))
+        (work / "output/transcript.txt").write_text(f"[00:00:00.005] [{self.segment}] Test.")
         (work / "output/session.md").write_text("# Test session")
 
     def test_publishes_once_with_original_source_anchors(self):
@@ -27,10 +39,12 @@ class InvestigationTests(unittest.TestCase):
             before = now() - timedelta(seconds=5)
             self.assertTrue(eligible(root, self.item, before))
             self.assertFalse(eligible(root, self.item, now()))
-            process(root, self.item, self.bundle, None, self.fake)
+            memory = {"version": "snapshot-1", "entities": [], "statements": []}
+            process(root, self.item, self.bundle, None, self.fake, memory=memory)
             directory = root / self.item["id"] / self.item["run_id"]
             self.assertEqual(status(directory / "status.json")["status"], "completed")
-            self.assertTrue((directory / "result/output/world.json").is_file())
+            self.assertIn("campaign-changes.json", Analysis(root).files(self.item))
+            self.assertEqual(json.loads((directory / "review-result/memory/campaign.json").read_text()), memory)
             self.assertFalse(eligible(root, self.item, before))
             process(root, self.item, self.bundle, None, lambda *_: self.fail("already published"))
 
@@ -46,3 +60,36 @@ class InvestigationTests(unittest.TestCase):
             directory = root / self.item["id"] / self.item["run_id"]
             self.assertEqual(status(directory / "status.json")["status"], "failed")
             self.assertFalse((directory / "result").exists())
+
+    def test_prior_statement_and_current_evidence_are_required_for_corrections(self):
+        memory = {"version": "snapshot-1", "entities": [{"id": "character-a"}],
+                  "statements": [{"id": "first-claim"}]}
+        data = self.changes(memory["version"])
+        entity = {"op": "add_entity", "id": "item-b", "type": "item", "name": "Lantern",
+                  "aliases": [], "evidence": self.evidence}
+        correction = {"op": "correct", "id": "second-claim", "type": "relationship",
+                      "subject_id": "character-a", "predicate": "carries", "object_id": "item-b",
+                      "support": "observed", "text": "The character retrieved the lantern.",
+                      "supersedes": "first-claim", "evidence": self.evidence}
+        data["operations"] = [entity, correction]
+        verify_changes(data, self.item, {self.segment}, memory)
+        for invalid in ({"object_id": "unknown"}, {"supersedes": "unknown"},
+                        {"evidence": [self.evidence[0] | {"segment_id": str(uuid4())}]}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                verify_changes(data | {"operations": [entity, correction | invalid]},
+                               self.item, {self.segment}, memory)
+        with self.assertRaisesRegex(ValueError, "different memory version"):
+            verify_changes(data | {"base_memory_version": None}, self.item, {self.segment}, memory)
+
+    def test_unknown_campaign_citation_blocks_publication(self):
+        def corrupt(work, model):
+            self.fake(work, model)
+            alias = {"op": "add_alias", "id": "alias-1", "entity_id": "missing", "alias": "Example",
+                     "evidence": [self.evidence[0] | {"run_id": str(uuid4())}]}
+            write_json(work / "output/campaign-changes.json", self.changes() | {"operations": [alias]})
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaisesRegex(ValueError, "cite an existing segment"):
+                process(root, self.item, self.bundle, None, corrupt)
+            self.assertEqual(Analysis(root).files(self.item), [])

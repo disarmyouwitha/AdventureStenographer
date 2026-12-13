@@ -491,11 +491,14 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("GET", "/api/jobs")[1]["analyses"][0]["analysis"], "queued")
         (analysis.root / "paused").touch()
         self.assertEqual(self.api("GET", route)[1]["status"], "paused")
-        folder = analysis.directory({"id": session_id, "run_id": self.run_id}) / "result/output"
+        folder = analysis.directory({"id": session_id, "run_id": self.run_id}) / "review-result/output"
         folder.mkdir(parents=True)
         (folder / "session.md").write_text("# Test recap")
+        (folder / "campaign-changes.json").write_text('{"schema_version": 1}')
         (folder / "world.json").symlink_to(folder / "session.md")
-        self.assertEqual(self.api("GET", route)[1]["status"], "completed")
+        self.assertEqual(self.api("GET", route)[1],
+                         {"status": "completed", "files": ["session.md", "campaign-changes.json"]})
+        self.assertEqual(self.api("GET", route + "/campaign-changes.json"), (200, {"schema_version": 1}))
         self.assertEqual(self.api("GET", route + "/world.json")[0], 404)
         self.assertEqual(self.api("GET", route + "/private.json")[0], 404)
         with closing(HTTPConnection(*self.server.server_address, timeout=3)) as conn:
@@ -503,6 +506,63 @@ class LocalLibraryTests(unittest.TestCase):
             with conn.getresponse() as response:
                 self.assertEqual(response.getheader("Content-Disposition"), 'attachment; filename="session.md"')
                 self.assertEqual(response.read(), b"# Test recap")
+
+    def test_review_gates_campaign_memory_and_applies_only_edited_selection(self):
+        sessions = []
+        for number in (1, 2):
+            self.run_id = str(uuid4())
+            self.run = self.run | {"run_id": self.run_id, "source": {
+                "sha256": str(number) * 64, "filename": f"DnD Session {number} 12-12-26.wav",
+            }}
+            self.write_run(self.run)
+            ident = self.save_run()["session_id"]
+            session = self.library.transcript(ident)
+            sessions.append({"id": ident, "run_id": self.run_id, "with_memory": True,
+                             "evidence": [{"session_id": ident, "run_id": self.run_id,
+                                           "segment_id": session["segments"][0]["id"]}]})
+        first, second = sessions
+        self.server.analysis = Analysis(self.root / "analyses")
+        self.server.investigation_token = "synthetic-investigation-token"
+        auth = {"Authorization": "Bearer " + self.server.investigation_token}
+        worker = "/api/investigation-worker"
+        world = "/api/campaign/world"
+        stage = worker + "/stage"
+        self.assertEqual(self.api("POST", worker + "/source", second, **auth)[0], 409)
+        empty = self.api("POST", worker + "/source", first, **auth)[1]["memory"]
+        self.assertIsNone(empty["version"])
+        entity = {"op": "add_entity", "id": "character-a", "type": "character",
+                  "name": "Wrong name", "aliases": [], "evidence": first["evidence"]}
+        item = entity | {"id": "item-b", "type": "item", "name": "Lantern"}
+        claim = {"op": "add", "id": "claim-1", "type": "claim", "subject_id": "character-a",
+                 "support": "reported", "text": "The character carries a lantern.", "evidence": first["evidence"]}
+        proposal = {"schema_version": 1, "session_id": first["id"], "run_id": first["run_id"],
+                    "base_memory_version": None, "operations": [entity, item, claim]}
+        self.assertEqual(self.api("POST", stage, first | {"proposal": proposal})[0], 401)
+        self.assertEqual(self.api("POST", stage, first | {"proposal": proposal}, **auth), (200, {"status": "review"}))
+        self.assertEqual(self.api("POST", stage, first | {"proposal": proposal}, **auth)[0], 200)
+        self.assertEqual(self.api("GET", "/api/campaign/reviews")[1]["reviews"][0]["id"], first["id"])
+        self.assertEqual(self.api("GET", world)[1]["entities"], [])
+        review = f"/api/sessions/{first['id']}/analysis/review"
+        self.assertEqual(self.api("GET", review)[1]["proposal"], proposal)
+        self.assertEqual(self.api("POST", worker + "/source", second, **auth)[0], 409)
+        apply = "/api/campaign/review/apply"
+        self.assertEqual(self.api("POST", apply, first | {"operations": [claim]})[0], 400)
+        reviewed = [entity | {"name": "Corrected name"}, claim]
+        self.assertEqual(self.api("POST", apply, first | {"operations": reviewed}), (200, {"status": "applied"}))
+        self.assertEqual(self.api("POST", apply, first | {"operations": reviewed})[0], 200)
+        self.assertEqual(self.api("POST", apply, first | {"operations": [entity]})[0], 409)
+        memory = self.api("POST", worker + "/source", second, **auth)[1]["memory"]
+        self.assertEqual([r["name"] for r in memory["entities"]], ["Corrected name"])
+        self.assertTrue(memory["version"])
+        update = claim | {"op": "correct", "id": "claim-2", "supersedes": "claim-1",
+                          "text": "The lantern was lent to the character.", "evidence": second["evidence"]}
+        follow_up = proposal | {"session_id": second["id"], "run_id": second["run_id"], "operations": [update]}
+        self.assertEqual(self.api("POST", stage, second | {"proposal": follow_up}, **auth)[0], 400)
+        follow_up["base_memory_version"] = memory["version"]
+        self.assertEqual(self.api("POST", stage, second | {"proposal": follow_up}, **auth)[0], 200)
+        self.assertEqual(self.api("POST", apply, second | {"operations": [update]})[0], 200)
+        self.assertEqual([r["id"] for r in self.api("GET", world)[1]["statements"]], ["claim-2"])
+        self.assertEqual([r["id"] for r in self.api("GET", world + "?through=1")[1]["statements"]], ["claim-1"])
 
     def test_remote_worker_lease_and_result_are_bound_to_the_original_audio(self):
         original = synthetic_wav()

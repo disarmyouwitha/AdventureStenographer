@@ -9,7 +9,7 @@ from .migrate import initialize, require_migrations
 
 TABLES = (
     "job_auto_start", "job_titles", "job_transport", "jobs", "recordings",
-    "session_titles", "sessions", "campaign_members", "library_settings",
+    "session_titles", "campaign_reviews", "sessions", "campaign_members", "library_settings",
 )
 
 

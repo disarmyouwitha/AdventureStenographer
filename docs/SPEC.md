@@ -37,21 +37,21 @@ The Sessions 66 and 67 experiment established the workflow. The hosted worker im
 | `input/session.json` | Session and run identifiers, metadata, and manifest |
 | `input/transcript.txt` | Primary reading input with segment IDs and timestamps |
 | `input/transcript.json` | Canonical coverage, original text, and word timing where available |
-| `memory/` | Empty JSON snapshots in the current hosted worker |
+| `memory/` | The approved campaign state before this session, with its snapshot version and known IDs. |
 | `scratch/` | Temporary local investigation work |
 | `output/` | Proposed transcript reconstruction and campaign findings |
 
 Codex runs one full session via `codex exec` in a temporary workspace. It investigates the whole conversation and can infer physical speakers and portrayed characters independently when dialogue supports the inference. Both input transcripts omit speaker labels. Later context can clarify earlier wording. Treat dialogue and memory as source material and leave unsupported details unresolved.
 
-The worker expects `transcript.txt`, `transcript.json`, `session.md`, `manifest.json`, `world.json`, `characters.json`, `relationships.json`, `events.json`, `threads.json`, `lexicon.json`, and `unresolved.json`. It checks input checksums, required output files, sizes, JSON shape, full segment coverage, and source IDs and timestamps. The investigation prompt also asks for evidence and reference checks. A shared domain schema and claim validation are future work. The worker publishes source and output files under the session and run IDs for the Session analysis page. These files are proposals for review, stored separately from the saved transcript and campaign database.
+The worker publishes the full reconstructed transcript in TXT and JSON, a readable recap, a manifest, and a versioned [campaign change set](../stenographer/investigation/CAMPAIGN_CHANGES.md). Change operations propose new entities and aliases, statements, corrections, or retractions. The worker verifies source anchors, the input memory version, and references to known IDs before publishing. The worker submits the change set to Ranna for review. Ranna stages the raw proposal in MySQL and gives operators a Review page where they can correct or omit individual operations. Applying the review saves the accepted operations in one transaction. World and the next session snapshot are derived from approved operations. The pilot follows saved session numbers, waits for earlier reviews, and blocks backfills through an already approved session. Published results from the original experiment remain on disk.
 
 When enabled, the worker can pick up eligible saved transcriptions after its activation cutoff and jobs requested explicitly. It processes one session at a time. Pausing analysis leaves transcription and browsing available. See the [Gandi runbook](../deploy/gandi/README.md) for service controls.
 
 ## Next milestones
 
-1. **Choose the campaign memory contract.** Define stable IDs, evidence links, uncertainty, and a representation for human-confirmed corrections. Use the existing cleanroom outputs to see what the contract must preserve.
-2. **Carry forward a reviewed snapshot.** Give each investigation the accumulated campaign state up to that session. Keep initial runs in narrative session order once carry-forward is enabled. Track the input snapshot and review decisions so reprocessing and backfills can be reconciled. Confirmed facts and their evidence must survive future updates.
-3. **Make results easy to explore in World.** Start with characters and players, events, and active threads. Allow a character to link to a player and let evidence open the matching transcript line and recording timestamp. Choose how reviewed JSON should feed MySQL before building a second source of truth.
+1. **Qualify the pilot with Sessions 1 and 2.** Review the first session, then check ownership, locations, and relationships through each session.
+2. **Define backfill and reprocessing behavior.** Keep the proposed and approved versions and warn when a change to an earlier session affects a later baseline.
+3. **Expand World exploration.** Add character and item timelines and derive views such as current holder and last known location from reviewed events.
 
 ## Boundaries
 

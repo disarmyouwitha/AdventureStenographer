@@ -19,11 +19,12 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .access import Membership, valid_username
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
+from .campaign import Campaign
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
 from .signin import SignIn
 from .transcript_text import transcript_text
-from ..investigation.state import Analysis, FILES as ANALYSIS_FILES
+from ..investigation.state import Analysis, MAX_FILE_BYTES
 from ..persistence.database import DatabaseError, MySQL
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError, without_speakers
 from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
@@ -44,6 +45,7 @@ FILES = {
 
 OPERATOR_POSTS = {
     "/api/jobs", "/api/jobs/start", "/api/jobs/retry", "/api/jobs/save", "/api/jobs/remove", "/api/analysis",
+    "/api/campaign/review/apply",
 }
 
 
@@ -63,6 +65,7 @@ class LocalServer(ThreadingHTTPServer):
         self.worker_token = worker_token
         self.investigation_token = investigation_token
         self.analysis = Analysis(investigation_state) if investigation_state else None
+        self.campaign = Campaign(library)
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
         self.local_host = urlsplit(self.local_origin).netloc
@@ -241,6 +244,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.OK, {"jobs": [job for job in jobs if job["status"] != "dismissed"], "analyses": other,
                                             "analysis_paused": bool(self.server.analysis and self.server.analysis.paused)})
                 return
+            if self.path == "/api/campaign/reviews":
+                if self.operator_required(role):
+                    self.respond(HTTPStatus.OK, {"reviews": self.server.campaign.pending()})
+                return
+            if urlsplit(self.path).path == "/api/campaign/world":
+                through = parse_qs(urlsplit(self.path).query).get("through", [""])[0]
+                if through and not re.fullmatch(r"[1-9][0-9]{0,3}", through):
+                    raise PackageError("Choose a numbered session.")
+                self.respond(HTTPStatus.OK, self.server.campaign.world(int(through) if through else None))
+                return
             if self.path.startswith("/api/sessions/"):
                 route = self.path.removeprefix("/api/sessions/").split("/")
                 if len(route) == 2 and route[1] == "audio":
@@ -261,7 +274,12 @@ class Handler(BaseHTTPRequestHandler):
                         automatic = any(s["id"] == session["id"] and s["run_id"] == session["run_id"]
                                         for s in self.server.jobs.completed_sessions())
                         state = analysis.summary(session, automatic=automatic)
-                        self.respond(HTTPStatus.OK, {"status": state, "files": ANALYSIS_FILES if state == "completed" else ()})
+                        files = analysis.files(session)
+                        self.respond(HTTPStatus.OK, {"status": state, "files": files})
+                        return
+                    if route[2] == "review":
+                        if self.operator_required(role):
+                            self.respond(HTTPStatus.OK, self.server.campaign.review(session["id"], session["run_id"]))
                         return
                     data = analysis.output(session, route[2])
                     if data is None:
@@ -402,7 +420,8 @@ class Handler(BaseHTTPRequestHandler):
             raise Missing("Unknown route.")
         if not self.trusted_bearer(self.server.investigation_token, "An investigation worker token is required."):
             return
-        data = self.read_object()
+        staging = self.path == INVESTIGATION_API + "/stage"
+        data = self.read_object(MAX_FILE_BYTES if staging else 4096)
         library = self.server.library
         if self.path == INVESTIGATION_API + "/sessions":
             sessions = {(s["id"], s["run_id"]): s for s in self.server.jobs.completed_sessions()}
@@ -410,18 +429,26 @@ class Handler(BaseHTTPRequestHandler):
                 for s in library.sessions():
                     if self.server.analysis.tracked(s):
                         sessions.setdefault((s["id"], s["run_id"]), s)
-            self.respond(HTTPStatus.OK, {"sessions": sorted(sessions.values(), key=lambda s: (s["imported_at"], s["id"]))})
+            by_id = {row["id"]: row["session_number"] for row in library.sessions()}
+            numbered = [s | {"session_number": by_id[s["id"]]} for s in sessions.values() if by_id.get(s["id"])]
+            self.respond(HTTPStatus.OK, {"sessions": sorted(numbered, key=lambda s: (s["session_number"], s["id"]))})
         elif self.path == INVESTIGATION_API + "/source":
             session_id, run_id = require_id(data.get("id")), require_id(data.get("run_id"))
             session = library.transcript(session_id, include_source=True)
             if session is None or session["run_id"] != run_id:
                 raise Missing("This transcription is no longer available.")
-            self.respond(HTTPStatus.OK, {
+            bundle = {
                 "session": {key: session[key] for key in ("id", "run_id", "title", "imported_at", "snapshot_version")},
                 "canonical": without_speakers(session["canonical"]),
                 "manifest": {key: value for key, value in session["manifest"].items() if key != "files"},
                 "readable": transcript_text(session).decode("utf-8"),
-            })
+            }
+            if data.get("with_memory") is True:
+                bundle["memory"] = self.server.campaign.source_memory(session)
+            self.respond(HTTPStatus.OK, bundle)
+        elif staging:
+            session_id, run_id = require_id(data.get("id")), require_id(data.get("run_id"))
+            self.respond(HTTPStatus.OK, self.server.campaign.stage(session_id, run_id, data.get("proposal")))
         else:
             raise Missing("Unknown route.")
 
@@ -431,6 +458,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.post_investigation_worker()
             except Missing as error:
                 self.respond(HTTPStatus.NOT_FOUND, {"error": str(error)})
+            except Conflict as error:
+                self.respond(HTTPStatus.CONFLICT, {"error": str(error)})
             except (PackageError, ValueError):
                 self.respond(HTTPStatus.BAD_REQUEST, {"error": "Invalid investigation request."})
             except (OSError, DatabaseError):
@@ -448,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
             user = self.browser_user()
             if user is None:
                 return
-            _, role = user
+            actor, role = user
             if self.headers.get_all("Origin") != [self.server.origin]:
                 self.respond(HTTPStatus.FORBIDDEN, {"error": "Requests must come from the local Stenographer page."})
                 return
@@ -506,6 +535,12 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as error:
                     raise Missing("This transcript does not support analysis.") from error
                 self.respond(HTTPStatus.ACCEPTED, {"status": self.server.analysis.summary(session)})
+                return
+            if self.path == "/api/campaign/review/apply":
+                request = self.read_object(MAX_FILE_BYTES)
+                session_id, run_id = require_id(request.get("id")), require_id(request.get("run_id"))
+                self.respond(HTTPStatus.OK, self.server.campaign.apply(session_id, run_id,
+                                                                       request.get("operations"), actor))
                 return
             actions = {
                 "/api/jobs/start": lambda data: self.server.jobs.prepare_waiting(data.get("id")),

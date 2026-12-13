@@ -140,3 +140,12 @@ dialog::backdrop { background: #20282066; }
 .analysis-content dt { font-weight: 600; }
 .analysis-content dd { margin: 0 0 .45rem 1rem; }
 .analysis-content a { text-decoration: underline; }
+
+#review-content textarea { display: block; width: 100%; margin-top: 8px; resize: vertical; }
+.world-filters { margin-bottom: 16px; }
+#world-records summary { cursor: pointer; font-weight: 650; }
+#world-records p { margin-top: 7px; }
+.review-edit { display: grid; gap: 5px; }
+.world-connections, .world-history { margin-bottom: 12px; }
+.world-connection { min-height: 36px; }
+#world-history-content details { margin-top: 8px; }

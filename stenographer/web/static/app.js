@@ -27,7 +27,7 @@ async function refreshLibrary() {
   byId("audio-file").accept = ".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" + (bitrate ? ",.w64" : "");
   state.compressionFormat = bitrate ? `${bitrate} kbps${bitrate === 48 ? " mono" : ""} MP3` : "";
   state.operatorEnabled = data.operator_enabled !== false;
-  for (const control of ["queue-link", "attach-label", "attach-file"]) {
+  for (const control of ["queue-link", "review-link", "attach-label", "attach-file"]) {
     byId(control).hidden = !state.operatorEnabled;
   }
   byId("audio-unavailable-message").textContent = state.operatorEnabled
@@ -206,7 +206,7 @@ function showView(view) {
 
 function setView(view) {
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "world"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "world"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
 }
@@ -308,11 +308,15 @@ function navigate() {
     return;
   }
   const id = params.get("session");
-  if (id) {
+  if (state.operatorEnabled && (route === "review" || params.get("view") === "review" && id)) {
+    showReview(id);
+  } else if (id) {
     const line = params.get("line");
     const citation = line ? { line, run: params.get("run"), seek: params.get("seek") === "1" } : null;
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
-  } else if (route === "world" || (route === "queue" && state.operatorEnabled)) {
+  } else if (route === "world") {
+    showWorld();
+  } else if (route === "queue" && state.operatorEnabled) {
     showView(route);
   } else if (route === "upload" && state.operatorEnabled) {
     showView("upload");
@@ -330,14 +334,18 @@ function resetTranscriptPage() {
 byId("search").addEventListener("input", resetTranscriptPage);
 byId("more").addEventListener("click", () => { state.page += 120; renderTranscript(); });
 
-const backToTop = byId("transcript-back-to-top");
+const backToTop = byId("back-to-top");
 function updateBackToTop() {
   backToTop.hidden = window.scrollY <= window.innerHeight;
 }
 window.addEventListener("scroll", updateBackToTop, { passive: true });
 window.addEventListener("resize", updateBackToTop);
 backToTop.addEventListener("click", () => {
-  byId("transcript-title").focus({ preventScroll: true });
+  const heading = state.view && byId(`${state.view}-title`);
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
 });
@@ -410,7 +418,8 @@ const analysisStates = {
 };
 
 const analysisSections = [
-  ["session.md", "Session recap"], ["characters.json", "Characters"], ["world.json", "World"],
+  ["session.md", "Session recap"], ["campaign-changes.json", "Campaign changes"],
+  ["characters.json", "Characters"], ["world.json", "World"],
   ["relationships.json", "Relationships"], ["events.json", "Events"], ["threads.json", "Threads"],
   ["lexicon.json", "Lexicon"], ["unresolved.json", "Unresolved questions"],
 ];
@@ -543,7 +552,18 @@ async function refreshAnalysis() {
         await refreshJobs();
       }));
     }
-    if (result.status === "completed") {
+    if (result.files.length) {
+      if (state.operatorEnabled) {
+        if (result.files.includes("campaign-changes.json")) {
+          controls.append(reviewLink(transcript.id, "Review campaign changes"));
+        } else if (result.status === "completed") {
+          controls.append(action("Run campaign analysis", async () => {
+            await requestAnalysis(transcript.id, transcript.run_id);
+            state.analysisStatus = null;
+            await refreshAnalysis();
+          }));
+        }
+      }
       byId("analysis-result").hidden = false;
       byId("analysis-section").replaceChildren(...analysisSections
         .filter(([filename]) => result.files.includes(filename))
@@ -565,6 +585,287 @@ async function refreshAnalysis() {
     if (checkingAnalysis === transcript) checkingAnalysis = null;
   }
 }
+
+function reviewLink(id, label) {
+  const link = sessionLink(id, label);
+  link.hash += "&view=review";
+  return link;
+}
+
+function sourceCitation(cite, label) {
+  const link = document.createElement("a");
+  link.href = "#" + new URLSearchParams({
+    session: cite.session_id, run: cite.run_id, line: cite.segment_id, seek: "1",
+  });
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = label;
+  return link;
+}
+
+function operationSummary(operation, names) {
+  const name = id => names.get(id) || id;
+  const label = operation.name || operation.alias || operation.text;
+  if (operation.type === "relationship") {
+    return [name(operation.subject_id), operation.predicate.replaceAll("_", " "), name(operation.object_id)]
+      .join(" ") + " · " + label;
+  }
+  if (operation.op === "add_alias") return `Alias for ${name(operation.entity_id)} · ${label}`;
+  if (operation.subject_id) return `${name(operation.subject_id)} · ${label}`;
+  return label;
+}
+
+async function showReview(id) {
+  showView("review");
+  const sequence = sessionSequence;
+  const content = byId("review-content");
+  content.replaceChildren(empty("Loading review…"));
+  try {
+    if (!id) {
+      const { reviews } = await api("/api/campaign/reviews");
+      if (sequence !== sessionSequence) return;
+      content.replaceChildren(...reviews.map(row => reviewLink(row.id, sessionHeading(row, row.title))));
+      if (!reviews.length) content.append(empty("No campaign changes are waiting for review."));
+      return;
+    }
+
+    const path = `/api/sessions/${encodeURIComponent(id)}/analysis/review`;
+    const [result, transcript] = await Promise.all([api(path), api(`/api/sessions/${encodeURIComponent(id)}`)]);
+    if (sequence !== sessionSequence) return;
+    content.replaceChildren();
+    const heading = document.createElement("h2");
+    heading.textContent = sessionHeading(transcript, transcript.title);
+    content.append(heading);
+    if (result.applied) content.append(empty("These changes have been applied to World."));
+    const operations = result.applied ? result.decisions : result.proposal.operations;
+    const anchors = new Map(transcript.segments.map(segment => [segment.id, segment.start_ms]));
+    const previous = new Map(result.previous.statements.map(statement => [statement.id, statement]));
+    const names = new Map([...result.previous.entities, ...operations.filter(op => op.op === "add_entity")]
+      .map(entity => [entity.id, entity.name]));
+    const approvals = document.createElement("div");
+    approvals.className = "toolbar";
+    if (!result.applied) {
+      approvals.append(empty(`${operations.length} proposed changes`));
+      content.append(approvals);
+    }
+    const entries = operations.map(operation => {
+      const card = document.createElement("article");
+      card.className = "card";
+      const label = document.createElement("h3");
+      label.textContent = operationSummary(operation, names);
+      const kind = empty([operation.op, operation.type, operation.predicate || operation.event_type]
+        .filter(Boolean).join(" · ").replaceAll("_", " "));
+      const evidence = document.createElement("div");
+      evidence.className = "toolbar";
+      for (const cite of operation.evidence) evidence.append(sourceCitation(cite, timestamp(anchors.get(cite.segment_id))));
+      card.append(label, kind, evidence);
+      const prior = previous.get(operation.supersedes);
+      if (prior) {
+        const before = document.createElement("p");
+        before.textContent = "Previously approved · " + operationSummary(prior, names) + " ";
+        prior.evidence.forEach((cite, index) => before.append(sourceCitation(cite, `[${index + 1}]`), " "));
+        card.insertBefore(before, evidence);
+      }
+      const include = document.createElement("input");
+      include.type = "checkbox";
+      include.checked = true;
+      const edit = document.createElement("textarea");
+      const editableField = ["name", "alias", "text"].find(field => typeof operation[field] === "string");
+      if (!result.applied) {
+        const toggle = document.createElement("label");
+        toggle.className = "check";
+        toggle.append(include, "Include this change");
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Edit proposed data";
+        edit.setAttribute("aria-label", "Proposed data for " + operation.id);
+        edit.rows = 8;
+        edit.value = JSON.stringify(operation, null, 2);
+        details.append(summary, edit);
+        card.append(toggle, details);
+        if (editableField) {
+          const field = document.createElement("label");
+          field.className = "review-edit";
+          const input = document.createElement("input");
+          input.type = "text";
+          input.value = operation[editableField];
+          input.addEventListener("input", () => {
+            try {
+              const draft = JSON.parse(edit.value);
+              edit.value = JSON.stringify({ ...draft, [editableField]: input.value }, null, 2);
+            } catch {
+              details.open = true;
+            }
+          });
+          edit.addEventListener("change", () => {
+            try { input.value = JSON.parse(edit.value)[editableField] ?? ""; }
+            catch { details.open = true; }
+          });
+          field.append(editableField === "text" ? "Finding" : editableField === "name" ? "Name" : "Alias", input);
+          card.insertBefore(field, details);
+        }
+      }
+      content.append(card);
+      return { operation, include, edit };
+    });
+    if (!entries.length) content.append(empty("This session proposed no campaign changes."));
+    if (!result.applied) {
+      async function applyChanges(selection) {
+        const approved = selection.map(({operation, edit}) => {
+          try {
+            return JSON.parse(edit.value);
+          } catch {
+            throw new Error(`Fix the JSON for ${operation.id} before applying.`);
+          }
+        });
+        approveAll.disabled = applySelected.disabled = true;
+        try {
+          await post("/api/campaign/review/apply", { id, run_id: transcript.run_id, operations: approved });
+          if (sequence === sessionSequence) await showReview(id);
+        } finally {
+          approveAll.disabled = applySelected.disabled = false;
+        }
+      }
+      const applySelected = action("Apply selected changes to World", () =>
+        applyChanges(entries.filter(entry => entry.include.checked)));
+      const approveAll = action("Approve All", () => {
+        const includesUnchecked = entries.some(entry => !entry.include.checked);
+        const uncheckedNote = includesUnchecked ? " This includes unchecked changes." : "";
+        if (window.confirm(`Apply all ${entries.length} proposed changes to World?${uncheckedNote}`)) {
+          return applyChanges(entries);
+        }
+      });
+      approveAll.className = "primary";
+      if (entries.length) approvals.append(approveAll);
+      content.append(applySelected);
+    }
+  } catch (error) {
+    if (sequence === sessionSequence) content.replaceChildren(empty(error.message));
+  }
+}
+
+let worldSnapshot = null;
+
+function renderWorldHistory(model, names) {
+  const wrapper = byId("world-history");
+  const content = byId("world-history-content");
+  content.replaceChildren();
+  wrapper.hidden = model.history.length === 0;
+  const groups = new Map();
+  for (const operation of model.history) {
+    const id = operation.evidence[0].session_id;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(operation);
+  }
+  for (const [id, operations] of [...groups].reverse()) {
+    const session = state.sessions.find(row => row.id === id);
+    const group = document.createElement("details");
+    const heading = document.createElement("summary");
+    heading.textContent = (session ? sessionHeading(session, session.title) : "Session") + ` · ${operations.length} changes`;
+    const items = document.createElement("ul");
+    for (const operation of operations) {
+      const item = document.createElement("li");
+      item.append(operation.op.replaceAll("_", " ") + " · " + operationSummary(operation, names) + " ");
+      operation.evidence.forEach((cite, index) => item.append(sourceCitation(cite, `[${index + 1}]`), " "));
+      items.append(item);
+    }
+    group.append(heading, items);
+    content.append(group);
+  }
+}
+
+function renderWorldConnections(entity, statements, names) {
+  const map = byId("world-connections");
+  map.hidden = false;
+  const title = document.createElement("h2");
+  title.textContent = entity.name;
+  map.replaceChildren(title);
+  const relations = statements.filter(row => row.type === "relationship");
+  if (!relations.length) map.append(empty("No approved relationships for this record."));
+  for (const relation of relations) {
+    const target = relation.subject_id === entity.id ? relation.object_id : relation.subject_id;
+    if (!names.has(target)) continue;
+    const row = document.createElement("div");
+    row.className = "toolbar world-connection";
+    row.append(relation.subject_id === entity.id ? "→ " : "← ", relation.predicate.replaceAll("_", " "));
+    row.append(action(names.get(target), () => {
+      const record = worldSnapshot.entities.find(entry => entry.id === target);
+      renderWorldConnections(record, worldSnapshot.statements.filter(statement =>
+        statement.subject_id === target || statement.object_id === target), names);
+      map.scrollIntoView({ block: "nearest" });
+    }));
+    map.append(row);
+  }
+}
+
+function renderWorld() {
+  if (!worldSnapshot) return;
+  const content = byId("world-records");
+  const terms = byId("world-search").value.trim().toLowerCase();
+  const { entities, statements } = worldSnapshot;
+  const names = new Map(entities.map(entity => [entity.id, entity.name]));
+  const connected = new Map();
+  for (const statement of statements) {
+    const targets = new Set([statement.subject_id, statement.object_id,
+      ...(statement.participants || []).map(participant => participant.entity_id)]);
+    for (const id of targets) {
+      if (!connected.has(id)) connected.set(id, []);
+      connected.get(id).push(statement);
+    }
+  }
+  content.replaceChildren();
+  for (const entity of entities) {
+    if (![entity.name, entity.type, ...entity.aliases].join(" ").toLowerCase().includes(terms)) continue;
+    const card = document.createElement("details");
+    card.className = "card";
+    const heading = document.createElement("summary");
+    heading.textContent = entity.name + " · " + entity.type;
+    card.append(heading, action("Explore connections", () => renderWorldConnections(entity, connected.get(entity.id) || [], names)));
+    if (entity.aliases.length) card.append(empty("Aliases · " + entity.aliases.join(", ")));
+    for (const statement of connected.get(entity.id) || []) {
+      const paragraph = document.createElement("p");
+      const relation = statement.type === "relationship"
+        ? [names.get(statement.subject_id), statement.predicate.replaceAll("_", " "), names.get(statement.object_id)].join(" ")
+        : statement.event_type?.replaceAll("_", " ");
+      paragraph.append([relation, statement.text, statement.support].filter(Boolean).join(" · ") + " ");
+      statement.evidence.forEach((cite, index) => paragraph.append(sourceCitation(cite, `[${index + 1}]`), " "));
+      card.append(paragraph);
+    }
+    content.append(card);
+  }
+  if (!content.childNodes.length) content.append(empty(terms ? "No matching World records." : "No campaign changes have been approved yet."));
+}
+
+async function loadWorld() {
+  const sequence = sessionSequence;
+  const through = byId("world-through").value;
+  try {
+    const model = await api("/api/campaign/world?" + new URLSearchParams({through}));
+    if (state.view !== "world" || sequence !== sessionSequence || through !== byId("world-through").value) return;
+    worldSnapshot = model;
+    byId("world-connections").hidden = true;
+    renderWorldHistory(model, new Map(model.entities.map(entity => [entity.id, entity.name])));
+    renderWorld();
+  } catch (error) {
+    if (state.view === "world" && sequence === sessionSequence) {
+      byId("world-records").replaceChildren(empty(error.message));
+    }
+  }
+}
+
+function showWorld() {
+  showView("world");
+  const sessions = [...new Set(state.sessions.map(session => session.session_number).filter(Boolean))];
+  byId("world-through").replaceChildren(new Option("Latest approved", ""),
+    ...sessions.map(number => new Option(`Session ${number}`, number)));
+  worldSnapshot = null;
+  byId("world-connections").hidden = true;
+  byId("world-history").hidden = true;
+  byId("world-records").replaceChildren(empty("Loading World…"));
+  loadWorld();
+}
+byId("world-through").addEventListener("change", loadWorld);
+byId("world-search").addEventListener("input", renderWorld);
 
 let selectedAudio = null;
 let uploading = false;

@@ -19,6 +19,7 @@
     <nav id="site-menu" class="workspace-nav" aria-label="Menu">
       <a href="#library">Sessions <span id="session-count"></span></a>
       <a id="queue-link" href="#queue" hidden>Upload <span id="queue-count"></span></a>
+      <a id="review-link" href="#review" hidden>Review</a>
       <a href="#world">World</a>
     </nav>
   </aside>
@@ -68,9 +69,23 @@
         </div>
         <div id="job-list" class="records"></div>
       </section>
+      <section id="review-view" aria-labelledby="review-title" hidden>
+        <div class="page-heading"><h1 id="review-title">Review</h1></div>
+        <div id="review-content" class="records"></div>
+      </section>
       <section id="world-view" aria-labelledby="world-title" hidden>
         <div class="page-heading"><h1 id="world-title">World</h1></div>
-        <p class="muted">The World explorer is being rebuilt.</p>
+        <div class="toolbar world-filters">
+          <input id="world-search" type="search" aria-label="Search World" placeholder="Search characters, items, and places">
+          <label for="world-through">Through session</label>
+          <select id="world-through"><option value="">Latest approved</option></select>
+        </div>
+        <div id="world-connections" class="card world-connections" hidden></div>
+        <details id="world-history" class="card world-history" hidden>
+          <summary>Approved changes by session</summary>
+          <div id="world-history-content"></div>
+        </details>
+        <div id="world-records" class="records"></div>
       </section>
       <section id="transcript-view" aria-labelledby="transcript-title" hidden>
         <div class="page-heading">
@@ -133,7 +148,6 @@
           <p id="match-count" class="muted match-count" role="status"></p>
           <div id="transcript-lines" class="lines transcript"></div>
           <button id="more" class="secondary more" type="button" hidden>Show more</button>
-          <button id="transcript-back-to-top" class="back-to-top" type="button" aria-label="Back to top" hidden>↑</button>
         </div>
       </section>
       <dialog id="session-title-editor" aria-labelledby="session-title-editor-label">
@@ -151,5 +165,6 @@
       </dialog>
     </main>
   </div>
+  <button id="back-to-top" class="back-to-top" type="button" aria-label="Back to top" hidden>↑</button>
 </body>
 </html>

@@ -5,9 +5,12 @@ import json
 from pathlib import Path
 from uuid import UUID
 
+from .changes import CHANGE_FILE
 
-FILES = ("session.md", "world.json", "characters.json", "relationships.json", "lexicon.json",
-         "events.json", "threads.json", "unresolved.json", "manifest.json", "transcript.txt", "transcript.json")
+
+REQUIRED_FILES = ("session.md", CHANGE_FILE, "manifest.json", "transcript.txt", "transcript.json")
+FILES = REQUIRED_FILES + ("world.json", "characters.json", "relationships.json", "lexicon.json",
+                          "events.json", "threads.json", "unresolved.json")
 MAX_FILE_BYTES = 48 * 1024**2
 
 
@@ -41,7 +44,9 @@ class Analysis:
             folder = self.directory(session)
         except ValueError:
             return "unavailable"
-        if (folder / "result").is_dir():
+        if (folder / "review-result").is_dir():
+            return "completed"
+        if (folder / "result").is_dir() and not (folder / "review-requested").is_file():
             return "completed"
         if self.paused:
             return "paused"
@@ -60,18 +65,31 @@ class Analysis:
     def request(self, session):
         folder = self.directory(session)
         state = status(folder / "status.json").get("status")
-        if (folder / "result").is_dir() or (not self.paused and state in {"running", "analyzing", "validating"}):
+        if (folder / "review-result").is_dir() or (not self.paused and state in {"running", "analyzing", "validating"}):
             return
         folder.mkdir(parents=True, exist_ok=True)
+        (folder / "review-requested").touch(mode=0o600, exist_ok=True)
         (folder / "requested").touch(mode=0o600, exist_ok=True)
 
     def output(self, session, filename):
         if filename not in FILES:
             return None
-        folder = self.directory(session) / "result" / "output"
-        path = folder / filename
-        if path.resolve() != path or not path.is_file():
+        path = self._output_path(session, filename)
+        if path is None:
             return None
         with path.open("rb") as handle:
             data = handle.read(MAX_FILE_BYTES + 1)
         return data if len(data) <= MAX_FILE_BYTES else None
+
+    def files(self, session):
+        return [name for name in FILES if self._output_path(session, name) is not None]
+
+    def _output_path(self, session, filename):
+        root = self.directory(session)
+        result = root / "review-result"
+        if not result.is_dir():
+            result = root / "result"
+        path = result / "output" / filename
+        if path.resolve() == path and path.is_file():
+            return path
+        return None

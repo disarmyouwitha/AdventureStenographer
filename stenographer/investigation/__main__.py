@@ -14,15 +14,15 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import sleep
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from uuid import UUID
 
 from ..web.compression import sync_directory
-from .state import Analysis, FILES, MAX_FILE_BYTES, status
+from .changes import CHANGE_FILE, verify_changes
+from .state import Analysis, REQUIRED_FILES, MAX_FILE_BYTES, status
 
 API = "http://127.0.0.1:18766/api/investigation-worker"
-MEMORY = ("world", "characters", "relationships", "events", "threads", "lexicon", "corrections")
-JSON_OUTPUTS = (*MEMORY[:-1], "transcript", "unresolved", "manifest")
-OUTPUTS = set(FILES)
+EMPTY_MEMORY = {"version": None, "entities": [], "statements": []}
 MAX_SOURCE_BYTES = 64 * 1024**2
 
 
@@ -54,6 +54,8 @@ def fetch(token, route, body):
 def codex(workspace, model):
     args = ["codex", "--ask-for-approval", "never", "exec", "--ignore-user-config", "--ephemeral",
             "--sandbox", "workspace-write", "--skip-git-repo-check", "--disable", "multi_agent",
+            "--disable", "plugins", "--disable", "remote_plugin", "--disable", "plugin_discovery_prefetch",
+            "--disable", "plugin_sharing", "--disable", "apps",
             "-c", 'web_search="disabled"', "-c", "sandbox_workspace_write.network_access=false"]
     if model:
         args.extend(("--model", model))
@@ -70,35 +72,45 @@ def codex(workspace, model):
             process.wait()
 
 
-def verify_output(folder, source):
+def verify_output(folder, source, session, memory):
     files = tuple(folder.iterdir())
-    if {file.name for file in files} != OUTPUTS or any(
+    if {file.name for file in files} != set(REQUIRED_FILES) or any(
         file.is_symlink() or not file.is_file() or file.stat().st_size == 0 for file in files
     ):
         raise ValueError("Investigation outputs are missing, empty, or unexpected.")
     if sum(file.stat().st_size for file in files) > MAX_FILE_BYTES:
         raise ValueError("Investigation outputs exceed their byte limit.")
-    data = {name: json.loads((folder / f"{name}.json").read_text(encoding="utf-8")) for name in JSON_OUTPUTS}
-    if not all(isinstance(item, (dict, list)) for item in data.values()) or not isinstance(data["manifest"], dict):
-        raise ValueError("Investigation outputs must contain structured JSON.")
+    def read_json(name):
+        return json.loads((folder / name).read_text(encoding="utf-8"))
+
+    if not isinstance(read_json("manifest.json"), dict):
+        raise ValueError("Investigation manifest must be a JSON object.")
     fields = ("id", "start_ms", "end_ms")
-    reconstructed = data["transcript"]["segments"]
+    reconstructed = read_json("transcript.json")["segments"]
     canonical = source["segments"]
     if len(reconstructed) != len(canonical) or any(
         any(out[key] != original[key] for key in fields) or not isinstance(out["text"], str)
         for out, original in zip(reconstructed, canonical)
     ):
         raise ValueError("The reconstructed transcript did not preserve canonical coverage and anchors.")
-    for name in ("transcript.txt", "session.md"):
-        if not (folder / name).read_text(encoding="utf-8").strip():
-            raise ValueError("Readable output is empty.")
+    readable = (folder / "transcript.txt").read_text(encoding="utf-8")
+    matches = re.findall(r"^\[(\d+):(\d{2}):(\d{2})\.(\d{3})\] \[([a-f0-9-]{36})\]", readable, re.MULTILINE)
+    anchors = [(ident, ((int(h) * 60 + int(m)) * 60 + int(s)) * 1000 + int(ms))
+               for h, m, s, ms, ident in matches]
+    if anchors != [(segment["id"], segment["start_ms"]) for segment in canonical]:
+        raise ValueError("Readable transcript must preserve source IDs and start times in order.")
+    if not (folder / "session.md").read_text(encoding="utf-8").strip():
+        raise ValueError("Session recap is empty.")
+    verify_changes(read_json(CHANGE_FILE), session, {ident for ident, _ in anchors}, memory,
+                   reserved_ids={op["id"] for op in memory.get("history", [])})
 
 
-def process(root, item, bundle, model, run=codex):
+def process(root, item, bundle, model, run=codex, *, memory=None):
     session_id, run_id = (str(UUID(item[key])) for key in ("id", "run_id"))
     destination = root / session_id / run_id
     destination.mkdir(parents=True, exist_ok=True)
-    if (destination / "result").is_dir():
+    target = destination / "review-result"
+    if target.is_dir():
         return
     state_file = destination / "status.json"
     previous = status(state_file)
@@ -106,6 +118,7 @@ def process(root, item, bundle, model, run=codex):
     attempts = 1 if requested.is_file() else previous.get("attempts", 0) + 1
     if bundle["session"]["id"] != session_id or bundle["session"]["run_id"] != run_id:
         raise ValueError("Source does not match the queued session.")
+    memory = EMPTY_MEMORY if memory is None else memory
     try:
         with TemporaryDirectory(prefix="scratch-", dir=destination) as temporary:
             work = Path(temporary)
@@ -115,8 +128,8 @@ def process(root, item, bundle, model, run=codex):
             write_json(work / "input/session.json", bundle["session"] | {"manifest": bundle["manifest"]})
             write_json(work / "input/transcript.json", bundle["canonical"])
             (work / "input/transcript.txt").write_text(bundle["readable"], encoding="utf-8")
-            for name in MEMORY:
-                write_json(work / f"memory/{name}.json", [])
+            write_json(work / "memory/campaign.json", memory)
+            (work / "CAMPAIGN_CHANGES.md").write_bytes(Path(__file__).with_name("CAMPAIGN_CHANGES.md").read_bytes())
             sources = sorted(path for name in ("input", "memory") for path in (work / name).iterdir())
             checksums = {path.relative_to(work).as_posix(): sha256(path.read_bytes()).hexdigest() for path in sources}
             for path in sources:
@@ -130,13 +143,14 @@ def process(root, item, bundle, model, run=codex):
                 raise ValueError("Investigation modified its inputs.")
             if (work / "output").is_symlink():
                 raise ValueError("Invalid investigation output directory.")
-            verify_output(work / "output", bundle["canonical"])
+            verify_output(work / "output", bundle["canonical"], item, memory)
             # Keep the human-readable inputs alongside the validated output.
             published = work / "publish"
             published.mkdir()
             (work / "input").rename(published / "input")
+            (work / "memory").rename(published / "memory")
             (work / "output").rename(published / "output")
-            published.rename(destination / "result")
+            published.rename(target)
             sync_directory(destination)
     except Exception:
         save_status(state_file, {"status": "failed", "attempts": attempts, "at": now().isoformat()})
@@ -150,7 +164,9 @@ def eligible(root, item, since):
         destination = Analysis(root).directory(item)
     except ValueError:
         return False
-    if (destination / "result").is_dir():
+    if (destination / "review-result").is_dir():
+        return False
+    if (destination / "result").is_dir() and not (destination / "review-requested").is_file():
         return False
     if (destination / "requested").is_file():
         return True
@@ -188,14 +204,27 @@ def main():
                 continue
             try:
                 for item in fetch(token, "sessions", {})["sessions"]:
-                    if eligible(root, item, since):
-                        if shutil.disk_usage(root).free < 4 * 1024**3 + MAX_SOURCE_BYTES + MAX_FILE_BYTES:
-                            break
-                        try:
-                            process(root, item, fetch(token, "source", item), args.model)
-                        except Exception as error:
-                            print(f"Investigation for {item['id']} failed ({type(error).__name__}).", flush=True)
-                        break
+                    folder = analysis.directory(item)
+                    result = folder / "review-result"
+                    if (folder / "review-staged").is_file():
+                        continue
+                    if not result.is_dir() and not eligible(root, item, since):
+                        continue
+                    try:
+                        if not result.is_dir():
+                            if shutil.disk_usage(root).free < 4 * 1024**3 + MAX_SOURCE_BYTES + MAX_FILE_BYTES:
+                                break
+                            bundle = fetch(token, "source", item | {"with_memory": True})
+                            process(root, item, bundle, args.model, memory=bundle["memory"])
+                        proposal = json.loads((result / "output" / CHANGE_FILE).read_text(encoding="utf-8"))
+                        fetch(token, "stage", item | {"proposal": proposal})
+                        (folder / "review-staged").touch(mode=0o600)
+                    except HTTPError as error:
+                        if error.code != 409:
+                            print(f"Investigation for {item['id']} could not reach review (HTTP {error.code}).", flush=True)
+                    except Exception as error:
+                        print(f"Investigation for {item['id']} failed ({type(error).__name__}).", flush=True)
+                    break
             except Exception as error:
                 print(f"Investigation queue unavailable ({type(error).__name__}).", flush=True)
             sleep(15)
