@@ -267,7 +267,10 @@ class Handler(BaseHTTPRequestHandler):
                                         for s in self.server.jobs.completed_sessions())
                         state = analysis.summary(session, automatic=automatic)
                         files = analysis.files(session)
-                        self.respond(HTTPStatus.OK, {"status": state, "files": files})
+                        result = {"status": state, "files": files}
+                        if state == "retrying" and (failure := analysis.failure(session)):
+                            result["failure"] = failure
+                        self.respond(HTTPStatus.OK, result)
                         return
                     if route[2] == "review":
                         if self.operator_required(role):
@@ -319,7 +322,10 @@ class Handler(BaseHTTPRequestHandler):
                     "id": blocker["id"], "session_number": blocker["session_number"],
                     "review_ready": states.get((blocker["id"], blocker["run_id"])) == "review",
                 }}
-            return {"analysis": phase}
+            result = {"analysis": phase}
+            if phase == "retrying" and (failure := analysis.failure(session)):
+                result["analysis_failure"] = failure
+            return result
 
         jobs, other = [], []
         completed, attached = set(), set()

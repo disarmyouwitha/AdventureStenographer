@@ -5,20 +5,27 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from .__main__ import codex_activity, eligible, now, process, status, write_json
+from .__main__ import codex_activity, codex_event, codex_failure, eligible, now, process, status, write_json
 from .changes import verify_changes
-from .state import Analysis
+from .state import Analysis, RETRY_DELAY
 
 
 class InvestigationTests(unittest.TestCase):
     def test_codex_progress_exposes_event_kinds_without_private_content(self):
-        self.assertEqual(codex_activity(b'{"type":"turn.started"}'), "started")
-        self.assertEqual(codex_activity(b'{"type":"item.completed","item":{"type":"command_execution",'
-                                        b'"aggregated_output":"private transcript"}}'), "tool_finished")
-        self.assertEqual(codex_activity(b'{"type":"item.completed","item":{"type":"file_change"}}'), "files_updated")
-        self.assertIsNone(codex_activity(b'{"type":"item.completed","item":{"type":"reasoning"}}'))
-        self.assertIsNone(codex_activity(b'[]'))
-        self.assertIsNone(codex_activity(b'not JSON'))
+        self.assertEqual(codex_activity(codex_event(b'{"type":"turn.started"}')), "started")
+        self.assertEqual(codex_activity(codex_event(b'{"type":"item.completed","item":{"type":"command_execution",'
+                                                    b'"aggregated_output":"private transcript"}}')), "tool_finished")
+        self.assertEqual(codex_activity(codex_event(b'{"type":"item.completed","item":{"type":"file_change"}}')), "files_updated")
+        self.assertIsNone(codex_activity(codex_event(b'{"type":"item.completed","item":{"type":"reasoning"}}')))
+        self.assertEqual(codex_event(b'[]'), {})
+        self.assertEqual(codex_event(b'not JSON'), {})
+
+    def test_codex_failure_classifies_authentication_and_usage_limit(self):
+        self.assertEqual(codex_failure({"type": "turn.failed", "error": {
+            "message": "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header"}}),
+            "authentication")
+        self.assertEqual(codex_failure({"type": "error", "message": "You've hit your usage limit"}), "usage_limit")
+        self.assertIsNone(codex_failure({"type": "item.completed", "message": "usage limit"}))
 
     def setUp(self):
         time = now()
@@ -31,6 +38,24 @@ class InvestigationTests(unittest.TestCase):
     def changes(self, version=None):
         return {"schema_version": 1, "session_id": self.item["id"], "run_id": self.item["run_id"],
                 "base_memory_version": version, "operations": []}
+
+    def test_failures_continue_retrying_and_can_be_requested_now(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            analysis = Analysis(root)
+            folder = analysis.directory(self.item)
+            folder.mkdir(parents=True)
+            failed = {"status": "failed", "attempts": 12}
+            since = now() + timedelta(days=1)
+            write_json(folder / "status.json", failed | {"at": now().isoformat()})
+            self.assertEqual(analysis.summary(self.item), "retrying")
+            self.assertFalse(eligible(root, self.item, since))
+            analysis.request(self.item)
+            self.assertEqual(analysis.summary(self.item), "queued")
+            self.assertTrue(eligible(root, self.item, since))
+            (folder / "requested").unlink()
+            write_json(folder / "status.json", failed | {"at": (now() - RETRY_DELAY).isoformat()})
+            self.assertTrue(eligible(root, self.item, since))
 
     def fake(self, work, _model):
         self.assertEqual((work / "input/transcript.txt").read_text(), "Synthetic test.")

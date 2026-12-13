@@ -24,6 +24,7 @@ BindReadOnlyPaths=@PYTHON_ROOT@:/run/stenographer-investigation-python
 BindReadOnlyPaths=@CODEX_ROOT@:/run/stenographer-investigation-codex
 BindReadOnlyPaths=@TOKEN@:/run/stenographer-investigation.token
 BindPaths=@HOME@/.codex:/run/stenographer-investigation-home/.codex
+ExecStartPre=/usr/bin/test -r /run/stenographer-investigation-home/.codex/auth.json
 Environment=HOME=/run/stenographer-investigation-home
 Environment=PATH=/run/stenographer-investigation-codex/bin:/run/stenographer-investigation-codex/codex-path:/usr/local/bin:/usr/bin:/bin
 Environment=PYTHONDONTWRITEBYTECODE=1

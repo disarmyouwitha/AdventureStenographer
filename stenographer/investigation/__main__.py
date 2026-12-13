@@ -1,7 +1,7 @@
 """Run one private Codex investigation at a time from saved transcriptions."""
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import fcntl
 from hashlib import sha256
 import json
@@ -20,7 +20,7 @@ from uuid import UUID
 
 from ..web.compression import sync_directory
 from .changes import CHANGE_FILE, verify_changes
-from .state import Analysis, REQUIRED_FILES, MAX_FILE_BYTES, status
+from .state import Analysis, REQUIRED_FILES, MAX_FILE_BYTES, RETRY_DELAY, status
 
 API = "http://127.0.0.1:18766/api/investigation-worker"
 EMPTY_MEMORY = {"version": None, "entities": [], "statements": []}
@@ -52,13 +52,21 @@ def fetch(token, route, body):
     return json.loads(payload)
 
 
-def codex_activity(line):
+class CodexRunError(RuntimeError):
+    def __init__(self, exit_code, reason):
+        super().__init__(f"Codex exited with status {exit_code} ({reason}).")
+        self.reason = reason
+
+
+def codex_event(line):
     try:
         event = json.loads(line)
     except (ValueError, UnicodeError):
-        return None
-    if not isinstance(event, dict):
-        return None
+        return {}
+    return event if isinstance(event, dict) else {}
+
+
+def codex_activity(event):
     kind = event.get("type")
     item = event.get("item")
     item_type = item.get("type") if isinstance(item, dict) else None
@@ -78,6 +86,21 @@ def codex_activity(line):
     return None
 
 
+def codex_failure(event):
+    if event.get("type") not in ("error", "turn.failed"):
+        return None
+    error = event.get("error")
+    message = event.get("message") or (error.get("message") if isinstance(error, dict) else "")
+    if not isinstance(message, str):
+        return None
+    message = message.casefold()
+    if "401 unauthorized" in message or "missing bearer" in message:
+        return "authentication"
+    if any(term in message for term in ("usage limit", "usage_limit", "rate limit", "rate_limit", "429 too many")):
+        return "usage_limit"
+    return None
+
+
 def codex(workspace, model, report=lambda _activity: None):
     args = ["codex", "--ask-for-approval", "never", "exec", "--json", "--ignore-user-config", "--ephemeral",
             "--sandbox", "workspace-write", "--skip-git-repo-check", "--disable", "multi_agent",
@@ -91,6 +114,7 @@ def codex(workspace, model, report=lambda _activity: None):
     process = subprocess.Popen(args, cwd=workspace, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, start_new_session=True)
     deadline = monotonic() + 1800
+    failure = None
     try:
         with process.stdout, DefaultSelector() as selector:
             selector.register(process.stdout, EVENT_READ)
@@ -108,12 +132,15 @@ def codex(workspace, model, report=lambda _activity: None):
                         else:
                             oversized = True
                     if index < len(parts) - 1:
-                        if not oversized and (activity := codex_activity(line)):
-                            report(activity)
+                        if not oversized:
+                            event = codex_event(line)
+                            failure = codex_failure(event) or failure
+                            if activity := codex_activity(event):
+                                report(activity)
                         line.clear()
                         oversized = False
-        if process.wait(timeout=max(0, deadline - monotonic())):
-            raise RuntimeError("Codex exited without completing the investigation.")
+        if exit_code := process.wait(timeout=max(0, deadline - monotonic())):
+            raise CodexRunError(exit_code, failure or "codex_exit")
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGKILL)
@@ -163,7 +190,7 @@ def process(root, item, bundle, model, run=None, *, memory=None):
     state_file = destination / "status.json"
     previous = status(state_file)
     requested = destination / "requested"
-    attempts = 1 if requested.is_file() else previous.get("attempts", 0) + 1
+    attempts = previous.get("attempts", 0) + 1
     if bundle["session"]["id"] != session_id or bundle["session"]["run_id"] != run_id:
         raise ValueError("Source does not match the queued session.")
     memory = EMPTY_MEMORY if memory is None else memory
@@ -214,8 +241,11 @@ def process(root, item, bundle, model, run=None, *, memory=None):
             (work / "output").rename(published / "output")
             published.rename(target)
             sync_directory(destination)
-    except Exception:
-        save_status(state_file, {"status": "failed", "attempts": attempts, "at": now().isoformat()})
+    except Exception as error:
+        failed = {"status": "failed", "attempts": attempts, "at": now().isoformat()}
+        if isinstance(error, CodexRunError):
+            failed["failure"] = error.reason
+        save_status(state_file, failed)
         raise
     save_status(state_file, {"status": "completed", "attempts": attempts, "at": now().isoformat(),
                              "input_sha256": checksums})
@@ -236,7 +266,7 @@ def eligible(root, item, since):
     if not previous:
         return datetime.fromisoformat(item["imported_at"]) >= since
     return (previous["status"] in {"running", "analyzing", "validating"} or
-            previous["attempts"] < 2 and now() - datetime.fromisoformat(previous["at"]) >= timedelta(minutes=5))
+            previous["status"] == "failed" and now() - datetime.fromisoformat(previous["at"]) >= RETRY_DELAY)
 
 
 def main():

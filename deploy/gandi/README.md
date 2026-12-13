@@ -22,10 +22,10 @@ The installed unit and drop-ins are authoritative for a running host. Use `syste
 
 ## Cleanroom session investigations
 
-**Ranna status as of December 12, 2026** · The web app can display published results. The investigation service is disabled and stopped, and its state directory has a `paused` file.
-
-The worker calls only the app's loopback investigation API with a dedicated token. Render the investigation unit with a compatible release, Python runtime, standalone Codex package, service home, and token path. Authenticate Codex for the service account. The unit mounts the app and CLI read-only and gives the worker its own state directory. Verify a synthetic run before enabling production analysis.
+The worker calls only the app's loopback investigation API with a dedicated token. Render the investigation unit with a compatible release, Python runtime, standalone Codex package, service home, and token path. Authenticate Codex for the service account. The unit mounts the app and CLI read-only and gives the worker its own state directory. When a systemd override clears `BindReadOnlyPaths=`, redeclare the writable `BindPaths=` entry for the Codex login after that reset. Verify a synthetic run before enabling production analysis.
 
 The worker creates its activation cutoff on first start. It processes eligible saved transcriptions in session number order and accepts explicit requests. Codex reads the transcript and an immutable snapshot of approved campaign memory. New output is published at `/var/lib/stenographer-investigation/<session-id>/<run-id>/review-result/output/` alongside the input and memory snapshots. Older results remain under `result/`. After validation, the worker stages the change set in MySQL. Operators can review it before it is applied to **World** and used for the next session.
 
 The `paused` file holds new analyses while leaving transcription available. Stopping the service also stops its worker. Review the activation cutoff and pending work before removing the pause.
+
+Failed analyses retry every five minutes. Operators can choose **Retry now** from Queue or Session analysis. The worker applies the same session order and Review gate to retries.

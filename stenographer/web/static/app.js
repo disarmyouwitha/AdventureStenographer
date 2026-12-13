@@ -419,6 +419,12 @@ const analysisStates = {
   unavailable: "Analysis unavailable",
 };
 
+const analysisFailures = {
+  authentication: "Codex authentication failed",
+  usage_limit: "Codex usage limit reached",
+  codex_exit: "Codex exited before completing analysis",
+};
+
 const analysisSections = [
   ["session.md", "Session recap"], ["campaign-changes.json", "Campaign changes"],
   ["characters.json", "Characters"], ["world.json", "World"],
@@ -544,11 +550,12 @@ async function refreshAnalysis() {
     const result = await api(`/api/sessions/${encodeURIComponent(transcript.id)}/analysis`);
     if (state.transcript !== transcript || result.status === state.analysisStatus) return;
     state.analysisStatus = result.status;
-    byId("analysis-status").textContent = analysisStates[result.status] || "Analysis unavailable";
+    byId("analysis-status").textContent = result.failure && analysisFailures[result.failure]
+      ? `${analysisFailures[result.failure]} · retry scheduled` : analysisStates[result.status] || "Analysis unavailable";
     const controls = byId("analysis-controls");
     controls.replaceChildren();
-    if (state.operatorEnabled && ["available", "failed"].includes(result.status)) {
-      controls.append(action(result.status === "failed" ? "Retry analysis" : "Run analysis", async () => {
+    if (state.operatorEnabled && ["available", "failed", "retrying"].includes(result.status)) {
+      controls.append(action(result.status === "available" ? "Run analysis" : "Retry now", async () => {
         await requestAnalysis(transcript.id, transcript.run_id);
         await refreshAnalysis();
         await refreshJobs();
@@ -1510,7 +1517,9 @@ const codexActivities = {
 };
 
 function queueAnalysisStatus(job) {
-  return job.analysis_blocker ? `Waiting for Session ${job.analysis_blocker.session_number} review` : analysisStates[job.analysis];
+  if (job.analysis_blocker) return `Waiting for Session ${job.analysis_blocker.session_number} review`;
+  const failure = analysisFailures[job.analysis_failure];
+  return failure ? `${failure} · retry scheduled` : analysisStates[job.analysis];
 }
 
 function queueAnalysisProgress(row, job) {
@@ -1602,8 +1611,8 @@ function analysisActions(id, runId, job) {
     const {id: blocker, session_number: number} = job.analysis_blocker;
     return [reviewLink(blocker, `Review Session ${number}`)];
   }
-  if (["available", "failed"].includes(status)) {
-    return [action(status === "failed" ? "Retry analysis" : "Run analysis", async () => {
+  if (["available", "failed", "retrying"].includes(status)) {
+    return [action(status === "available" ? "Run analysis" : "Retry now", async () => {
       await requestAnalysis(id, runId);
       await refreshJobs();
     })];

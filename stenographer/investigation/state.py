@@ -1,6 +1,6 @@
 """Read the private, per-run analysis state shared by Ranna's web and worker processes."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 from uuid import UUID
@@ -12,6 +12,7 @@ REQUIRED_FILES = ("session.md", CHANGE_FILE, "manifest.json", "transcript.txt", 
 FILES = REQUIRED_FILES + ("world.json", "characters.json", "relationships.json", "lexicon.json",
                           "events.json", "threads.json", "unresolved.json")
 MAX_FILE_BYTES = 48 * 1024**2
+RETRY_DELAY = timedelta(minutes=5)
 
 
 def status(path):
@@ -48,6 +49,9 @@ class Analysis:
         return {"started_at": current.get("started_at") or current.get("at"),
                 "activity": current.get("activity"), "activity_at": current.get("activity_at")}
 
+    def failure(self, session):
+        return status(self.directory(session) / "status.json").get("failure")
+
     def summary(self, session, *, automatic=False):
         try:
             folder = self.directory(session)
@@ -63,7 +67,7 @@ class Analysis:
             return "queued"
         current = status(folder / "status.json")
         if current:
-            if current["status"] == "failed" and current["attempts"] < 2:
+            if current["status"] == "failed":
                 return "retrying"
             return "analyzing" if current["status"] == "running" else current["status"]
         if automatic and self.automatic_candidate(session):
