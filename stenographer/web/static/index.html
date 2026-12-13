@@ -18,7 +18,7 @@
     </div>
     <nav id="site-menu" class="workspace-nav" aria-label="Menu">
       <a href="#library">Sessions <span id="session-count"></span></a>
-      <a id="queue-link" href="#queue" hidden>Upload <span id="queue-count"></span></a>
+      <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
       <a id="review-link" href="#review" hidden>Review</a>
       <a href="#world">World</a>
     </nav>
@@ -27,7 +27,10 @@
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
       <section id="library-view" aria-labelledby="library-title" hidden>
-        <div class="page-heading"><h1 id="library-title">Sessions</h1></div>
+        <div class="page-heading toolbar library-heading">
+          <h1 id="library-title">Sessions</h1>
+          <a id="upload-link" class="primary action" href="#upload" hidden>Upload audio</a>
+        </div>
         <form id="library-search-form" class="card">
           <label for="library-search">Search all transcripts</label>
           <div class="toolbar library-search-controls">
@@ -64,8 +67,7 @@
       </section>
       <section id="queue-view" aria-labelledby="queue-title" hidden>
         <div class="page-heading">
-          <h1 id="queue-title">Upload</h1>
-          <a class="primary action" href="#upload">Upload audio</a>
+          <h1 id="queue-title">Queue</h1>
         </div>
         <div id="job-list" class="records"></div>
       </section>

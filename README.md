@@ -4,7 +4,7 @@ Adventure Stenographer turns tabletop recordings into searchable, playable trans
 
 ## What runs today
 
-- **Ranna** hosts the [web app](https://stenographer.ranna.ink/). **Sessions** opens the catalog and searches dialogue across sessions. **Upload** accepts recordings and shows transcription jobs. A session has a transcript, recording, timestamp links, and a text export. **Review** lets operators correct proposed changes before they appear in **World**.
+- **Ranna** hosts the [web app](https://stenographer.ranna.ink/). **Sessions** opens the catalog, searches dialogue across sessions, and accepts recording uploads. **Queue** shows transcription and analysis jobs. A session has a transcript, recording, timestamp links, and a text export. **Review** lets operators correct proposed changes before they appear in **World**.
 - **Wintermute** takes transcription jobs from Ranna, runs WhisperX locally, and returns timestamped segments. Ranna stores the session in MySQL and keeps the recording on disk.
 - **Cleanroom Codex** is the investigation path. A separate Ranna worker builds a per-session workspace for `codex exec` and publishes validated files to **Session analysis**. The automatic queue is paused during the first review pilot. Approved changes become the read-only campaign memory for the next session.
 

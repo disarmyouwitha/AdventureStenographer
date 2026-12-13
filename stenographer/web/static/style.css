@@ -46,6 +46,7 @@ button, .file-button, .action { border: 1px solid transparent; border-radius: 7p
 main { max-width: 1150px; margin: auto; padding: 42px clamp(18px, 4vw, 52px) 70px; }
 h1, h2, h3, p { margin: 0; }
 .page-heading { margin-bottom: 30px; }
+.library-heading { justify-content: space-between; }
 h1 { font-family: Georgia, serif; font-size: clamp(2rem, 3.7vw, 3.1rem); font-weight: 500; letter-spacing: -.045em; line-height: 1.12; overflow-wrap: anywhere; }
 .page-heading p { color: var(--muted); margin-top: 10px; line-height: 1.5; }
 h2 { font-size: 1rem; font-weight: 700; }
