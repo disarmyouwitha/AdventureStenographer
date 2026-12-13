@@ -68,7 +68,6 @@ def full_proofreading():
     line = {"segment_id": UUID, "segment_revision": REVISION}
     cited = {**line, "evidence": collection(UUID, 1, 8, unique=True), "reason": string(500)}
     return {"oneOf": [
-        record({"kind": enumeration({"cleanup"}), **line, "text": string(10000)}),
         record({"kind": enumeration({"character", "speaker_character", "player"}), **cited, "identity_id": UUID}),
         record({"kind": enumeration({"listen"}), **cited}),
     ]}

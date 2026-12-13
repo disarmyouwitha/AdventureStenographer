@@ -71,15 +71,6 @@ class Library:
                     changed_at TEXT NOT NULL,
                     PRIMARY KEY (session_id, scope, target, revision)
                 );
-                CREATE TABLE IF NOT EXISTS dialogue_revisions (
-                    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-                    segment_id TEXT NOT NULL,
-                    revision INTEGER NOT NULL,
-                    text TEXT NOT NULL,
-                    changed_at TEXT NOT NULL,
-                    actor TEXT NOT NULL,
-                    PRIMARY KEY (session_id, segment_id, revision)
-                );
                 CREATE TABLE IF NOT EXISTS recordings (
                     sha256 TEXT PRIMARY KEY,
                     folder_id TEXT NOT NULL,
@@ -136,11 +127,9 @@ class Library:
                                  (session["id"], session["run_id"])).fetchone()
                 if row is None:
                     continue
-                edits = self._latest_dialogue_edits(db, session["id"])
                 matches, count = [], 0
                 for segment in json.loads(row["transcript"])["segments"]:
-                    edit = edits.get(segment["id"])
-                    text = " ".join((edit["text"] if edit else segment["text"]).split())
+                    text = " ".join(segment["text"].split())
                     match = pattern.search(text)
                     if match is None:
                         continue
@@ -163,7 +152,7 @@ class Library:
                 """SELECT s.id,s.run_id,s.title,s.imported_at,s.manifest,s.transcript,t.title AS title_override
                    FROM sessions s LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=?""", (session_id,)
             ).fetchone()
-            assignments, edits = self._latest_transcript_changes(db, session_id)
+            assignments = self._latest_assignments(db, session_id)
             players = {} if row is None else {entry["speaker_label"]: entry["name"] for entry in db.execute(
                 """SELECT s.speaker_label, e.name FROM world_speakers s JOIN world_entities e
                    ON s.campaign_id=e.campaign_id AND s.player_id=e.id
@@ -177,15 +166,11 @@ class Library:
             {field: segment.get(field) for field in ("id", "start_ms", "end_ms", "text", "speaker")}
             for segment in transcript["segments"]
         ]
-        for segment in segments:
-            edit = edits.get(segment["id"])
-            if edit is not None:
-                segment.update(original_text=segment["text"], text=edit["text"], revision=edit["revision"])
         result = {
             "id": row["id"], "run_id": row["run_id"], "title": row["title"], "imported_at": row["imported_at"],
             "language": transcript["language"], "model": manifest["model"], "segments": segments,
             "assignments": assignments, "speaker_players": players,
-            "snapshot_version": self._snapshot_version(row["run_id"], assignments, edits),
+            "snapshot_version": self._snapshot_version(row["run_id"], assignments),
         }
         result.update(self.session_metadata(row["title"], row["title_override"]))
         if include_source:
@@ -214,38 +199,27 @@ class Library:
 
 
     @staticmethod
-    def _latest_transcript_changes(db, session_id):
-        assignments = [dict(a) for a in db.execute(
+    def _latest_assignments(db, session_id):
+        return [dict(a) for a in db.execute(
             """SELECT a.scope, a.target, a.character_id, a.revision
                FROM character_assignments a WHERE a.session_id = ? AND a.revision = (
                    SELECT max(b.revision) FROM character_assignments b
                    WHERE b.session_id = a.session_id AND b.scope = a.scope AND b.target = a.target
                )""", (session_id,),
         )]
-        return assignments, Library._latest_dialogue_edits(db, session_id)
 
     @staticmethod
-    def _latest_dialogue_edits(db, session_id):
-        return {edit["segment_id"]: edit for edit in db.execute(
-            """SELECT r.segment_id, r.revision, r.text FROM dialogue_revisions r
-               JOIN (SELECT segment_id, max(revision) AS revision FROM dialogue_revisions
-                     WHERE session_id = ? GROUP BY segment_id) latest
-               ON r.segment_id = latest.segment_id AND r.revision = latest.revision WHERE r.session_id = ?""",
-            (session_id, session_id),
-        )}
-
-    @staticmethod
-    def _snapshot_version(run_id, assignments, edits):
+    def _snapshot_version(run_id, assignments):
         assignments = sorted((row["scope"], row["target"], row["revision"]) for row in assignments)
-        lines = sorted((ident, row["revision"]) for ident, row in edits.items())
-        return sha256(json.dumps([run_id, assignments, lines], ensure_ascii=True).encode()).hexdigest()
+        # Preserve snapshot IDs for transcripts without historical dialogue edits.
+        return sha256(json.dumps([run_id, assignments, []], ensure_ascii=True).encode()).hexdigest()
 
     def transcript_version(self, db, session_id):
         source = db.execute("SELECT run_id FROM sessions WHERE id=?", (session_id,)).fetchone()
         if source is None:
             raise Missing("This transcript is unavailable.")
-        changes = self._latest_transcript_changes(db, session_id)
-        return self._snapshot_version(source["run_id"], *changes)
+        assignments = self._latest_assignments(db, session_id)
+        return self._snapshot_version(source["run_id"], assignments)
 
     def session_source(self, session_id):
         require_id(session_id)
@@ -274,61 +248,6 @@ class Library:
         else:
             db.execute("INSERT INTO recordings VALUES (?, ?, ?)", (digest, folder_id, filename))
 
-    @staticmethod
-    def original_segment(db, session_id, segment_id, run_id=None):
-        session = db.execute("SELECT run_id, transcript FROM sessions WHERE id = ?", (session_id,)).fetchone()
-        if session is not None:
-            if run_id is not None and session["run_id"] != run_id:
-                raise Conflict("The session has a different transcription run. Reopen it before editing.")
-            for segment in json.loads(session["transcript"])["segments"]:
-                if segment["id"] == segment_id:
-                    return segment
-        raise Missing("This transcript line is no longer available.")
-
-    def segment_history(self, session_id, segment_id):
-        require_id(session_id)
-        require_id(segment_id)
-        with closing(self.connect()) as db:
-            db.execute("BEGIN")
-            original = self.original_segment(db, session_id, segment_id)
-            revisions = [dict(row) for row in db.execute(
-                """SELECT revision, text, changed_at, actor FROM dialogue_revisions
-                   WHERE session_id = ? AND segment_id = ? ORDER BY revision DESC""", (session_id, segment_id),
-            )]
-        return {"original": original["text"], "revisions": revisions}
-
-    def revise_dialogue(self, data, *, actor="Local editor"):
-        with closing(self.connect()) as db, db:
-            return self.revise_dialogue_in_transaction(db, data, actor=actor)
-
-    def revise_dialogue_in_transaction(self, db, data, *, actor, original_text=None):
-        session_id = require_id(data.get("session_id"))
-        segment_id = require_id(data.get("segment_id"))
-        revision = required_revision(data)
-        text = data.get("text")
-        run_id = data.get("run_id")
-        if not isinstance(run_id, str) or not run_id:
-            raise PackageError("Reopen the transcription run before editing.")
-        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 10000 or "\0" in text:
-            raise PackageError("Enter dialogue between 1 and 10,000 characters.")
-        text = text.strip()
-        original = (self.original_segment(db, session_id, segment_id, run_id)["text"]
-                    if original_text is None else original_text)
-        current = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id = ? AND segment_id = ?
-                                ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
-        latest_revision = current["revision"] if current else 0
-        if revision != latest_revision:
-            raise Conflict("This line changed while you were editing. Reload the line to review the latest version.")
-        prior_text = current["text"] if current else original
-        if text != prior_text.strip():
-            latest_revision += 1
-            db.execute("INSERT INTO dialogue_revisions VALUES (?, ?, ?, ?, ?, ?)",
-                       (session_id, segment_id, latest_revision, text, now(), actor))
-            flag_source(db, self.campaign_id, session_id, [segment_id])
-        else:
-            text = prior_text
-        return {"id": segment_id, "text": text, "revision": latest_revision, "original_text": original}
-
     def trash(self):
         with closing(self.connect()) as db:
             return [dict(row) for row in db.execute(
@@ -346,9 +265,6 @@ class Library:
             title = db.execute("SELECT title FROM session_titles WHERE session_id=?", (session_id,)).fetchone()
             if title:
                 snapshot["title_override"] = title["title"]
-            snapshot["dialogue_revisions"] = [dict(row) for row in db.execute(
-                "SELECT * FROM dialogue_revisions WHERE session_id = ?", (session_id,),
-            )]
             db.execute("INSERT INTO session_trash VALUES (?, ?, ?, ?, ?)", (
                 trash_id, session["title"], now(), json.dumps(snapshot),
                 json.dumps([dict(assignment) for assignment in assignments]),
@@ -375,9 +291,6 @@ class Library:
             fields = ("session_id", "scope", "target", "revision", "character_id", "changed_at")
             db.executemany("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
                            [tuple(row[field] for field in fields) for row in json.loads(row["assignments"])])
-            fields = ("session_id", "segment_id", "revision", "text", "changed_at", "actor")
-            db.executemany("INSERT INTO dialogue_revisions VALUES (?, ?, ?, ?, ?, ?)",
-                           [tuple(row[field] for field in fields) for row in session.get("dialogue_revisions", [])])
             db.execute("DELETE FROM session_trash WHERE id = ?", (trash_id,))
         return {"session_id": session["id"]}
 

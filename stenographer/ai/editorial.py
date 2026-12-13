@@ -79,18 +79,12 @@ def editorial_contexts(db, campaign, session_id, first=None, last=None, *, full=
     start, end = by_id.get(first, 0), by_id.get(last, len(segments) - 1) + 1
     if start >= end:
         raise PackageError("Choose a range in transcript order.")
-    query = """SELECT r.segment_id, r.revision, r.text FROM dialogue_revisions r JOIN (
-                   SELECT segment_id, max(revision) AS revision FROM dialogue_revisions
-                   WHERE session_id=? GROUP BY segment_id) latest
-               ON latest.segment_id=r.segment_id AND latest.revision=r.revision WHERE r.session_id=?"""
-    revisions = {row["segment_id"]: row for row in db.execute(query, (session_id, session_id))}
     assignments, people = _attribution(db, campaign, session_id, source["run_id"])
 
     def read_line(index, editable):
         original = segments[index]
-        edit = revisions.get(original["id"])
-        return {"segment_id": original["id"], "segment_revision": edit["revision"] if edit else 0,
-                "text": edit["text"] if edit else original["text"], "speaker_label": original.get("speaker"),
+        return {"segment_id": original["id"], "segment_revision": 0,
+                "text": original["text"], "speaker_label": original.get("speaker"),
                 "start_ms": original["start_ms"], "editable": editable, **_people_for(original, assignments, people)}
 
     context_revision = db.execute("SELECT revision FROM world_campaigns WHERE id=?", (campaign,)).fetchone()
@@ -98,11 +92,10 @@ def editorial_contexts(db, campaign, session_id, first=None, last=None, *, full=
     if full:
         roster = campaign_roster(db, campaign, session_id)
         yield {"campaign_id": campaign, "session_id": session_id, "run_id": source["run_id"],
-               "segments": [read_line(i, segments[i]["id"] not in revisions) for i in range(start, end)],
+               "segments": [read_line(i, False) for i in range(start, end)],
                **roster, "aliases": terms,
                "context_revision": context_revision["revision"] if context_revision else None}
         return
-    # Individual unusually long lines can be inspected using a human edit.
     # Counting and iteration preserve the exact span of every submitted line.
     chunks = 0
     position = start
@@ -217,9 +210,7 @@ def editorial_source(db, library, session_id, run_id, evidence_ids):
         return {}
     lines = [line for line in json.loads(source["transcript"])["segments"] if line["id"] in evidence_ids]
     assignments, people = _attribution(db, library.campaign_id, session_id, run_id)
-    _, edits = library._latest_transcript_changes(db, session_id)
-    return {line["id"]: {"revision": edits[line["id"]]["revision"] if line["id"] in edits else 0,
-                         "text": edits[line["id"]]["text"] if line["id"] in edits else line["text"],
+    return {line["id"]: {"revision": 0, "text": line["text"],
                          **_people_for(line, assignments, people)} for line in lines}
 
 

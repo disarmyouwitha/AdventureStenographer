@@ -151,11 +151,9 @@ class AccessTests(unittest.TestCase):
                 for path in ("/api/jobs", "/api/jobs/start", "/api/jobs/remove", audio_url, "/api/world/review/decision"):
                     self.assertEqual(request("POST", path, "member", {})[0], 403)
                 line = library.transcript(ident)["segments"][0]
-                edit = {"session_id": ident, "run_id": manifest["run_id"], "segment_id": line["id"], "revision": 0,
-                        "text": "Allowed transcript edit."}
-                self.assertEqual(request("POST", "/api/dialogue", "member", edit, Origin="https://foreign.test")[0], 403)
-                self.assertEqual(request("POST", "/api/dialogue", "member", edit)[0], 200)
-                self.assertEqual(library.segment_history(ident, line["id"])["revisions"][0]["actor"], "member")
+                self.assertEqual(request("POST", "/api/dialogue", "member", {})[0], 404)
+                history = f"/api/sessions/{ident}/segments/{line['id']}/history"
+                self.assertEqual(request("GET", history, "member")[0], 404)
                 self.assertEqual(request("GET", "/api/world/review", "game-master")[0], 200)
                 self.assertEqual(request("GET", "/api/world/setup", "game-master")[0], 404)
                 self.assertEqual(request("POST", "/api/world/setup", "operator",

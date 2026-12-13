@@ -62,10 +62,6 @@ class MigrationTests(unittest.TestCase):
                 character = library.save_character({"name": "Étoile 🌙"})
                 library.assign_character({"session_id": session_id, "scope": "speaker", "target": "SPEAKER_00",
                                           "character_id": character["id"], "revision": 0})
-                segment = library.transcript(session_id)["segments"][0]
-                library.revise_dialogue({"session_id": session_id, "run_id": manifest["run_id"],
-                                         "segment_id": segment["id"], "revision": 0, "text": "An iron écu 🛡️"},
-                                        actor="rehearsal")
                 library.register_recording(str(index) * 64, job["id"], job["filename"])
                 if index == 2:
                     trash_id = library.move_to_trash(session_id)["trash_id"]
@@ -88,7 +84,7 @@ class MigrationTests(unittest.TestCase):
             counts = import_sqlite(snapshot, mysql)
             self.addCleanup(clear_test_rows, mysql)
             self.assertEqual(counts["session_trash"], 1)
-            self.assertEqual(counts["dialogue_revisions"], 1)
+            self.assertNotIn("dialogue_revisions", counts)
             self.assertEqual(counts["jobs"], 1)
             self.assertEqual(counts["world_evidence"], 1)
             self.assertEqual(counts["ai_jobs"], 1)
@@ -107,8 +103,8 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(World(recovered).detail(item), world.detail(item))
             self.assertEqual(AIJobs(recovered).detail(ai_job["id"]), AIJobs(library).detail(ai_job["id"]))
             self.assertEqual(Jobs(recovered, jobs.directory).worker_audio(job["id"], claim["lease"]).read_bytes(),
-                             b"synthetic audio")
+                             recording.getvalue())
             reopened = recovered.restore(trash_id)
             restored_session = recovered.transcript(reopened["session_id"])
-            self.assertEqual(restored_session["segments"][0]["text"], "An iron écu 🛡️")
+            self.assertEqual(restored_session["segments"][0]["text"], "Un écu 🛡️")
             self.assertEqual(restored_session["assignments"][0]["character_id"], character["id"])

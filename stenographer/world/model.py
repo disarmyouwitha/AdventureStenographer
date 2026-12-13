@@ -192,13 +192,9 @@ class World:
         segment = next((row for row in json.loads(source["transcript"])["segments"] if row["id"] == segment_id), None)
         if segment is None:
             raise PackageError("Evidence line does not belong to this session.")
-        edit = db.execute("""SELECT revision, text FROM dialogue_revisions WHERE session_id=? AND segment_id=?
-                            ORDER BY revision DESC LIMIT 1""", (session_id, segment_id)).fetchone()
-        revision = edit["revision"] if edit else 0
-        if number(entry.get("segment_revision")) != revision:
-            raise Conflict("The evidence line has changed. Review its latest revision.")
-        excerpt = edit["text"] if edit else segment["text"]
-        return (source["run_id"], segment_id, revision, segment["start_ms"], excerpt[:1000])
+        if number(entry.get("segment_revision")) != 0:
+            raise Conflict("The evidence refers to an earlier dialogue revision.")
+        return (source["run_id"], segment_id, 0, segment["start_ms"], segment["text"][:1000])
 
     def _evidence(self, db, kind, ident, revision, session_id, entries):
         if not isinstance(entries, list) or not 1 <= len(entries) <= 12:

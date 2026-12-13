@@ -145,8 +145,7 @@ class AITests(unittest.TestCase):
         self.assertTrue(worker.process_one())
         detail = request("GET", f"{route}/{job['id']}")[1]
         self.assertEqual(detail["status"], "completed", detail.get("error_code"))
-        self.assertGreater(detail["cleaned_lines"], 0)
-        self.assertEqual(self.library.transcript(session)["segments"][0]["text"], original.replace("recieve", "receive"))
+        self.assertEqual(self.library.transcript(session)["segments"][0]["text"], original)
 
         self.assertTrue(worker.process_one())
         detail = request("GET", f"{route}/{extraction_job['id']}")[1]
@@ -171,7 +170,7 @@ class AITests(unittest.TestCase):
         reviewed = request("GET", f"{review}/{acquisition['id']}")[1]
         self.assertEqual(reviewed["decisions"][0]["actor"], "proofreader")
 
-    def test_editorial_worker_and_human_approval_before_world_is_configured(self):
+    def test_editorial_worker_cannot_apply_dialogue_before_world_is_configured(self):
         fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
         session = self.add_transcript(fixture["sessions"][0]["dialogue"])
         self.assertIsNone(self.jobs.semantic.world.roster()["campaign"])
@@ -201,27 +200,14 @@ class AITests(unittest.TestCase):
         self.assertTrue(all(line["physical_player"] is None for line in flag["evidence"]))
         stored = self.library.transcript(session)
         self.assertTrue(all("revision" not in line for line in stored["segments"]))
-        before = next(line for line in stored["segments"] if line["id"] == patch["segment_id"])
         decision = {"id": patch["id"], "revision": 0, "decision": "accepted", "replacement": "Tide Compass",
                     "reason": "Verified scene in the synthetic reference."}
-        self.assertEqual(self.request("POST", "/api/ai/editorial/decision", decision), (200, {"status": "accepted", "applied_revision": 1}))
-        self.assertEqual(self.request("POST", "/api/ai/editorial/decision", decision)[0], 409)
-        history = self.library.segment_history(session, before["id"])
-        self.assertEqual(history["original"], before["text"])
-        self.assertEqual(history["revisions"][0]["actor"], "Local editor")
-        after = next(line for line in self.library.transcript(session)["segments"] if line["id"] == before["id"])
-        self.assertEqual(after["start_ms"], before["start_ms"])
-        self.assertEqual(after["speaker"], before["speaker"])
-        self.assertIn("Tide Compass", after["text"])
-        self.assertEqual(self.request("POST", "/api/ai/jobs", payload)[0], 409)
-        applied = next(item for item in self.jobs.detail(job["id"])["suggestions"] if item["id"] == patch["id"])
-        self.assertFalse(applied["source_changed"])
-        self.assertEqual(applied["decisions"][0]["applied_revision"], 1)
-        supporting = flag["evidence"][0]
-        self.library.revise_dialogue({"session_id": session, "run_id": stored["run_id"], "segment_id": supporting["segment_id"],
-                                     "revision": 0, "text": "A different question appeared in the notes."})
-        changed = next(item for item in self.jobs.detail(job["id"])["suggestions"] if item["id"] == flag["id"])
-        self.assertTrue(changed["source_changed"])
+        self.assertEqual(self.request("POST", "/api/ai/editorial/decision", decision)[0], 400)
+        self.assertEqual(self.library.transcript(session)["segments"], stored["segments"])
+        rejected = {"id": patch["id"], "revision": 0, "decision": "rejected"}
+        self.assertEqual(self.request("POST", "/api/ai/editorial/decision", rejected),
+                         (200, {"status": "rejected", "applied_revision": None}))
+        self.assertEqual(self.request("POST", "/api/ai/editorial/decision", rejected)[0], 409)
 
     def test_historian_runs_while_proofreading_remains_leased(self):
         world, sessions, entities = seed(self.library)

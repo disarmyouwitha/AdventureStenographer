@@ -360,9 +360,6 @@ class Handler(BaseHTTPRequestHandler):
                     kind = "application/json" if route[2].endswith(".json") else "text/plain"
                     self.send_data(HTTPStatus.OK, data, kind + "; charset=utf-8", filename=route[2])
                     return
-                if len(route) == 4 and route[1] == "segments" and route[3] == "history":
-                    self.respond(HTTPStatus.OK, self.server.library.segment_history(route[0], route[2]))
-                    return
                 if len(route) == 1:
                     session = self.server.library.transcript(route[0])
                     if session is not None:
@@ -697,9 +694,6 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.read_object()
                 ident = self.server.world.correct_event(data.get("id"), data, actor=actor)
                 self.respond(HTTPStatus.OK, {"id": ident})
-                return
-            if self.path == "/api/dialogue":
-                self.respond(HTTPStatus.OK, library.revise_dialogue(self.read_object(128 * 1024), actor=actor))
                 return
             if self.path == "/api/session-title":
                 self.respond(HTTPStatus.OK, library.save_session_title(self.read_object()))

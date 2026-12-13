@@ -1,7 +1,7 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const state = { sessions: [], jobs: [], analyses: [], transcript: null, page: 120, view: "upload" };
+const state = { sessions: [], jobs: [], analyses: [], transcript: null, page: 120, view: null };
 let sessionSequence = 0;
 
 async function api(path, options) {
@@ -39,10 +39,16 @@ async function refreshLibrary() {
 
 
 const menuToggle = byId("menu-toggle");
+const sidebarHeader = menuToggle.parentElement;
 menuToggle.addEventListener("click", () => {
-  const menu = byId("site-menu");
-  menu.hidden = !menu.hidden;
-  menuToggle.setAttribute("aria-expanded", String(!menu.hidden));
+  const sidebar = byId("sidebar");
+  const collapsed = !sidebar.hidden;
+  const hadFocus = document.activeElement === menuToggle;
+  const destination = collapsed ? byId("main") : sidebarHeader;
+  sidebar.hidden = collapsed;
+  destination.prepend(menuToggle);
+  menuToggle.setAttribute("aria-expanded", String(!collapsed));
+  if (hadFocus) menuToggle.focus({ preventScroll: true });
 });
 
 function sessionHeading(session, fallback) {
@@ -225,21 +231,9 @@ function transcriptLine(segment) {
   }
   time.textContent = timestamp(segment.start_ms);
   if (segment.end_ms !== undefined) time.title = `Ends at ${timestamp(segment.end_ms)}`;
-  const details = document.createElement("div");
   const text = document.createElement("p");
   text.textContent = segment.text.trim();
-  details.append(text);
-  const lineActions = document.createElement("div");
-  lineActions.className = "toolbar line-actions";
-  const edit = document.createElement("button");
-  edit.className = "subtle";
-  edit.type = "button";
-  edit.textContent = segment.revision ? "Edit dialogue · revised" : "Edit dialogue";
-  edit.setAttribute("aria-label", `Edit dialogue at ${time.textContent}`);
-  edit.addEventListener("click", () => editDialogue(segment));
-  lineActions.append(edit);
-  details.append(lineActions);
-  row.append(time, details);
+  row.append(time, text);
   return row;
 }
 
@@ -320,7 +314,7 @@ function navigate() {
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
   } else if (["world", "characters"].includes(route) || (state.operatorEnabled && ["queue", "ai"].includes(route))) {
     showView(route === "ai" ? "queue" : route);
-  } else if (state.operatorEnabled) {
+  } else if (route === "upload" && state.operatorEnabled) {
     showView("upload");
   } else {
     showLibrary();
@@ -335,6 +329,19 @@ function resetTranscriptPage() {
 }
 byId("search").addEventListener("input", resetTranscriptPage);
 byId("more").addEventListener("click", () => { state.page += 120; renderTranscript(); });
+
+const backToTop = byId("transcript-back-to-top");
+function updateBackToTop() {
+  backToTop.hidden = window.scrollY <= window.innerHeight;
+}
+window.addEventListener("scroll", updateBackToTop, { passive: true });
+window.addEventListener("resize", updateBackToTop);
+backToTop.addEventListener("click", () => {
+  byId("transcript-title").focus({ preventScroll: true });
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reduceMotion ? "instant" : "smooth" });
+});
+updateBackToTop();
 
 function post(path, data) {
   return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
@@ -653,7 +660,6 @@ function renderJobs() {
     || activeStages.includes(job.analysis)).length
     + state.analyses.filter((session) => activeStages.includes(session.analysis)).length;
   byId("queue-count").textContent = active ? String(active) : "";
-  byId("queue-analysis-paused").hidden = !state.analysisPaused;
   const records = state.jobs.map((job) => {
     const controls = [];
     if (job.status === "waiting") {
@@ -720,13 +726,12 @@ async function refreshJobs() {
   if (checkingJobs) return;
   checkingJobs = true;
   try {
-    const { jobs, analyses, analysis_paused: paused } = await api("/api/jobs");
+    const { jobs, analyses } = await api("/api/jobs");
     if (JSON.stringify(jobs) === JSON.stringify(state.jobs) &&
-        JSON.stringify(analyses) === JSON.stringify(state.analyses) && paused === state.analysisPaused) return;
+        JSON.stringify(analyses) === JSON.stringify(state.analyses)) return;
     const previous = new Set(state.jobs.filter((job) => job.status === "completed").map((job) => job.id));
     state.jobs = jobs;
     state.analyses = analyses;
-    state.analysisPaused = paused;
     if (jobs.some((job) => job.status === "completed" && !previous.has(job.id))) await refreshLibrary();
     renderJobs();
   } finally {
@@ -735,8 +740,14 @@ async function refreshJobs() {
 }
 
 const player = byId("recording");
+const skipButtons = document.querySelectorAll("[data-skip-seconds]");
 let pendingPosition = null;
 let stopAt = null;
+
+function updateSkipControls() {
+  const ready = player.readyState >= 1 && Number.isFinite(player.duration) && !player.error;
+  for (const button of skipButtons) button.disabled = !ready;
+}
 
 function resetPlayer(available, id) {
   pendingPosition = null;
@@ -752,6 +763,7 @@ function resetPlayer(available, id) {
   byId("player-controls").hidden = !available;
   byId("audio-unavailable").hidden = available;
   byId("jump-time").value = "";
+  updateSkipControls();
 }
 
 function positionRecording(start, { play = false, end } = {}) {
@@ -766,6 +778,7 @@ function positionRecording(start, { play = false, end } = {}) {
 }
 
 player.addEventListener("loadedmetadata", () => {
+  updateSkipControls();
   player.playbackRate = Number(byId("playback-speed").value);
   if (pendingPosition) {
     const requested = pendingPosition;
@@ -780,10 +793,17 @@ player.addEventListener("timeupdate", () => {
   }
 });
 player.addEventListener("error", () => {
+  updateSkipControls();
   if (state.transcript?.audio_available && player.error) {
     notice("This recording could not be played in your browser.", true);
   }
 });
+for (const button of skipButtons) {
+  button.addEventListener("click", () => {
+    const seconds = player.currentTime + Number(button.dataset.skipSeconds);
+    positionRecording(Math.max(0, seconds) * 1000);
+  });
+}
 byId("playback-speed").addEventListener("change", () => { player.playbackRate = Number(byId("playback-speed").value); });
 byId("play-line").addEventListener("change", () => { stopAt = null; });
 
@@ -832,69 +852,6 @@ byId("jump-form").addEventListener("submit", (event) => {
   line.focus({ preventScroll: true });
   line.scrollIntoView({ block: "center" });
   notice();
-});
-
-const editor = byId("dialogue-editor");
-let editing = null;
-
-function editNotice(message = "") {
-  byId("edit-notice").textContent = message;
-  byId("edit-notice").hidden = !message;
-}
-
-async function editDialogue(segment) {
-  const record = { transcript: state.transcript, segment };
-  editing = record;
-  byId("edit-text").value = segment.text.trim();
-  byId("dialogue-history").replaceChildren(empty("Loading history…"));
-  editNotice();
-  editor.showModal();
-  byId("edit-text").focus();
-  try {
-    const url = `/api/sessions/${encodeURIComponent(record.transcript.id)}/segments/${encodeURIComponent(segment.id)}/history`;
-    const history = await api(url);
-    if (editing !== record) return;
-    const entries = [...history.revisions.map((revision) => ({
-      title: `Revision ${revision.revision} · ${revision.actor} · ${new Date(revision.changed_at).toLocaleString()}`,
-      text: revision.text,
-    })), { title: "Original transcription", text: history.original }];
-    byId("dialogue-history").replaceChildren(...entries.map((entry) =>
-      recordHistory(entry)));
-  } catch (error) {
-    if (editing === record) editNotice(error.message);
-  }
-}
-
-function recordHistory(entry) {
-  return record(entry.title, entry.text, action("Use this version", () => {
-    byId("edit-text").value = entry.text.trim();
-    byId("edit-text").focus();
-  }));
-}
-
-byId("close-editor").addEventListener("click", () => editor.close());
-editor.addEventListener("close", () => { editing = null; });
-async function saveDialogueRevision(transcript, segment, text) {
-  const saved = await post("/api/dialogue", { session_id: transcript.id, run_id: transcript.run_id,
-    segment_id: segment.id, revision: segment.revision || 0, text });
-  if (state.transcript !== transcript) return;
-  Object.assign(segment, saved);
-  renderTranscript();
-  notice("Dialogue saved.");
-}
-
-byId("dialogue-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const record = editing;
-  if (!record) return;
-  const save = byId("save-dialogue");
-  save.disabled = true;
-  try {
-    await saveDialogueRevision(record.transcript, record.segment, byId("edit-text").value);
-    if (editing === record) editor.close();
-  } catch (error) {
-    if (editing === record) editNotice(error.message);
-  } finally { save.disabled = false; }
 });
 
 window.addEventListener("hashchange", navigate);

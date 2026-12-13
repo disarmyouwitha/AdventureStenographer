@@ -8,7 +8,7 @@ from uuid import uuid4
 from .contracts import (AI_CONTEXT_LIMIT, AI_RESULT_LIMIT, ERROR_CODES, FIXTURE_CONFIG, FULL_PROMPT_VERSIONS,
                         FULL_RESULT_COUNT, PROMPT_VERSIONS, PROVIDER_TASKS, SCHEMA_VERSION, task_name)
 from .editorial import current_editorial_line, editorial_contexts, editorial_source, stage_editorial
-from .full_review import cleanup_actor, complete_review, decide_review, review_items
+from .full_review import complete_review, decide_review, review_items
 from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing, now, require_id, required_revision
 from ..world.model import World, choice, text
@@ -83,10 +83,6 @@ class AIJobs:
                 raise Missing("This AI job was not found.")
             detail = dict(row)
             snapshot = json.loads(detail.pop("snapshot"))
-            if snapshot["prompt_version"] == FULL_PROMPT_VERSIONS["proofread"]:
-                detail["cleaned_lines"] = db.execute(
-                    "SELECT count(*) FROM dialogue_revisions WHERE session_id=? AND actor=?",
-                    (row["session_id"], cleanup_actor(ident))).fetchone()[0]
             detail.update(input_digest=digest(snapshot), schema_version=snapshot["schema_version"],
                           prompt_version=snapshot["prompt_version"],
                           context_revision=snapshot["context"]["context_revision"])
@@ -224,44 +220,21 @@ class AIJobs:
         decision = choice(data.get("decision"), {"deferred", "accepted", "rejected"})
         reason = data.get("reason", "")
         actor = text(actor, 120)
-        if reason != "" or decision == "accepted":
+        if decision == "accepted":
+            raise PackageError("Applying AI dialogue corrections has been retired.")
+        if reason != "":
             reason = text(reason, 1000)
         replacement = data.get("replacement")
-        if replacement is not None and decision != "accepted":
-            raise PackageError("Only an approved correction may have a replacement.")
+        if replacement is not None:
+            raise PackageError("Dialogue replacements are no longer supported.")
         with closing(self.library.connect()) as db, db:
             row = db.execute("SELECT * FROM ai_editorial WHERE id=?", (ident,)).fetchone()
             if row is None:
                 raise Missing("This proofreading suggestion was not found.")
             if row["revision"] != revision or row["status"] not in {"pending", "deferred"}:
                 raise Conflict("Open the latest suggestion before deciding.")
-            applied = None
-            if decision == "accepted":
-                applied = self._apply_patch(db, row, replacement, actor)
             revision += 1
             db.execute("UPDATE ai_editorial SET status=?, revision=? WHERE id=?", (decision, revision, ident))
             db.execute("INSERT INTO ai_editorial_decisions VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (ident, revision, decision, actor, reason, applied, now()))
-        return {"status": decision, "applied_revision": applied}
-
-    def _apply_patch(self, db, row, replacement, actor):
-        if row["kind"] != "word_correction":
-            raise PackageError("Review the flagged speaker span in the Workshop.")
-        evidence = json.loads(row["evidence"])
-        source = editorial_source(db, self.library, row["session_id"], row["run_id"],
-                                  {entry["segment_id"] for entry in evidence})
-        current = current_editorial_line(source, row["segment_id"], evidence)
-        if current is None or current[0] != row["source_revision"]:
-            raise Conflict("The transcript line changed. Re-run proofreading for its current revision.")
-        patch = json.loads(row["patch"])
-        start, end = patch["start"], patch["end"]
-        if current[1][start:end] != patch["original"]:
-            raise Conflict("The proposed change no longer matches its source.")
-        updated = patch["replacement"] if replacement is None else text(replacement, 160)
-        if updated == patch["original"] or "\n" in updated or "\r" in updated:
-            raise PackageError("Approve a changed phrase on the same line.")
-        result = self.library.revise_dialogue_in_transaction(db, {
-            "session_id": row["session_id"], "segment_id": row["segment_id"], "run_id": row["run_id"],
-            "revision": current[0], "text": current[1][:start] + updated + current[1][end:],
-        }, actor=actor)
-        return result["revision"]
+                       (ident, revision, decision, actor, reason, None, now()))
+        return {"status": decision, "applied_revision": None}

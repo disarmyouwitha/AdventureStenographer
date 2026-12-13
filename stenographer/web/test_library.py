@@ -289,26 +289,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(sorted(result["status"] for result in results), ["duplicate", "saved"])
         self.assertEqual(len(self.library.sessions()), 1)
 
-    def test_concurrent_claims_and_dialogue_edits_have_one_winner(self):
-        saved = self.save_run()
-        session = self.library.transcript(saved["session_id"])
-        segment = session["segments"][0]
-        gate = Barrier(2)
-
-        def edit(text):
-            gate.wait(timeout=3)
-            try:
-                self.library.revise_dialogue({
-                    "session_id": session["id"], "run_id": session["run_id"],
-                    "segment_id": segment["id"], "revision": 0, "text": text,
-                })
-            except Conflict:
-                return "conflict"
-            return "saved"
-
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            self.assertCountEqual(list(pool.map(edit, ("Éowyn 🏹", "Éowyn of the Coast"))), ["saved", "conflict"])
-        self.assertEqual(len(self.library.segment_history(session["id"], segment["id"])["revisions"]), 1)
+    def test_concurrent_claims_have_one_winner(self):
         self.assertEqual(self.api("POST", "/api/jobs", synthetic_wav(), **{
             "Content-Type": "application/octet-stream", "X-Audio-Name": "claim.wav",
         })[0], 202)
@@ -355,14 +336,12 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(accepted["session_id"], session)
         source = self.library.transcript(session)
         line = source["segments"][0]
-        self.library.revise_dialogue({"session_id": session, "run_id": source["run_id"], "segment_id": line["id"],
-                                     "revision": 0, "text": "Human correction."})
         self.assertEqual(apply_package(self.library.database, package, "Another title", **storage)["status"], "duplicate")
         changed = self.root / "different.adventure"
         write_package(changed, **identity, run={**self.run, "run_id": "different-import"}, transcript=self.transcript)
         self.assertEqual(apply_package(self.library.database, changed, "Alternate", **storage)["status"], "conflict")
         self.assertEqual(self.library.sessions()[0]["title"], "Imported")
-        self.assertEqual(self.library.segment_history(session, line["id"])["revisions"][0]["text"], "Human correction.")
+        self.assertEqual(self.library.transcript(session)["segments"][0], line)
 
     def test_legacy_import_routes_are_unavailable(self):
         for route in ("/api/import/preview", "/api/import/save"):
@@ -480,12 +459,10 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("GET", session + "/audio", **{"Sec-Fetch-Site": "cross-site"})[0], 403)
 
     def test_transcript_search_groups_current_dialogue_by_session_and_preserves_anchors(self):
+        self.transcript["segments"][0]["text"] = "Under the old\nbridge."
+        self.write_run(self.run)
         first = self.save_run()["session_id"]
         segment = self.library.transcript(first)["segments"][0]
-        self.assertEqual(self.api("POST", "/api/dialogue", {
-            "session_id": first, "segment_id": segment["id"], "run_id": self.run_id,
-            "revision": 0, "text": "Under the old\nbridge.",
-        })[0], 200)
         self.run_id = str(uuid4())
         self.run = {**self.run, "run_id": self.run_id, "source": {"sha256": "6" * 64, "filename": "Session 12.wav"}}
         self.transcript["segments"][0]["text"] = "OLD bridge outside the city."
@@ -503,16 +480,9 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("GET", "/api/transcript-search?q=hello")[1]["sessions"], [])
         self.assertEqual(self.api("GET", "/api/transcript-search?q=x")[0], 400)
 
-    def test_dialogue_edit_conflict_history_and_text_export(self):
-        saved = self.save_run()
-        session_id = saved["session_id"]
+    def test_transcript_text_export_uses_original_dialogue(self):
+        session_id = self.save_run()["session_id"]
         segment_id = self.library.transcript(session_id)["segments"][0]["id"]
-        change = {"session_id": session_id, "segment_id": segment_id, "run_id": self.run_id,
-                  "revision": 0, "text": "Corrected dialogue"}
-        self.assertEqual(self.api("POST", "/api/dialogue", change)[1]["revision"], 1)
-        self.assertEqual(self.api("POST", "/api/dialogue", change)[0], 409)
-        self.assertEqual(self.api("POST", "/api/dialogue", {**change, "run_id": "other-run", "revision": 1})[0], 409)
-        self.assertEqual(self.api("POST", "/api/dialogue", {**change, "text": "<em>hello</em>", "revision": 1})[1]["revision"], 2)
         with closing(HTTPConnection(*self.server.server_address, timeout=3)) as conn:
             conn.request("GET", f"/api/sessions/{session_id}/transcript.txt")
             with conn.getresponse() as response:
@@ -521,10 +491,6 @@ class LocalLibraryTests(unittest.TestCase):
                 text = response.read().decode()
                 self.assertIn(f"[00:00:00.123] [{segment_id}] <em>hello</em>", text)
                 self.assertNotIn("SPEAKER_00", text)
-        code, history = self.api("GET", f"/api/sessions/{session_id}/segments/{segment_id}/history")
-        self.assertEqual(code, 200)
-        self.assertEqual(history["original"], "<em>hello</em>")
-        self.assertEqual([r["text"] for r in history["revisions"]], ["<em>hello</em>", "Corrected dialogue"])
 
     def test_investigation_source_is_private_and_preserves_worker_segment_ids(self):
         self.run_id = str(uuid4())

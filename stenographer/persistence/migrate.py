@@ -16,7 +16,7 @@ MIGRATIONS = Path(__file__).with_name("migrations")
 LIBRARY_TABLES = {
     "library_settings": "singleton", "sessions": "id", "session_trash": "id",
     "characters": "id", "character_assignments": "session_id, scope, target, revision",
-    "dialogue_revisions": "session_id, segment_id, revision", "recordings": "sha256",
+    "recordings": "sha256",
     "jobs": "id", "job_transport": "job_id",
 }
 
@@ -71,7 +71,10 @@ def migrate(mysql):
                 continue
             for statement in content.decode().split(";"):
                 if statement.strip():
-                    db.execute(statement.strip() + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin")
+                    sql = statement.strip()
+                    if sql.startswith("CREATE TABLE"):
+                        sql += " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
+                    db.execute(sql)
             db.execute("INSERT INTO schema_migrations VALUES (?, ?)", (path.stem, checksum))
             db.db.commit()
 
@@ -132,6 +135,10 @@ def digest(data):
 def copy_library(source, target, *, source_mysql=False, target_mysql=False):
     """Copy to an empty schema and compare every value before committing."""
     names = table_names(source, source_mysql) - {"schema_migrations"}
+    if "dialogue_revisions" in names:
+        if source.execute("SELECT 1 FROM dialogue_revisions LIMIT 1").fetchone():
+            raise ValueError("The source contains retired dialogue revisions. Archive them before importing.")
+        names.remove("dialogue_revisions")
     required = set(LIBRARY_TABLES) - {"jobs", "job_transport"}
     if names - TRANSFER_TABLES.keys() or required - names:
         raise ValueError("Source tables do not match a supported library schema.")

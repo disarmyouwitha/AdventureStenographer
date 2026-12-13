@@ -5,7 +5,6 @@ import unittest
 from . import test_ai
 from .contracts import CODEX_CONFIG, GenerationRequest
 from .jobs import AIJobs
-from ..web.library import Conflict
 
 
 class FullReviewTests(unittest.TestCase):
@@ -36,10 +35,8 @@ class FullReviewTests(unittest.TestCase):
     def finish(self, job, records):
         return self.jobs.complete(job["id"], job["lease"], {"suggestions": records})
 
-    def test_cleanup_and_inline_attribution(self):
+    def test_legacy_cleanup_is_ignored_and_attribution_is_preserved(self):
         first, *_, last = self.prepare()
-        self.library.revise_dialogue({"session_id": self.session, "run_id": self.transcript["run_id"],
-            "segment_id": last["id"], "revision": 0, "text": "Verified by a human"}, actor="DM")
         job = self.claim("proofread")
         context = job["context"]
         self.assertEqual(job["model"], CODEX_CONFIG["model"])
@@ -54,17 +51,12 @@ class FullReviewTests(unittest.TestCase):
             {"kind": "speaker_character", "identity_id": self.character, **response, **evidence},
             {"kind": "player", "identity_id": self.player, **response, **evidence},
         ]
-        output.append({"kind": "cleanup", "segment_id": last["id"],
-                       "segment_revision": 1, "text": "Overwrite a human"})
         with self.assertLogs("stenographer.ai.full_review", level="WARNING"):
             self.finish(job, output)
         self.finish(job, output)
         self.assertEqual(self.jobs.detail(job["id"])["error_code"], "partial_result")
         result = self.library.transcript(self.session)
-        self.assertEqual(result["segments"][0]["text"], "Take the key 0.")
-        self.assertEqual(result["segments"][0]["original_text"], first["text"])
-        self.assertEqual(result["segments"][-1]["text"], "Verified by a human")
-        self.assertEqual(self.jobs.detail(job["id"])["cleaned_lines"], 1)
+        self.assertEqual(result["segments"], self.transcript["segments"])
         status, payload = test_ai.AITests.request(self, "GET", f"/api/sessions/{self.session}")
         self.assertEqual(status, 200)
         suggestions = payload["ai_review"]
@@ -91,33 +83,24 @@ class FullReviewTests(unittest.TestCase):
         self.assertEqual(self.library.transcript(self.session)["assignments"][0]["character_id"], world_character)
         self.assertIn(world_character, {entry["id"] for entry in self.library.characters()})
 
-    def test_world_cites_both_ends_of_cleaned_session(self):
+    def test_world_cites_both_ends_of_original_session(self):
         first, *_, last = self.prepare()
         run = self.transcript["run_id"]
-        self.library.revise_dialogue({"session_id": self.session, "run_id": run,
-            "segment_id": last["id"], "revision": 0, "text": "The company reached the Archive."}, actor="DM")
         job = self.claim("extract")
         self.assertTrue(job["context"]["full_session"])
         self.assertEqual(len(job["context"]["segments"]), 62)
-        self.assertEqual(job["context"]["segments"][-1]["text"], "The company reached the Archive.")
+        self.assertEqual(job["context"]["segments"][-1]["text"], last["text"])
         evidence = [{"run_id": run, "segment_id": first["id"], "segment_revision": 0},
-                    {"run_id": run, "segment_id": last["id"], "segment_revision": 1}]
+                    {"run_id": run, "segment_id": last["id"], "segment_revision": 0}]
         result = self.finish(job, [{"kind": "entity", "payload": {"kind": "location", "name": "Archive"},
                                    "evidence": evidence}])
         proposals = self.jobs.semantic.proposals(result["world_run_id"])
         self.assertEqual(proposals[0]["status"], "pending")
 
-    def test_changed_source_rejects_automatic_cleanup(self):
-        first, *_ = self.prepare()
-        job = self.claim("proofread")
-        self.library.revise_dialogue({"session_id": self.session, "run_id": self.transcript["run_id"],
-            "segment_id": first["id"], "revision": 0, "text": "I checked the audio."}, actor="DM")
-        with self.assertRaises(Conflict):
-            self.finish(job, [{"kind": "cleanup", "segment_id": first["id"], "segment_revision": 0, "text": "New text"}])
-
-    def test_full_schema_advertises_edits_instead_of_offsets(self):
+    def test_full_schema_advertises_attribution_only(self):
         request = GenerationRequest("proofread", {}, 1, "proofread-v2", CODEX_CONFIG["model"])
         self.assertIn("entire", request.instructions())
         schema = request.output_schema()["properties"]["suggestions"]
         self.assertGreater(schema["maxItems"], 48)
-        self.assertIn("text", schema["items"]["oneOf"][0]["properties"])
+        self.assertNotIn("cleanup", {kind for variant in schema["items"]["oneOf"]
+                                     for kind in variant["properties"]["kind"]["enum"]})

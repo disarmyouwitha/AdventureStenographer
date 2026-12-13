@@ -80,9 +80,10 @@ class WorldTests(unittest.TestCase):
         first = self.world.detail(item)["events"][0]
         evidence, = first["evidence"]
         edit = self.scene(1)
-        self.library.revise_dialogue({"session_id": evidence["session_id"], "run_id": evidence["run_id"],
-                                     "segment_id": evidence["segment_id"], "revision": 0,
-                                     "text": "Ivo pockets the Tide Compass, then hands it back."})
+        character = self.library.save_character({"name": "Synthetic source character"})
+        self.library.assign_character({"session_id": evidence["session_id"], "scope": "segment",
+                                       "target": evidence["segment_id"], "character_id": character["id"],
+                                       "revision": 0})
         with self.assertRaises(Conflict):
             self.stage(edit)
         detail = self.world.detail(item)

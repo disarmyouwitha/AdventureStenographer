@@ -58,7 +58,7 @@ class Semantic:
             if not isinstance(segment_ids, (list, tuple)) or not 1 <= len(segment_ids) <= 48:
                 raise PackageError("Select between one and 48 transcript lines per excerpt.")
             segment_ids = {require_id(ident) for ident in segment_ids}
-        assignments, edits = self.world.library._latest_transcript_changes(db, session_id)
+        assignments = self.world.library._latest_assignments(db, session_id)
         characters = {(a["scope"], a["target"]): a["character_id"] for a in assignments}
         players = {row["speaker_label"]: row["player_id"] for row in db.execute(
             "SELECT speaker_label, player_id FROM world_speakers WHERE campaign_id=? AND session_id=? AND run_id=?",
@@ -68,13 +68,12 @@ class Semantic:
             if segment_id not in segment_ids:
                 continue
             speaker = segment.get("speaker")
-            edit = edits.get(segment_id)
             selected.append({
-                "segment_id": segment_id, "segment_revision": edit["revision"] if edit else 0,
+                "segment_id": segment_id, "segment_revision": 0,
                 "start_ms": segment["start_ms"], "speaker_label": speaker,
                 "player_id": players.get(speaker),
                 "portrayed_character_id": characters.get(("segment", segment_id)) or characters.get(("speaker", speaker)),
-                "text": edit["text"] if edit else segment["text"],
+                "text": segment["text"],
             })
         if not selected or len(selected) != len(segment_ids):
             raise PackageError("A selected line does not belong to this transcript or the transcript is empty.")

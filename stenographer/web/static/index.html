@@ -9,16 +9,16 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="sidebar-header">
-      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu" aria-controls="site-menu" aria-expanded="true">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Menu" aria-controls="sidebar" aria-expanded="true">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>
       <a class="brand" href="#">Adventure Stenographer</a>
     </div>
     <nav id="site-menu" class="workspace-nav" aria-label="Menu">
       <a href="#library">Sessions <span id="session-count"></span></a>
-      <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
+      <a id="queue-link" href="#queue" hidden>Upload <span id="queue-count"></span></a>
       <a href="#world">World</a>
     </nav>
   </aside>
@@ -38,7 +38,7 @@
         <p id="library-instructions" class="muted match-count" role="status"></p>
         <div id="library-results" class="records"></div>
       </section>
-      <section id="upload-view" aria-labelledby="upload-title">
+      <section id="upload-view" aria-labelledby="upload-title" hidden>
         <div class="page-heading">
           <h1 id="upload-title">Upload a recording</h1>
         </div>
@@ -63,9 +63,7 @@
       </section>
       <section id="queue-view" aria-labelledby="queue-title" hidden>
         <div class="page-heading">
-          <h1 id="queue-title">Queue</h1>
-          <p>New uploads start automatically when the transcription queue has room. The transcript opens as soon as it is saved.</p>
-          <p id="queue-analysis-paused" class="muted" role="status" hidden>Codex analysis is paused. Transcription continues on Wintermute.</p>
+          <h1 id="queue-title">Upload</h1>
           <a class="primary action" href="#upload">Upload audio</a>
         </div>
         <div id="job-list" class="records"></div>
@@ -109,9 +107,13 @@
             <div id="player-controls" hidden>
               <audio id="recording" controls preload="metadata"></audio>
               <div class="toolbar playback-options">
+                <div class="playback-skip" role="group" aria-label="Skip controls">
+                  <button type="button" class="secondary" data-skip-seconds="-15" aria-label="Skip back 15 seconds" disabled>−15 sec</button>
+                  <button type="button" class="secondary" data-skip-seconds="15" aria-label="Skip forward 15 seconds" disabled>+15 sec</button>
+                </div>
                 <label for="playback-speed">Speed</label>
                 <select id="playback-speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
-                <label class="check"><input id="play-line" type="checkbox"> Play only the selected line</label>
+                <label class="check"><input id="play-line" type="checkbox" checked> Play only the selected line</label>
               </div>
             </div>
             <div id="audio-unavailable" hidden>
@@ -135,6 +137,7 @@
           <p id="match-count" class="muted match-count" role="status"></p>
           <div id="transcript-lines" class="lines transcript"></div>
           <button id="more" class="secondary more" type="button" hidden>Show more</button>
+          <button id="transcript-back-to-top" class="back-to-top" type="button" aria-label="Back to top" hidden>↑</button>
         </div>
       </section>
       <dialog id="session-title-editor" aria-labelledby="session-title-editor-label">
@@ -147,21 +150,6 @@
           <div class="toolbar">
             <button id="save-session-title" class="primary" type="submit">Save title</button>
             <button id="cancel-session-title" class="secondary" type="button">Cancel</button>
-          </div>
-        </form>
-      </dialog>
-      <dialog id="dialogue-editor" aria-labelledby="edit-title">
-        <form id="dialogue-form">
-          <h2 id="edit-title">Edit dialogue</h2>
-          <label for="edit-text">Dialogue</label>
-          <textarea id="edit-text" rows="5" maxlength="10000" required></textarea>
-          <details><summary>Original transcription and revision history</summary>
-            <div id="dialogue-history" class="records separated"></div>
-          </details>
-          <p id="edit-notice" class="muted" role="status" hidden></p>
-          <div class="toolbar">
-            <button class="primary" id="save-dialogue" type="submit">Save dialogue</button>
-            <button class="secondary" id="close-editor" type="button">Cancel</button>
           </div>
         </form>
       </dialog>
