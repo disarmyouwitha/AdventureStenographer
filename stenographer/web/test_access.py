@@ -4,7 +4,6 @@ from contextlib import closing
 from hashlib import sha256
 from http.client import HTTPConnection
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,9 +18,7 @@ from .library import Library
 from .server import LocalServer
 from ..contracts.session_package import PackageError, normalize_run
 from ..contracts.worker import JOB_API
-from ..persistence.database import MySQL
-from ..persistence.migrate import TRANSFER_TABLES
-from ..persistence.test_migrate import clear_test_rows
+from ..persistence.testing import rehearsal_database
 
 
 class AccessTests(unittest.TestCase):
@@ -33,11 +30,11 @@ class AccessTests(unittest.TestCase):
         password_file = root / "test.htpasswd"
         subprocess.run(["htpasswd", "-iBc", "-C", "4", str(password_file), "operator"],
                        input=b"test-signin-password\n", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-        library = Library(root / "library.sqlite3")
+        library = Library(rehearsal_database(self))
         membership = Membership(library)
         membership.grant("operator", "admin")
         origin = "https://staging.example.org"
-        server = LocalServer(0, library, "worker-test-token", origin, invite_only=True, password_file=password_file)
+        server = LocalServer(0, library, "worker-test-token", origin, data_dir=root, invite_only=True, password_file=password_file)
         self.addCleanup(server.server_close)
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
         thread.start()
@@ -80,18 +77,7 @@ class AccessTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        config = os.environ.get("STENOGRAPHER_MYSQL_TEST_CONFIG")
-        mysql = MySQL.from_file(config) if config else None
-        if mysql:
-            if not mysql.settings["database"].endswith("rehearsal"):
-                raise ValueError("Access tests need an isolated rehearsal schema.")
-            with closing(mysql.connect()) as db:
-                if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in TRANSFER_TABLES):
-                    raise ValueError("Access tests need an empty rehearsal schema.")
-                db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
-                db.db.commit()
-            self.addCleanup(clear_test_rows, mysql)
-        library = Library(root / "library.sqlite3", mysql=mysql)
+        library = Library(rehearsal_database(self))
         membership = Membership(library)
         for actor, role in (("member", "member"), ("game-master", "dm"), ("operator", "admin")):
             membership.grant(actor, role)
@@ -115,7 +101,7 @@ class AccessTests(unittest.TestCase):
         library.register_recording(digest, folder, "Synthetic.wav")
 
         token = "synthetic-worker-token-for-transcription"
-        with LocalServer(0, library, token, public_origin="https://invite.test", invite_only=True) as server:
+        with LocalServer(0, library, token, public_origin="https://invite.test", data_dir=root, invite_only=True) as server:
             thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
             thread.start()
             audio_url = f"/api/sessions/{ident}/audio"

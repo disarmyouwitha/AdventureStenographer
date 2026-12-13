@@ -1,84 +1,21 @@
-"""Opt-in populated round trip against an empty MySQL restore rehearsal schema."""
+"""Exercise MySQL setup and idempotent schema checks on a rehearsal database."""
 
 from contextlib import closing
-from io import BytesIO
-import os
-from pathlib import Path
-import tempfile
 import unittest
-import wave
-from uuid import uuid4
 
-from .database import MySQL
-from .migrate import TRANSFER_TABLES, backup_sqlite, export_sqlite, import_sqlite
-from ..contracts.session_package import normalize_run
-from ..web.access import Membership
-from ..web.jobs import Jobs
-from ..web.library import Library
+from .database import DatabaseError
+from .migrate import initialize, migrate, require_migrations
+from .testing import rehearsal_database
 
 
-def clear_test_rows(mysql):
-    if not mysql.settings["database"].endswith(("rehearsal", "restore")):
-        raise ValueError("Refusing to clear a non-test schema.")
-    with closing(mysql.connect()) as db, db:
-        for table in reversed(TRANSFER_TABLES):
-            if table == "world_entities":
-                db.execute("DELETE FROM world_entities WHERE player_id IS NOT NULL")
-            db.execute(f"DELETE FROM {table}")
-
-
-@unittest.skipUnless(os.environ.get("STENOGRAPHER_MYSQL_RESTORE_CONFIG"), "isolated MySQL restore schema required")
 class MigrationTests(unittest.TestCase):
-    def test_populated_library_round_trip(self):
-        mysql = MySQL.from_file(os.environ["STENOGRAPHER_MYSQL_RESTORE_CONFIG"])
-        if not mysql.settings["database"].endswith("restore"):
-            raise ValueError("Migration tests require a dedicated empty schema ending in restore.")
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            library = Library(root / "source.sqlite3")
-            jobs = Jobs(library, root / "audio-jobs")
-            recording = BytesIO()
-            with wave.open(recording, "wb") as audio:
-                audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
-                audio.writeframes(b"\0" * 32000)
-            size = recording.tell()
-            recording.seek(0)
-            job = jobs.upload(recording, size, "Étoile 🌙.wav", 2, "gpu")
-            jobs.prepare_waiting(job["id"])
-            claim = jobs.claim()
-            for index in (1, 2):
-                session_id = str(uuid4())
-                manifest, transcript = normalize_run(
-                    campaign_id=library.campaign_id, session_id=session_id,
-                    run={"run_id": f"synthetic-{index}", "completed_at": "2026-12-10T00:00:00+00:00",
-                         "model": "test", "source": {"sha256": str(index) * 64, "filename": job["filename"]}},
-                    transcript={"language": "en", "segments": [
-                        {"start": 1, "end": 2, "speaker": "SPEAKER_00", "text": "Un écu 🛡️", "words": []}]},
-                )
-                library.save(manifest, transcript, f"Synthetic {index}")
-                library.register_recording(str(index) * 64, job["id"], job["filename"])
-            active = library.sessions()[0]["id"]
-            library.save_session_title({"session_id": active, "title": "Chronique de l’écu"})
-            Membership(library).grant("fixture-reviewer", "dm")
-            snapshot = root / "snapshot.sqlite3"
-            backup_sqlite(library.database, snapshot)
-            counts = import_sqlite(snapshot, mysql)
-            self.addCleanup(clear_test_rows, mysql)
-            self.assertEqual(counts["sessions"], 2)
-            self.assertNotIn("dialogue_revisions", counts)
-            self.assertEqual(counts["jobs"], 1)
-            self.assertEqual(counts["campaign_members"], 1)
-            self.assertEqual(counts["session_titles"], 1)
-            with self.assertRaises(ValueError):
-                import_sqlite(snapshot, mysql)
-            restored = root / "restored.sqlite3"
-            self.assertEqual(export_sqlite(mysql, restored), counts)
-            recovered = Library(restored)
-            self.assertEqual(recovered.campaign_id, library.campaign_id)
-            self.assertEqual(Membership(recovered).role("fixture-reviewer"), "dm")
-            self.assertEqual(recovered.sessions(), library.sessions())
-            self.assertEqual(Jobs(recovered, jobs.directory).worker_audio(job["id"], claim["lease"]).read_bytes(),
-                             recording.getvalue())
-            restored_session = recovered.transcript(active)
-            self.assertEqual(restored_session["segments"][0]["text"], "Un écu 🛡️")
-            self.assertEqual(restored_session["session_title"], "Chronique de l’écu")
+    def test_migrations_and_campaign_setup(self):
+        mysql = rehearsal_database(self)
+        migrate(mysql)
+        with closing(mysql.connect()) as db:
+            require_migrations(db)
+            campaign_id = db.execute("SELECT campaign_id FROM library_settings WHERE singleton=1").fetchone()["campaign_id"]
+        with self.assertRaises(DatabaseError):
+            initialize(mysql)
+        with closing(mysql.connect()) as db:
+            self.assertEqual(db.execute("SELECT campaign_id FROM library_settings").fetchone()["campaign_id"], campaign_id)

@@ -4,87 +4,32 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import re
 import unicodedata
 from uuid import UUID, uuid4, uuid5
 
-from ..persistence.database import DatabaseError, sqlite_connection
-from ..persistence.migrate import ensure_sqlite_extensions, require_migrations
+from ..persistence.database import DatabaseError
+from ..persistence.migrate import require_migrations
 from ..contracts.session_package import LIMITS, PackageError, normalize_run
 
 
 class Library:
-    def __init__(self, database, *, mysql=None, session_titles=None):
-        self.database = Path(database)
+    def __init__(self, mysql, *, session_titles=None):
         self.mysql = mysql
         self.session_titles = dict(session_titles or {})
-        if mysql is not None:
-            with closing(self.connect()) as db:
-                require_migrations(db)
-                campaign = db.execute("SELECT campaign_id FROM library_settings WHERE singleton=1").fetchone()
-                if campaign is None:
-                    raise DatabaseError("Import or initialize the MySQL library before starting the app.")
-                self.campaign_id = campaign[0]
-            return
-        self.database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with os.fdopen(os.open(self.database, os.O_CREAT | os.O_WRONLY, 0o600), "wb"):
-            pass
-        with closing(self.connect()) as db, db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS library_settings (
-                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-                    campaign_id TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS sessions (
-                    id TEXT PRIMARY KEY,
-                    package_id TEXT NOT NULL UNIQUE,
-                    run_id TEXT NOT NULL UNIQUE,
-                    source_sha256 TEXT NOT NULL UNIQUE,
-                    transcript_sha256 TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    imported_at TEXT NOT NULL,
-                    segment_count INTEGER NOT NULL,
-                    manifest TEXT NOT NULL,
-                    transcript TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS session_trash (
-                    id TEXT PRIMARY KEY,
-                    title TEXT NOT NULL,
-                    trashed_at TEXT NOT NULL,
-                    snapshot TEXT NOT NULL,
-                    assignments TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS characters (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    revision INTEGER NOT NULL DEFAULT 1
-                );
-                CREATE TABLE IF NOT EXISTS character_assignments (
-                    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-                    scope TEXT NOT NULL CHECK(scope IN ('segment', 'speaker')),
-                    target TEXT NOT NULL,
-                    revision INTEGER NOT NULL,
-                    character_id TEXT REFERENCES characters(id),
-                    changed_at TEXT NOT NULL,
-                    PRIMARY KEY (session_id, scope, target, revision)
-                );
-                CREATE TABLE IF NOT EXISTS recordings (
-                    sha256 TEXT PRIMARY KEY,
-                    folder_id TEXT NOT NULL,
-                    filename TEXT NOT NULL
-                );
-            """)
-            ensure_sqlite_extensions(db)
-            db.execute("INSERT OR IGNORE INTO library_settings VALUES (1, ?)", (str(uuid4()),))
-            self.campaign_id = db.execute("SELECT campaign_id FROM library_settings").fetchone()[0]
+        with closing(self.connect()) as db:
+            require_migrations(db)
+            campaign = db.execute("SELECT campaign_id FROM library_settings WHERE singleton=1").fetchone()
+            if campaign is None:
+                raise DatabaseError("Initialize the MySQL library before starting the app.")
+            self.campaign_id = campaign["campaign_id"]
 
     def connect(self):
-        return self.mysql.connect() if self.mysql else sqlite_connection(self.database)
+        return self.mysql.connect()
 
     def reopen(self):
-        return Library(self.database, mysql=self.mysql, session_titles=self.session_titles)
+        return Library(self.mysql, session_titles=self.session_titles)
 
     def session_metadata(self, recording_title, title_override=None):
         match = re.match(r"(?i)^(?:(?:DnD )?Session\s+|sesh\s*)(\d{1,4})\b", recording_title)
@@ -122,7 +67,7 @@ class Library:
         sessions = self.sessions()
         with closing(self.connect()) as db:
             for session in sessions:
-                row = db.execute("SELECT transcript FROM sessions WHERE id=? AND run_id=?",
+                row = db.execute("SELECT transcript FROM sessions WHERE id=%s AND run_id=%s",
                                  (session["id"], session["run_id"])).fetchone()
                 if row is None:
                     continue
@@ -149,7 +94,7 @@ class Library:
             db.execute("BEGIN")
             row = db.execute(
                 """SELECT s.id,s.run_id,s.title,s.imported_at,s.manifest,s.transcript,t.title AS title_override
-                   FROM sessions s LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=?""", (session_id,)
+                   FROM sessions s LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=%s""", (session_id,)
             ).fetchone()
         if row is None:
             return None
@@ -174,7 +119,7 @@ class Library:
         title, previous = validate_session_title(data.get("title")), data.get("previous")
         with closing(self.connect()) as db, db:
             session = db.execute("""SELECT s.title,t.title AS title_override FROM sessions s
-                                    LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=?""", (ident,)).fetchone()
+                                    LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=%s""", (ident,)).fetchone()
             if session is None:
                 raise Missing("This session is no longer in the library.")
             current = session["title_override"]
@@ -182,18 +127,18 @@ class Library:
                 raise Conflict("The title changed. Reopen the session and try again.")
             if title != current:
                 if title is None:
-                    db.execute("DELETE FROM session_titles WHERE session_id=?", (ident,))
+                    db.execute("DELETE FROM session_titles WHERE session_id=%s", (ident,))
                 elif current is None:
-                    db.execute("INSERT INTO session_titles (session_id,title) VALUES (?,?)", (ident,title))
+                    db.execute("INSERT INTO session_titles (session_id,title) VALUES (%s,%s)", (ident,title))
                 else:
-                    db.execute("UPDATE session_titles SET title=? WHERE session_id=?", (title,ident))
+                    db.execute("UPDATE session_titles SET title=%s WHERE session_id=%s", (title,ident))
         return self.session_metadata(session["title"], title)
 
 
     def session_source(self, session_id):
         require_id(session_id)
         with closing(self.connect()) as db:
-            row = db.execute("SELECT source_sha256 FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            row = db.execute("SELECT source_sha256 FROM sessions WHERE id = %s", (session_id,)).fetchone()
         if row is None:
             raise Missing("This session is no longer in the library.")
         return row["source_sha256"]
@@ -202,7 +147,7 @@ class Library:
         with closing(self.connect()) as db:
             row = db.execute(
                 """SELECT recordings.folder_id, recordings.filename FROM recordings
-                   JOIN sessions ON source_sha256 = sha256 WHERE sessions.id = ?""", (session_id,),
+                   JOIN sessions ON source_sha256 = sha256 WHERE sessions.id = %s""", (session_id,),
             ).fetchone()
             return dict(row) if row else None
 
@@ -212,16 +157,16 @@ class Library:
 
     @staticmethod
     def record_audio(db, digest, folder_id, filename):
-        if db.execute("SELECT 1 FROM recordings WHERE sha256=?", (digest,)).fetchone():
-            db.execute("UPDATE recordings SET folder_id=?, filename=? WHERE sha256=?", (folder_id, filename, digest))
+        if db.execute("SELECT 1 FROM recordings WHERE sha256=%s", (digest,)).fetchone():
+            db.execute("UPDATE recordings SET folder_id=%s, filename=%s WHERE sha256=%s", (folder_id, filename, digest))
         else:
-            db.execute("INSERT INTO recordings VALUES (?, ?, ?)", (digest, folder_id, filename))
+            db.execute("INSERT INTO recordings VALUES (%s, %s, %s)", (digest, folder_id, filename))
 
     @staticmethod
     def matching_session(db, manifest):
         rows = db.execute(
             """SELECT id, package_id, run_id, source_sha256, transcript_sha256, title FROM sessions
-               WHERE id = ? OR package_id = ? OR run_id = ? OR source_sha256 = ?""",
+               WHERE id = %s OR package_id = %s OR run_id = %s OR source_sha256 = %s""",
             (manifest["session_id"], manifest["package_id"], manifest["run_id"], manifest["source_sha256"]),
         ).fetchall()
         if not rows:
@@ -248,7 +193,7 @@ class Library:
         if result["status"] != "new":
             return result
         db.execute(
-            "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO sessions VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 manifest["session_id"], manifest["package_id"], manifest["run_id"],
                 manifest["source_sha256"], manifest["files"]["transcript.json"], title,
@@ -257,7 +202,7 @@ class Library:
             ),
         )
         if title_override:
-            db.execute("INSERT INTO session_titles (session_id,title) VALUES (?,?)",
+            db.execute("INSERT INTO session_titles (session_id,title) VALUES (%s,%s)",
                        (manifest["session_id"], title_override))
         return {"status": "saved", "session_id": manifest["session_id"], "title": title}
 

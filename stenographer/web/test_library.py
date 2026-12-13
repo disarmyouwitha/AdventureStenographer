@@ -4,7 +4,6 @@ import hashlib
 from io import BytesIO
 from http.client import HTTPConnection
 import json
-import os
 from pathlib import Path
 import shutil
 import struct
@@ -19,9 +18,7 @@ import wave
 from .compression import audio_info, sync_directory
 from .import_transcript import apply_package, preview_package
 from .library import Conflict, Library, StenographerRuns
-from ..persistence.database import MySQL
-from ..persistence.migrate import TRANSFER_TABLES
-from ..persistence.test_migrate import clear_test_rows
+from ..persistence.testing import rehearsal_database
 from .server import LocalServer
 from ..contracts.session_package import PackageError, write_package
 from ..contracts.worker import JOB_API
@@ -42,18 +39,7 @@ class LocalLibraryTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        config = os.environ.get("STENOGRAPHER_MYSQL_TEST_CONFIG")
-        mysql = MySQL.from_file(config) if config else None
-        if mysql:
-            if not mysql.settings["database"].endswith("rehearsal"):
-                raise ValueError("Tests need a dedicated MySQL schema ending in rehearsal.")
-            with closing(mysql.connect()) as db:
-                if any(db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in TRANSFER_TABLES):
-                    raise ValueError("The rehearsal schema must be empty before testing.")
-                db.execute("INSERT INTO library_settings VALUES (1, ?)", (str(uuid4()),))
-                db.db.commit()
-            self.addCleanup(clear_test_rows, mysql)
-        self.library = Library(self.root / "library.sqlite3", mysql=mysql)
+        self.library = Library(rehearsal_database(self))
         self.runs = self.root / "runs"
         self.run_id = "synthetic-example"
         self.run = {
@@ -69,7 +55,7 @@ class LocalLibraryTests(unittest.TestCase):
         ]}
         self.write_run(self.run)
         self.worker_token = "synthetic-test-token-for-the-worker"
-        self.server = LocalServer(0, self.library, self.worker_token)
+        self.server = LocalServer(0, self.library, self.worker_token, data_dir=self.root)
         self.addCleanup(self.server.server_close)
         thread = Thread(target=self.server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
         thread.start()
@@ -209,7 +195,7 @@ class LocalLibraryTests(unittest.TestCase):
             self.assertTrue(self.server.jobs.compress_next())
             encoder.assert_not_called()
         with closing(self.library.connect()) as db:
-            digest = db.execute("SELECT sha256 FROM job_transport WHERE job_id=?", (job_id,)).fetchone()[0]
+            digest = db.execute("SELECT sha256 FROM job_transport WHERE job_id=%s", (job_id,)).fetchone()["sha256"]
         prepared = (folder / published["filename"]).read_bytes()
         self.assertEqual(hashlib.sha256(prepared).hexdigest(), digest)
         self.assertEqual(json.loads((folder / "original.json").read_text())["sha256"],
@@ -280,7 +266,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(transcript["segments"][0]["text"], "<em>hello</em>")
         self.assertEqual(transcript["segments"][0]["start_ms"], 123)
         with closing(reopened.connect()) as db:
-            stored = json.loads(db.execute("SELECT transcript FROM sessions").fetchone()[0])
+            stored = json.loads(db.execute("SELECT transcript FROM sessions").fetchone()["transcript"])
         self.assertEqual(stored["segments"][0]["words"][0]["speaker"], "SPEAKER_00")
 
     def test_concurrent_saves_of_same_run_are_idempotent(self):
@@ -306,7 +292,7 @@ class LocalLibraryTests(unittest.TestCase):
 
     def test_database_rolls_back_a_failed_write(self):
         with self.assertRaises(RuntimeError), closing(self.library.connect()) as db, db:
-            db.execute("UPDATE library_settings SET campaign_id=? WHERE singleton=1", (str(uuid4()),))
+            db.execute("UPDATE library_settings SET campaign_id=%s WHERE singleton=1", (str(uuid4()),))
             raise RuntimeError("synthetic failure")
         self.assertEqual(self.library.reopen().campaign_id, self.library.campaign_id)
 
@@ -326,20 +312,20 @@ class LocalLibraryTests(unittest.TestCase):
         session = str(uuid4())
         identity = {"campaign_id": self.library.campaign_id, "session_id": session}
         write_package(package, **identity, run=self.run, transcript=self.transcript)
-        storage = {"mysql": self.library.mysql, "session_id": session}
-        preview, _, _ = preview_package(self.library.database, package, **storage)
+        storage = {"session_id": session}
+        preview, _, _ = preview_package(self.library, package, **storage)
         self.assertEqual(preview["status"], "new")
         self.assertEqual(self.library.sessions(), [])
         with self.assertRaises(PackageError):
-            preview_package(self.library.database, package, mysql=self.library.mysql, session_id=str(uuid4()))
-        accepted = apply_package(self.library.database, package, "Imported", **storage)
+            preview_package(self.library, package, session_id=str(uuid4()))
+        accepted = apply_package(self.library, package, "Imported", **storage)
         self.assertEqual(accepted["session_id"], session)
         source = self.library.transcript(session)
         line = source["segments"][0]
-        self.assertEqual(apply_package(self.library.database, package, "Another title", **storage)["status"], "duplicate")
+        self.assertEqual(apply_package(self.library, package, "Another title", **storage)["status"], "duplicate")
         changed = self.root / "different.adventure"
         write_package(changed, **identity, run={**self.run, "run_id": "different-import"}, transcript=self.transcript)
-        self.assertEqual(apply_package(self.library.database, changed, "Alternate", **storage)["status"], "conflict")
+        self.assertEqual(apply_package(self.library, changed, "Alternate", **storage)["status"], "conflict")
         self.assertEqual(self.library.sessions()[0]["title"], "Imported")
         self.assertEqual(self.library.transcript(session)["segments"][0], line)
 
@@ -374,7 +360,7 @@ class LocalLibraryTests(unittest.TestCase):
         headers["X-Audio-Name"] = "second.wav"
         code, second = self.api("POST", "/api/jobs", synthetic_wav(), **headers)
         self.assertEqual(code, 202)
-        restored = LocalServer(0, self.library.reopen())
+        restored = LocalServer(0, self.library.reopen(), data_dir=self.root)
         self.addCleanup(restored.server_close)
         self.assertIsNone(restored.jobs.claim())
         restored.jobs.prepare_waiting(first["id"])
@@ -596,7 +582,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", "/api/jobs/remove", remove)[0], 200)
         self.assertFalse(folder.exists())
         with closing(self.library.connect()) as db:
-            self.assertIsNone(db.execute("SELECT 1 FROM job_transport WHERE job_id=?", (ident,)).fetchone())
+            self.assertIsNone(db.execute("SELECT 1 FROM job_transport WHERE job_id=%s", (ident,)).fetchone())
 
     def test_worker_can_reclaim_an_expired_lease_and_stale_worker_cannot_mutate(self):
         upload = {"Content-Type": "application/octet-stream", "X-Audio-Name": "test.wav"}
@@ -604,7 +590,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.server.jobs.prepare_waiting(queued["id"])
         previous = self.server.jobs.claim()
         with closing(self.library.connect()) as db, db:
-            db.execute("UPDATE job_transport SET expires=0 WHERE job_id=?", (previous["id"],))
+            db.execute("UPDATE job_transport SET expires=0 WHERE job_id=%s", (previous["id"],))
         resumed = self.server.jobs.claim()
         self.assertEqual(previous["id"], resumed["id"])
         self.assertNotEqual(previous["lease"], resumed["lease"])
@@ -639,7 +625,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(pending.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.server.jobs.get(job["id"])["status"], "processing")
         with closing(self.library.connect()) as db, db:
-            db.execute("UPDATE job_transport SET expires=0 WHERE job_id=?", (job["id"],))
+            db.execute("UPDATE job_transport SET expires=0 WHERE job_id=%s", (job["id"],))
 
         restarted = Worker(self.server.local_origin, self.worker_token, self.root)
         fresh_claim = restarted.post("claim", {})["job"]

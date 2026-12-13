@@ -23,7 +23,7 @@ The website starts in **Sessions**. Catalog search returns matching dialogue gro
 1. Upload jobs store validated audio on Ranna. The hosted conversion setting prepares WAV, W64, and MP3 inputs as 48 kbps mono MP3 at 32 kHz. Ranna serves the retained recording for playback. Keep source masters separately when needed.
 2. Browser uploads request automatic transcription. Ranna queues the job after preparation when there is capacity. When the queue is full, the recording stays ready for manual start. Web-side preparation and Wintermute transcription are separate stages.
 3. Wintermute claims a job using its bearer token, verifies the download, renews its lease, and returns the aligned transcript and run metadata. The hosted claim disables diarization and the server strips any incoming speaker fields. Stable segment IDs and timestamps anchor transcripts, exports, and investigation outputs.
-4. Hosted persistence is MySQL. `sessions` holds one transcript document and one manifest per session. `recordings` maps the source checksum to a file. Jobs and worker leases have their own tables. Audio and investigation artifacts are filesystem data. Local previews use SQLite unless configured for MySQL.
+4. The web app uses MySQL for production and local previews. `sessions` holds one transcript document and one manifest per session. `recordings` maps the source checksum to a file. Jobs and worker leases have their own tables. Audio and investigation artifacts are filesystem data.
 
 Catalog search currently reads each session document and scans the segment text. Playback and transcript viewing load one session at a time. If catalog search outgrows the scan, preserve phrase matching and stable links with an index derived from the canonical documents.
 

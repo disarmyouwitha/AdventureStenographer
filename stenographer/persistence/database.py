@@ -1,32 +1,11 @@
-"""Connections shared by the library and worker queue."""
+"""MySQL connections shared by the library and worker queue."""
 
 import json
 from pathlib import Path
-import sqlite3
 
 
 class DatabaseError(Exception):
     """A database operation failed without exposing connection details."""
-
-
-class SQLiteConnection(sqlite3.Connection):
-    def __enter__(self):
-        self.execute("BEGIN IMMEDIATE")
-        return super().__enter__()
-
-
-def sqlite_connection(path):
-    db = sqlite3.connect(path, factory=SQLiteConnection)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys = ON")
-    return db
-
-
-class Row(dict):
-    def __getitem__(self, key):
-        if isinstance(key, int):
-            return tuple(self.values())[key]
-        return super().__getitem__(key)
 
 
 class MySQL:
@@ -48,12 +27,9 @@ class MySQL:
     def connect(self):
         import pymysql
 
-        class Cursor(pymysql.cursors.DictCursor):
-            dict_type = Row
-
         try:
             connection = pymysql.connect(
-                **self.settings, charset="utf8mb4", autocommit=False, cursorclass=Cursor,
+                **self.settings, charset="utf8mb4", autocommit=False, cursorclass=pymysql.cursors.DictCursor,
                 connect_timeout=5, read_timeout=30, write_timeout=30,
                 init_command="SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ",
             )
@@ -70,26 +46,18 @@ class MySQLConnection:
     def execute(self, sql, params=()):
         cursor = self.db.cursor()
         try:
-            cursor.execute(sql.replace("?", "%s"), params or None)
+            cursor.execute(sql, params or None)
         except self.driver_error as error:
             cursor.close()
             raise DatabaseError("MySQL operation failed.") from error
         return cursor
 
-    def executemany(self, sql, rows):
-        with self.db.cursor() as cursor:
-            try:
-                cursor.executemany(sql.replace("?", "%s"), rows)
-            except self.driver_error as error:
-                raise DatabaseError("MySQL bulk operation failed.") from error
-
     def __enter__(self):
-        # One writer per library, matching SQLite's BEGIN IMMEDIATE. The lock
-        # precedes snapshot reads and covers lease, revision and capacity checks.
+        # Serialize writers on the campaign row before reading job state.
         self.execute("START TRANSACTION")
         try:
             if self.execute("SELECT singleton FROM library_settings WHERE singleton=1 FOR UPDATE").fetchone() is None:
-                raise DatabaseError("Initialize or import the MySQL library before writing.")
+                raise DatabaseError("Initialize the MySQL library before writing.")
         except BaseException:
             self.db.rollback()
             raise

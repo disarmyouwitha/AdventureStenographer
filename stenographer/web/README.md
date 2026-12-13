@@ -6,10 +6,12 @@ On Ranna, **Sessions** lists saved recordings and searches all transcripts. Sear
 
 ## Local preview
 
-Install FFmpeg so the app can validate uploads. From the repository root, start a local web app with an isolated SQLite library.
+Install FFmpeg and the [MySQL Python dependency](../../deploy/gandi/requirements-mysql.txt). Create a dedicated [MySQL database](../../deploy/gandi/mysql.md#rehearse-a-migration) for the preview. From the repository root, run migrations, initialize the new library once, and start the web app on loopback.
 
 ```sh
-python3 -m stenographer.web --data-dir /path/to/scratch-library
+python3 -m stenographer.persistence.migrate migrate "$migration_config"
+python3 -m stenographer.persistence.migrate initialize "$runtime_config"
+python3 -m stenographer.web --mysql-config "$runtime_config" --data-dir /path/to/scratch-media
 ```
 
-Open [the local app](http://127.0.0.1:8765). To process audio on the same machine, add `--local-worker` and install the [transcription dependencies](../README.md). Use `--worker-python` to select a different worker environment, or connect a [separate worker](../worker/README.md) with a token. Omitting `--data-dir` opens the existing local library under `$XDG_DATA_HOME/adventure-log` or `~/.local/share/adventure-log`.
+Open [the local app](http://127.0.0.1:8765). To process audio on the same machine, add `--local-worker` and install the [transcription dependencies](../README.md). Use `--worker-python` to select the worker environment, or connect a [separate worker](../worker/README.md) with a token.

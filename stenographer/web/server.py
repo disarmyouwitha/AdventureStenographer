@@ -12,7 +12,6 @@ import shutil
 from pathlib import Path
 import signal
 import socket
-import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
@@ -50,7 +49,7 @@ OPERATOR_POSTS = {
 
 class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
-                 invite_only=False, wav_mp3_kbps=None,
+                 data_dir, invite_only=False, wav_mp3_kbps=None,
                  investigation_token=None, investigation_state=None, password_file=None):
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
@@ -58,7 +57,7 @@ class LocalServer(ThreadingHTTPServer):
             raise ValueError("Form sign-in requires invite-only HTTPS.")
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
-        self.jobs = Jobs(library, library.database.parent / "audio-jobs", wav_mp3_kbps)
+        self.jobs = Jobs(library, Path(data_dir).expanduser() / "audio-jobs", wav_mp3_kbps)
         self.membership = Membership(library) if invite_only else None
         self.signin = SignIn(password_file) if password_file else None
         self.worker_token = worker_token
@@ -283,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.NOT_FOUND, {"error": str(error)})
         except PackageError as error:
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
-        except (sqlite3.Error, DatabaseError, OSError):
+        except (DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
 
     def analysis_session(self, session_id):
@@ -434,7 +433,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.NOT_FOUND, {"error": str(error)})
             except (PackageError, ValueError):
                 self.respond(HTTPStatus.BAD_REQUEST, {"error": "Invalid investigation request."})
-            except (OSError, DatabaseError, sqlite3.Error):
+            except (OSError, DatabaseError):
                 self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not load investigation source."})
             return
         if not self.trusted_host():
@@ -526,18 +525,17 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
         except (UnicodeError, ValueError, RecursionError):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": "Invalid request."})
-        except (socket.timeout, sqlite3.Error, DatabaseError, OSError):
+        except (socket.timeout, DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not complete the request."})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
-    store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    parser.add_argument("--data-dir", type=Path, default=store / "adventure-log")
+    parser.add_argument("--data-dir", type=Path, required=True, help="Directory for recordings and run artifacts.")
     parser.add_argument("--invite-only", action="store_true", help="Require membership behind a trusted HTTPS authentication proxy.")
     parser.add_argument("--password-file", type=Path, help="Use an htpasswd file for the HTTPS sign-in page.")
-    parser.add_argument("--mysql-config", type=Path, help="Use a migrated MySQL library with this private settings file.")
+    parser.add_argument("--mysql-config", type=Path, required=True, help="Private settings file for an initialized MySQL library.")
     parser.add_argument("--session-titles", type=Path, help="Read a JSON object of numbered session titles.")
     parser.add_argument("--investigation-token-file", type=Path, help="Allow a private loopback investigation worker.")
     parser.add_argument("--investigation-state", type=Path, default=Path("/var/lib/stenographer-investigation"))
@@ -546,10 +544,7 @@ def main():
     parser.add_argument("--storage-limit-gib", type=int, help="Limit total recording and artifact storage.")
     parser.add_argument("--audio-mp3-kbps", "--wav-mp3-kbps", dest="wav_mp3_kbps", choices=(48, 80, 96, 128),
                         type=int, help="Transcode uploaded WAV and MP3 recordings to MP3. The 48 kbps setting uses mono.")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--local-worker", dest="local_worker", action="store_true")
-    mode.add_argument("--no-worker", dest="local_worker", action="store_false")
-    parser.set_defaults(local_worker=False)
+    parser.add_argument("--local-worker", action="store_true")
     parser.add_argument("--worker-python", type=Path, default=ROOT / ".venv/bin/python")
     args = parser.parse_args()
     if args.public_origin and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]+", args.public_origin):
@@ -594,13 +589,13 @@ def main():
             parser.error("Use a separate investigation token of 32–128 ASCII letters, digits, underscores, or hyphens.")
 
     try:
-        mysql = MySQL.from_file(args.mysql_config) if args.mysql_config else None
+        mysql = MySQL.from_file(args.mysql_config)
         titles = json.loads(args.session_titles.expanduser().read_text(encoding="utf-8")) if args.session_titles else {}
         if not isinstance(titles, dict) or any(not isinstance(title, str) or not 1 <= len(title) <= 140
                                                or not re.fullmatch("[1-9][0-9]{0,3}", number)
                                                for number, title in titles.items()):
             parser.error("Session titles must map session numbers to titles of up to 140 characters.")
-        library = Library(args.data_dir.expanduser() / "library.sqlite3", mysql=mysql, session_titles=titles)
+        library = Library(mysql, session_titles=titles)
     except (DatabaseError, ImportError, OSError, ValueError):
         parser.exit(1, "Could not open the library. Check the database settings, driver and migrations.\n")
 
@@ -610,7 +605,7 @@ def main():
     signal.signal(signal.SIGTERM, interrupt)
     storage_limit = args.storage_limit_gib * 1024**3 if args.storage_limit_gib else None
     with LocalServer(args.port, library, worker_token, args.public_origin, storage_limit,
-                     invite_only=args.invite_only, investigation_token=investigation_token,
+                     data_dir=args.data_dir, invite_only=args.invite_only, investigation_token=investigation_token,
                      investigation_state=args.investigation_state if investigation_token else None,
                      password_file=args.password_file,
                      wav_mp3_kbps=args.wav_mp3_kbps) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
@@ -634,7 +629,7 @@ def main():
                     try:
                         if server.jobs.compress_next():
                             continue
-                    except (OSError, sqlite3.Error, DatabaseError):
+                    except (OSError, DatabaseError):
                         print("Could not advance the audio compression queue. Retrying.", flush=True)
                     stop_compressor.wait(3)
 

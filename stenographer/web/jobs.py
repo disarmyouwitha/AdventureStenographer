@@ -35,25 +35,12 @@ class Jobs:
         self.wav_mp3_kbps = wav_mp3_kbps
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if library.mysql is not None:
-            return
-        with closing(library.connect()) as db, db:
-            db.execute("""CREATE TABLE IF NOT EXISTS jobs (
-                id TEXT PRIMARY KEY, filename TEXT NOT NULL, size INTEGER NOT NULL,
-                speakers INTEGER, profile TEXT NOT NULL, status TEXT NOT NULL,
-                message TEXT NOT NULL, warning TEXT, created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL, started_at TEXT, run_id TEXT, session_id TEXT
-            )""")
-            db.execute("""CREATE TABLE IF NOT EXISTS job_transport (
-                job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
-                sha256 TEXT, lease TEXT, expires REAL
-            )""")
 
     def recover(self):
         with closing(self.library.connect()) as db, db:
             abandoned = db.execute("SELECT id FROM jobs WHERE status = 'uploading'").fetchall()
             db.execute("""UPDATE jobs SET status='failed', message='Interrupted when the server stopped.',
-                       updated_at=? WHERE status='uploading' OR (
+                       updated_at=%s WHERE status='uploading' OR (
                            status='processing' AND id NOT IN (SELECT job_id FROM job_transport WHERE lease IS NOT NULL)
                        )""", (now(),))
         for row in abandoned:
@@ -62,13 +49,13 @@ class Jobs:
     def prepare_waiting(self, job_id):
         require_id(job_id)
         with closing(self.library.connect()) as db, db:
-            job = db.execute("SELECT status,size FROM jobs WHERE id=?", (job_id,)).fetchone()
+            job = db.execute("SELECT status,size FROM jobs WHERE id=%s", (job_id,)).fetchone()
             if job is None:
                 raise Missing("This transcription job was not found.")
             if job["status"] == "waiting":
                 self.check_capacity(db, job["size"])
                 db.execute("""UPDATE jobs SET status='queued', message='Waiting for Stenographer',
-                              updated_at=? WHERE id=?""", (now(), job_id))
+                              updated_at=%s WHERE id=%s""", (now(), job_id))
             elif job["status"] not in ("queued", "processing", "completed", "dismissed"):
                 raise Conflict("This job is not waiting to be started.")
         return self.get(job_id)
@@ -84,15 +71,15 @@ class Jobs:
         if expected_status not in ("completed", "failed"):
             raise PackageError("Choose a completed or failed job.")
         with closing(self.library.connect()) as db, db:
-            job = db.execute("SELECT status,session_id FROM jobs WHERE id=?", (job_id,)).fetchone()
+            job = db.execute("SELECT status,session_id FROM jobs WHERE id=%s", (job_id,)).fetchone()
             if job is None or (expected_status == "completed" and job["status"] == "dismissed"):
                 return {"removed": True}
             if job["status"] != expected_status:
                 raise Conflict("This job changed. Refresh the queue before removing it.")
             if expected_status == "completed":
-                db.execute("UPDATE jobs SET status='dismissed', updated_at=? WHERE id=?", (now(), job_id))
+                db.execute("UPDATE jobs SET status='dismissed', updated_at=%s WHERE id=%s", (now(), job_id))
             else:
-                if job["session_id"] or db.execute("SELECT 1 FROM recordings WHERE folder_id=?", (job_id,)).fetchone():
+                if job["session_id"] or db.execute("SELECT 1 FROM recordings WHERE folder_id=%s", (job_id,)).fetchone():
                     raise Conflict("This job refers to a saved recording.")
                 folder = self.directory / job_id
                 if folder.is_symlink():
@@ -100,7 +87,7 @@ class Jobs:
                 elif folder.exists():
                     rmtree(folder)
                 sync_directory(self.directory)
-                db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+                db.execute("DELETE FROM jobs WHERE id=%s", (job_id,))
         return {"removed": True}
 
     def completed_sessions(self):
@@ -114,7 +101,7 @@ class Jobs:
     def get(self, job_id):
         require_id(job_id)
         with closing(self.library.connect()) as db:
-            job = db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            job = db.execute("SELECT * FROM jobs WHERE id = %s", (job_id,)).fetchone()
         if job is None:
             raise Missing("This transcription job was not found.")
         return dict(job)
@@ -132,12 +119,12 @@ class Jobs:
         job_id = str(uuid4())
         with closing(self.library.connect()) as db, db:
             db.execute("""INSERT INTO jobs (id, filename, size, speakers, profile, status, message, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, 'uploading', 'Receiving audio', ?, ?)""",
+                       VALUES (%s, %s, %s, %s, %s, 'uploading', 'Receiving audio', %s, %s)""",
                        (job_id, filename, length, speakers, profile, now(), now()))
             if title:
-                db.execute("INSERT INTO job_titles (job_id,title) VALUES (?,?)", (job_id, title))
+                db.execute("INSERT INTO job_titles (job_id,title) VALUES (%s,%s)", (job_id, title))
             if auto_start:
-                db.execute("INSERT INTO job_auto_start (job_id) VALUES (?)", (job_id,))
+                db.execute("INSERT INTO job_auto_start (job_id) VALUES (%s)", (job_id,))
 
         folder = self.directory / job_id
         try:
@@ -146,22 +133,22 @@ class Jobs:
         except InvalidAudio:
             folder.rmdir()
             with closing(self.library.connect()) as db, db:
-                db.execute("DELETE FROM jobs WHERE id=? AND status='uploading'", (job_id,))
+                db.execute("DELETE FROM jobs WHERE id=%s AND status='uploading'", (job_id,))
             raise
         except (OSError, PackageError):
             self.update(job_id, status="failed", message="The upload did not finish. Choose the file again.")
             raise
         with closing(self.library.connect()) as db, db:
-            db.execute("INSERT INTO job_transport(job_id, sha256) VALUES (?, ?)", (job_id, digest))
+            db.execute("INSERT INTO job_transport(job_id, sha256) VALUES (%s, %s)", (job_id, digest))
             compress = self.wav_mp3_kbps is not None and Path(filename).suffix.removeprefix(".") in MP3_INPUT_FORMATS
             status, message = ("compressing", "Preparing MP3") if compress else self.ready(db, job_id, length)
-            db.execute("UPDATE jobs SET status=?, message=?, updated_at=? WHERE id=?", (status, message, now(), job_id))
+            db.execute("UPDATE jobs SET status=%s, message=%s, updated_at=%s WHERE id=%s", (status, message, now(), job_id))
         return self.get(job_id)
 
     def ready(self, db, job_id, size, message="Ready to transcribe"):
-        if not db.execute("SELECT 1 FROM job_auto_start WHERE job_id=?", (job_id,)).fetchone():
+        if not db.execute("SELECT 1 FROM job_auto_start WHERE job_id=%s", (job_id,)).fetchone():
             return "waiting", message
-        db.execute("DELETE FROM job_auto_start WHERE job_id=?", (job_id,))
+        db.execute("DELETE FROM job_auto_start WHERE job_id=%s", (job_id,))
         try:
             self.check_capacity(db, size)
         except Conflict:
@@ -210,8 +197,8 @@ class Jobs:
                     if os.fstat(stream.fileno()).st_size != prepared["bytes"] or audio_digest(stream) != prepared["sha256"]:
                         raise OSError("The prepared MP3 does not match the saved conversion.")
                 with closing(self.library.connect()) as db, db:
-                    db.execute("UPDATE job_transport SET sha256=? WHERE job_id=?", (prepared["sha256"], job["id"]))
-                    db.execute("UPDATE jobs SET filename=?, size=?, updated_at=? WHERE id=?",
+                    db.execute("UPDATE job_transport SET sha256=%s WHERE job_id=%s", (prepared["sha256"], job["id"]))
+                    db.execute("UPDATE jobs SET filename=%s, size=%s, updated_at=%s WHERE id=%s",
                                (output.name, prepared["bytes"], now(), job["id"]))
         if not output.is_file():
             raise OSError("The prepared recording is unavailable.")
@@ -223,7 +210,7 @@ class Jobs:
         with closing(self.library.connect()) as db, db:
             size = output.stat().st_size
             status, message = self.ready(db, job["id"], size, "MP3 ready to transcribe")
-            db.execute("UPDATE jobs SET status=?, message=?, updated_at=? WHERE id=?",
+            db.execute("UPDATE jobs SET status=%s, message=%s, updated_at=%s WHERE id=%s",
                        (status, message, now(), job["id"]))
         return True
 
@@ -251,20 +238,20 @@ class Jobs:
             """SELECT count(*) AS pending_count, COALESCE(sum(size), 0) AS pending_bytes FROM jobs
                WHERE status IN ('queued', 'processing')"""
         ).fetchone()
-        if totals[0] >= 10 or totals[1] + length > MAX_PENDING_BYTES:
+        if totals["pending_count"] >= 10 or totals["pending_bytes"] + length > MAX_PENDING_BYTES:
             raise Conflict("The transcription queue is full. Try again after a job finishes.")
 
     def update(self, job_id, *, status=None, message=None, warning=None, run_id=None, session_id=None):
         with closing(self.library.connect()) as db, db:
-            db.execute("""UPDATE jobs SET status=COALESCE(?,status), message=COALESCE(?,message),
-                       warning=COALESCE(?,warning), run_id=COALESCE(?,run_id),
-                       session_id=COALESCE(?,session_id), updated_at=? WHERE id=?""",
+            db.execute("""UPDATE jobs SET status=COALESCE(%s,status), message=COALESCE(%s,message),
+                       warning=COALESCE(%s,warning), run_id=COALESCE(%s,run_id),
+                       session_id=COALESCE(%s,session_id), updated_at=%s WHERE id=%s""",
                        (status, message, warning, run_id, session_id, now(), job_id))
 
     def save_result(self, job_id):
         require_id(job_id)
         with closing(self.library.connect()) as db, db:
-            job = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            job = db.execute("SELECT * FROM jobs WHERE id=%s", (job_id,)).fetchone()
             if job is None:
                 raise Missing("This transcription job was not found.")
             if job["status"] in ("completed", "dismissed"):
@@ -279,12 +266,12 @@ class Jobs:
             if status == "completed" and source.is_file() and not source.is_symlink():
                 self.library.record_audio(db, manifest["source_sha256"], job_id, job["filename"])
             message = "A different transcription is already saved for this recording." if status == "conflict" else "Transcript ready"
-            db.execute("UPDATE jobs SET status=?, session_id=?, message=?, updated_at=? WHERE id=?",
+            db.execute("UPDATE jobs SET status=%s, session_id=%s, message=%s, updated_at=%s WHERE id=%s",
                        (status, result["session_id"], message, now(), job_id))
         return self.get(job_id)
 
     def save_transcript(self, db, job_id, manifest, transcript, title):
-        override = db.execute("SELECT title FROM job_titles WHERE job_id=?", (job_id,)).fetchone()
+        override = db.execute("SELECT title FROM job_titles WHERE job_id=%s", (job_id,)).fetchone()
         return self.library.save_in_transaction(db, manifest, transcript, title,
                                                 title_override=override["title"] if override else None)
 
@@ -292,7 +279,7 @@ class Jobs:
         """Find audio retained by jobs completed before recordings were cataloged."""
         with closing(self.library.connect()) as db:
             row = db.execute("""SELECT j.id, j.filename FROM jobs j JOIN sessions s ON j.run_id = s.run_id
-                             WHERE s.id = ? AND j.status IN ('completed','dismissed')""", (session_id,)).fetchone()
+                             WHERE s.id = %s AND j.status IN ('completed','dismissed')""", (session_id,)).fetchone()
         if row:
             source = self.directory / row["id"] / row["filename"]
             if source.is_file() and not source.is_symlink() and not source.parent.is_symlink():
@@ -312,8 +299,8 @@ class Jobs:
             if not compress:
                 self.check_capacity(db, job["size"])
             status, message = ("compressing", "Preparing MP3") if compress else ("queued", "Waiting for Stenographer")
-            changed = db.execute("""UPDATE jobs SET status=?, message=?,
-                                 warning=NULL, started_at=NULL, updated_at=? WHERE id=? AND status='failed'""",
+            changed = db.execute("""UPDATE jobs SET status=%s, message=%s,
+                                 warning=NULL, started_at=NULL, updated_at=%s WHERE id=%s AND status='failed'""",
                                  (status, message, now(), job_id)).rowcount
             if not changed:
                 raise Conflict("This job is already queued.")
@@ -325,8 +312,8 @@ class Jobs:
         require_id(lease)
         row = db.execute(
             """SELECT j.*, t.sha256 FROM jobs j JOIN job_transport t ON t.job_id=j.id
-               WHERE j.id=? AND t.lease=? AND (
-                   (j.status='processing' AND t.expires > ?) OR (? AND j.status IN ('completed','dismissed','conflict') AND j.run_id=?)
+               WHERE j.id=%s AND t.lease=%s AND (
+                   (j.status='processing' AND t.expires > %s) OR (%s AND j.status IN ('completed','dismissed','conflict') AND j.run_id=%s)
                )""", (job_id, lease, time(), completed, lease),
         ).fetchone()
         if row is None:
@@ -338,8 +325,8 @@ class Jobs:
         with closing(self.library.connect()) as db, db:
             db.execute(
                 """UPDATE jobs SET status='queued', message='Worker disconnected. Waiting for Stenographer.',
-                   started_at=NULL, updated_at=? WHERE status='processing' AND id IN (
-                       SELECT job_id FROM job_transport WHERE expires <= ?
+                   started_at=NULL, updated_at=%s WHERE status='processing' AND id IN (
+                       SELECT job_id FROM job_transport WHERE expires <= %s
                    )""", (now(), time()),
             )
             if db.execute("SELECT 1 FROM jobs WHERE status='processing'").fetchone():
@@ -349,12 +336,12 @@ class Jobs:
             if job is None:
                 return None
             db.execute("""UPDATE jobs SET status='processing', message='Downloading recording',
-                       warning=NULL, started_at=?, updated_at=? WHERE id=?""", (now(), now(), job["id"]))
+                       warning=NULL, started_at=%s, updated_at=%s WHERE id=%s""", (now(), now(), job["id"]))
             expires = time() + LEASE_SECONDS
-            if db.execute("SELECT 1 FROM job_transport WHERE job_id=?", (job["id"],)).fetchone():
-                db.execute("UPDATE job_transport SET lease=?, expires=? WHERE job_id=?", (lease, expires, job["id"]))
+            if db.execute("SELECT 1 FROM job_transport WHERE job_id=%s", (job["id"],)).fetchone():
+                db.execute("UPDATE job_transport SET lease=%s, expires=%s WHERE job_id=%s", (lease, expires, job["id"]))
             else:
-                db.execute("INSERT INTO job_transport (job_id, lease, expires) VALUES (?, ?, ?)",
+                db.execute("INSERT INTO job_transport (job_id, lease, expires) VALUES (%s, %s, %s)",
                            (job["id"], lease, expires))
         digest = job["sha256"]
         if not digest:
@@ -366,7 +353,7 @@ class Jobs:
                 self.fail(job["id"], lease, {"message": "The original recording is unavailable."})
                 raise Missing("The original recording is unavailable.") from error
             with closing(self.library.connect()) as db, db:
-                db.execute("UPDATE job_transport SET sha256=? WHERE job_id=? AND lease=?", (digest, job["id"], lease))
+                db.execute("UPDATE job_transport SET sha256=%s WHERE job_id=%s AND lease=%s", (digest, job["id"], lease))
         result = {key: job[key] for key in ("id", "filename", "size", "speakers", "profile")}
         result["diarize"] = False
         return {**result, "lease": lease, "sha256": digest}
@@ -385,9 +372,9 @@ class Jobs:
             raise PackageError("Invalid worker progress.")
         with closing(self.library.connect()) as db, db:
             self.active_lease(db, job_id, lease)
-            db.execute("UPDATE job_transport SET expires=? WHERE job_id=?", (time() + LEASE_SECONDS, job_id))
-            db.execute("""UPDATE jobs SET message=COALESCE(?, message), warning=COALESCE(?, warning),
-                          updated_at=? WHERE id=?""", (message, warning, now(), job_id))
+            db.execute("UPDATE job_transport SET expires=%s WHERE job_id=%s", (time() + LEASE_SECONDS, job_id))
+            db.execute("""UPDATE jobs SET message=COALESCE(%s, message), warning=COALESCE(%s, warning),
+                          updated_at=%s WHERE id=%s""", (message, warning, now(), job_id))
         return {"status": "processing"}
 
     def fail(self, job_id, lease, data):
@@ -396,8 +383,8 @@ class Jobs:
             raise PackageError("Invalid worker failure message.")
         with closing(self.library.connect()) as db, db:
             self.active_lease(db, job_id, lease)
-            db.execute("UPDATE jobs SET status='failed', message=?, updated_at=? WHERE id=?", (message, now(), job_id))
-            db.execute("UPDATE job_transport SET lease=NULL, expires=NULL WHERE job_id=?", (job_id,))
+            db.execute("UPDATE jobs SET status='failed', message=%s, updated_at=%s WHERE id=%s", (message, now(), job_id))
+            db.execute("UPDATE job_transport SET lease=NULL, expires=NULL WHERE job_id=%s", (job_id,))
         return {"status": "failed"}
 
     def complete(self, job_id, lease, data):
@@ -462,6 +449,6 @@ class Jobs:
                 if status == "completed":
                     self.library.record_audio(db, manifest["source_sha256"], job_id, job["filename"])
                 message = "A different transcription is already saved for this recording." if status == "conflict" else "Transcript ready"
-                db.execute("""UPDATE jobs SET run_id=?, session_id=?, status=?, message=?, updated_at=?
-                              WHERE id=?""", (lease, result["session_id"], status, message, now(), job_id))
+                db.execute("""UPDATE jobs SET run_id=%s, session_id=%s, status=%s, message=%s, updated_at=%s
+                              WHERE id=%s""", (lease, result["session_id"], status, message, now(), job_id))
         return self.get(job_id)

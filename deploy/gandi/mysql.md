@@ -12,7 +12,7 @@ Install [the MySQL dependency](requirements-mysql.txt) in the candidate runtime.
 python -m stenographer.persistence.migrate migrate "$migration_config"
 ```
 
-The optional MySQL test configurations are `STENOGRAPHER_MYSQL_TEST_CONFIG` for a schema ending in `rehearsal` and `STENOGRAPHER_MYSQL_RESTORE_CONFIG` for an empty schema ending in `restore`. Apply the candidate migration set to those schemas before running their tests. Use synthetic data only.
+For a brand-new app database, run `python -m stenographer.persistence.migrate initialize "$runtime_config"` once after applying the migrations. For integration tests, set `STENOGRAPHER_MYSQL_TEST_CONFIG` to the private settings file for an empty schema ending in `_rehearsal`. Apply migrations first. The suite initializes that test library and clears its test records between cases. Use synthetic data only.
 
 ## Production upgrade and rollback
 
@@ -21,4 +21,4 @@ The optional MySQL test configurations are `STENOGRAPHER_MYSQL_TEST_CONFIG` for 
 3. Verify representative sessions, transcripts, ranged playback, and worker access. Confirm the active release and migration checksums before reopening traffic.
 4. To roll back, use a schema compatible with the earlier release. Preserve any writes made after the cutover before restoring an earlier snapshot.
 
-`backup-sqlite`, `import-sqlite`, and `export-sqlite` in the migration module are operator tools for previews and recovery. The current deployment uses MySQL for live writes.
+Use a verified MySQL dump and matching media snapshots for recovery.
