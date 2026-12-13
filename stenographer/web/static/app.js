@@ -858,8 +858,6 @@ async function showReview(id) {
 let worldSnapshot = null;
 let worldSelected = null;
 let worldOverview = false;
-let worldPage = 0;
-const worldPageSize = 20;
 let worldSources = new Map();
 let worldMode = "records";
 let worldGraphPage = 0;
@@ -968,10 +966,8 @@ function openWorldRecord(id, focusTarget) {
   worldOverview = false;
   if (changedRecord) worldGraphPage = 0;
   if (![...list.children].some(node => node.dataset.recordId === id)) {
-    if (!matchingWorldRecords().some(({entry}) => entry.id === id)) {
-      byId("world-search").value = "";
-      byId("world-category").value = "";
-    }
+    byId("world-search").value = "";
+    byId("world-category").value = "";
     worldSelected = id;
     renderWorld();
   } else {
@@ -1122,7 +1118,7 @@ function renderWorldGraph() {
     worldOverview = true;
     worldGraphPage = 0;
     worldGraphPath.length = 0;
-    renderWorld(worldPage);
+    renderWorld();
     panel.querySelector("h2").focus({preventScroll: true});
   }));
 
@@ -1210,7 +1206,15 @@ function showWorldRecord(id, focus = false) {
   worldOverview = false;
   worldSelected = id;
   const list = byId("world-records");
-  for (const button of list.children) button.setAttribute("aria-pressed", String(button.dataset.recordId === id));
+  for (const button of list.children) {
+    const selected = button.dataset.recordId === id;
+    button.setAttribute("aria-pressed", String(selected));
+    if (!selected) continue;
+    const bounds = list.getBoundingClientRect();
+    const row = button.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top - 4;
+    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom + 4;
+  }
 
   const panel = byId("world-detail");
   panel.hidden = false;
@@ -1280,33 +1284,19 @@ function showWorldRecord(id, focus = false) {
   if (focus) (worldMode === "connections" ? byId("world-graph").querySelector("h2") : heading).focus();
 }
 
-function matchingWorldRecords() {
+function renderWorld() {
+  if (!worldSnapshot) return;
   const terms = byId("world-search").value.trim().toLowerCase();
   const category = byId("world-category").value;
-  return [...worldSnapshot.records.values()].filter(({entry, search}) =>
+  const { records, changed } = worldSnapshot;
+  const matches = [...records.values()].filter(({entry, search}) =>
     (!category || entry.type === category) && search.join(" ").toLowerCase().includes(terms));
-}
-
-function renderWorld(page = null) {
-  if (!worldSnapshot) return;
-  const { changed } = worldSnapshot;
-  const matches = matchingWorldRecords();
-  const preferred = matches.findIndex(({entry}) => entry.id === worldSelected);
-  const character = matches.findIndex(({entry}) => entry.type === "character");
-  const selectedIndex = preferred >= 0 ? preferred : Math.max(0, character);
-  const lastPage = Math.max(0, Math.ceil(matches.length / worldPageSize) - 1);
-  worldPage = Math.min(lastPage, Math.max(0, page ?? Math.floor(selectedIndex / worldPageSize)));
-  const start = worldPage * worldPageSize;
-  const visible = matches.slice(start, start + worldPageSize);
   const count = byId("world-match-count");
-  count.textContent = lastPage ? `Showing ${start + 1}–${start + visible.length} of ${matches.length} records` :
-    visible.length ? `${visible.length} matching ${visible.length === 1 ? "record" : "records"}` : "No matching World records.";
-  byId("world-record-pages").hidden = lastPage === 0;
-  byId("world-record-previous").disabled = worldPage === 0;
-  byId("world-record-next").disabled = worldPage === lastPage;
-  const selected = visible.includes(matches[selectedIndex]) ? matches[selectedIndex] : visible[0];
+  count.textContent = matches.length ? `${matches.length} matching ${matches.length === 1 ? "record" : "records"}` : "No matching World records.";
+  const selected = matches.find(({entry}) => entry.id === worldSelected) ??
+    matches.find(({entry}) => entry.type === "character") ?? matches[0];
   const list = byId("world-records");
-  list.replaceChildren(...visible.map(({entry, label}) => {
+  list.replaceChildren(...matches.map(({entry, label}) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "secondary world-record";
@@ -1405,13 +1395,6 @@ byId("world-source").addEventListener("change", event => {
 byId("world-through").addEventListener("change", () => loadWorld());
 byId("world-search").addEventListener("input", () => renderWorld());
 byId("world-category").addEventListener("change", () => renderWorld());
-for (const [id, direction, opposite] of [["world-record-previous", -1, "world-record-next"],
-  ["world-record-next", 1, "world-record-previous"]]) {
-  byId(id).addEventListener("click", () => {
-    renderWorld(worldPage + direction);
-    if (byId(id).disabled) byId(opposite).focus();
-  });
-}
 const worldModeButtons = document.querySelectorAll("[data-world-mode]");
 for (const button of worldModeButtons) {
   button.addEventListener("click", () => {
@@ -1419,7 +1402,7 @@ for (const button of worldModeButtons) {
     for (const mode of worldModeButtons) mode.setAttribute("aria-pressed", String(mode === button));
     if (worldMode === "records" && worldOverview) {
       worldOverview = false;
-      renderWorld(worldPage);
+      renderWorld();
     } else {
       renderWorldGraph();
     }
