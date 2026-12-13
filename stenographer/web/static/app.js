@@ -621,10 +621,10 @@ const campaignCategories = new Map(Object.entries({
   event: "Events", claim: "Findings", other: "Other",
 }));
 
-function categoryButtons(container, kinds, select, allLabel = "All", allCount = kinds.length) {
+function categoryButtons(container, kinds, select) {
   const counts = new Map();
   for (const kind of kinds) counts.set(kind, (counts.get(kind) || 0) + 1);
-  const options = [["", allLabel, allCount], ...Array.from(campaignCategories, ([kind, label]) =>
+  const options = [["", "All", kinds.length], ...Array.from(campaignCategories, ([kind, label]) =>
     [kind, label, counts.get(kind)]).filter(([, , count]) => count)];
   const buttons = options.map(([kind, label, count]) => {
     const button = document.createElement("button");
@@ -856,7 +856,8 @@ async function showReview(id) {
 }
 
 let worldSnapshot = null;
-let worldCategory = "";
+let worldSelected = null;
+let worldSources = new Map();
 
 function renderWorldHistory(model, names) {
   const wrapper = byId("world-history");
@@ -886,100 +887,183 @@ function renderWorldHistory(model, names) {
   }
 }
 
-function renderWorldConnections(entity, statements, names) {
-  const map = byId("world-connections");
-  map.hidden = false;
-  const title = document.createElement("h2");
-  title.textContent = entity.name;
-  const bar = document.createElement("div");
-  bar.className = "toolbar world-connection-heading";
-  bar.append(title, action("Close connections", () => { map.hidden = true; }));
-  map.replaceChildren(bar);
-  const relations = statements.filter(row => row.type === "relationship");
-  if (!relations.length) map.append(empty("No recorded relationships for this record."));
-  for (const relation of relations) {
-    const target = relation.subject_id === entity.id ? relation.object_id : relation.subject_id;
-    if (!names.has(target)) continue;
-    const row = document.createElement("div");
-    row.className = "toolbar world-connection";
-    row.append(relation.subject_id === entity.id ? "→ " : "← ", relation.predicate.replaceAll("_", " "),
-      findingSupport(relation.support));
-    row.append(action(names.get(target), () => {
-      const record = worldSnapshot.entities.find(entry => entry.id === target);
-      renderWorldConnections(record, worldSnapshot.statements.filter(statement =>
-        statement.subject_id === target || statement.object_id === target), names);
-      map.scrollIntoView({ block: "nearest" });
-    }));
-    map.append(row);
+function worldReferences(statement) {
+  return [statement.subject_id, statement.object_id,
+    ...(statement.participants || []).map(participant => participant.entity_id)].filter(Boolean);
+}
+
+function worldIndex(model) {
+  const { entities, statements, preview } = model;
+  const names = new Map(entities.map(entity => [entity.id, entity.name]));
+  const linked = new Map();
+  for (const statement of statements) {
+    for (const id of new Set(worldReferences(statement))) {
+      if (!linked.has(id)) linked.set(id, []);
+      linked.get(id).push(statement);
+    }
   }
+  const records = new Map();
+  for (const entity of [...entities].sort((left, right) => left.name.localeCompare(right.name))) {
+    const related = linked.get(entity.id) || [];
+    records.set(entity.id, { entry: entity, label: entity.name, related,
+      search: [entity.name, entity.type, ...entity.aliases, ...related.map(row => operationSummary(row, names))] });
+  }
+  for (const statement of statements) {
+    const label = operationSummary(statement, names);
+    records.set(statement.id, { entry: statement, label,
+      search: [label, statement.type, statement.support, ...worldReferences(statement).map(id => names.get(id))] });
+  }
+  return { records, names, changed: new Set(preview?.changed_ids) };
+}
+
+function worldEvidence(entry, parent) {
+  const details = document.createElement("details");
+  const heading = document.createElement("summary");
+  const count = entry.evidence.length;
+  heading.textContent = `Transcript evidence · ${count}`;
+  const links = document.createElement("ol");
+  links.className = "world-evidence";
+  const citations = entry.evidence.map((cite, index) => {
+    const session = state.sessions.find(row => row.id === cite.session_id);
+    const label = session?.session_number ? `Session ${session.session_number}` : `Source ${index + 1}`;
+    const row = document.createElement("li");
+    const link = sourceCitation(cite, label);
+    row.append(link);
+    links.append(row);
+    return {cite, link, row, label};
+  });
+  details.append(heading, links);
+  const cache = worldSources;
+  details.addEventListener("toggle", () => {
+    if (!details.open) return;
+    for (const {cite, link, row, label} of citations) {
+      if (!cache.has(cite.session_id)) {
+        const request = api(`/api/sessions/${encodeURIComponent(cite.session_id)}`).then(transcript => ({
+          runId: transcript.run_id, lines: new Map(transcript.segments.map(line => [line.id, line])),
+        }));
+        cache.set(cite.session_id, request);
+      }
+      cache.get(cite.session_id).then(source => {
+        const line = source.runId === cite.run_id && source.lines.get(cite.segment_id);
+        if (!line) return;
+        link.textContent = `${label} · ${timestamp(line.start_ms)}`;
+        const excerpt = document.createElement("blockquote");
+        excerpt.textContent = line.text;
+        row.append(excerpt);
+      }).catch(() => { cache.delete(cite.session_id); });
+    }
+  }, {once: true});
+  parent.append(details);
+}
+
+function showWorldRecord(id, focus = false) {
+  const { records, names, changed } = worldSnapshot;
+  const { entry, label, related } = records.get(id);
+  worldSelected = id;
+  const list = byId("world-records");
+  for (const button of list.children) button.setAttribute("aria-pressed", String(button.dataset.recordId === id));
+
+  const panel = byId("world-detail");
+  panel.hidden = false;
+  const heading = document.createElement("h2");
+  heading.tabIndex = -1;
+  heading.textContent = label;
+  const category = campaignCategories.get(entry.type);
+  panel.replaceChildren(empty(changed.has(id) ? category + " · Proposed" : category), heading);
+  if (entry.support) panel.append(findingSupport(entry.support));
+  if (entry.aliases?.length) panel.append(empty("Also known as " + entry.aliases.join(", ")));
+  worldEvidence(entry, panel);
+
+  function recordLink(target, text) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.textContent = text;
+    button.addEventListener("click", () => {
+      if (![...list.children].some(node => node.dataset.recordId === target)) {
+        byId("world-search").value = "";
+        byId("world-category").value = "";
+        worldSelected = target;
+        renderWorld();
+        byId("world-detail").querySelector("h2").focus();
+      } else {
+        showWorldRecord(target, true);
+      }
+    });
+    return button;
+  }
+
+  const connections = document.createElement("div");
+  connections.className = "world-related";
+  if (related) {
+    for (const statement of related.filter(row => row.type === "relationship")) {
+      const outgoing = statement.subject_id === id;
+      const target = outgoing ? statement.object_id : statement.subject_id;
+      const row = document.createElement("div");
+      row.className = "world-connection";
+      const summary = document.createElement("div");
+      summary.className = "toolbar";
+      summary.append(outgoing ? "→" : "←", statement.predicate.replaceAll("_", " "),
+        recordLink(target, names.get(target)), findingSupport(statement.support));
+      if (changed.has(statement.id)) summary.append(empty("Proposed"));
+      row.append(summary, statement.text);
+      worldEvidence(statement, row);
+      connections.append(row);
+    }
+  } else {
+    for (const target of new Set(worldReferences(entry))) connections.append(recordLink(target, names.get(target)));
+  }
+  if (connections.childElementCount) {
+    const title = document.createElement("h3");
+    title.textContent = related ? "Connections" : "Related records";
+    panel.append(title, connections);
+  }
+  for (const [type, title] of [["claim", "Findings"], ["event", "Events"]]) {
+    const group = related?.filter(statement => statement.type === type);
+    if (!group?.length) continue;
+    const section = document.createElement("h3");
+    section.textContent = title;
+    const rows = document.createElement("div");
+    rows.className = "world-related";
+    for (const statement of group) {
+      const row = document.createElement("div");
+      row.className = "world-connection";
+      const summary = document.createElement("p");
+      summary.append(statement.text, " ", findingSupport(statement.support));
+      if (changed.has(statement.id)) summary.append(" Proposed");
+      row.append(summary);
+      worldEvidence(statement, row);
+      rows.append(row);
+    }
+    panel.append(section, rows);
+  }
+  if (focus) heading.focus();
 }
 
 function renderWorld() {
   if (!worldSnapshot) return;
-  const content = byId("world-records");
   const terms = byId("world-search").value.trim().toLowerCase();
-  const { entities, statements, preview } = worldSnapshot;
-  const changed = new Set(preview?.changed_ids);
-  const names = new Map(entities.map(entity => [entity.id, entity.name]));
-  const connected = new Map();
-  for (const statement of statements) {
-    const targets = new Set([statement.subject_id, statement.object_id,
-      ...(statement.participants || []).map(participant => participant.entity_id)]);
-    for (const id of targets) {
-      if (!connected.has(id)) connected.set(id, []);
-      connected.get(id).push(statement);
-    }
-  }
-  content.replaceChildren();
-  for (const entity of [...entities].sort((left, right) => left.name.localeCompare(right.name))) {
-    if (worldCategory && worldCategory !== entity.type) continue;
-    const related = connected.get(entity.id) || [];
-    if (![entity.name, entity.type, ...entity.aliases, ...related.map(statement => statement.text)]
-      .join(" ").toLowerCase().includes(terms)) continue;
-    const card = document.createElement("details");
-    card.className = "card";
-    const heading = document.createElement("summary");
-    heading.append(entity.name, empty(entity.type + (changed.has(entity.id) ? " · Proposed" : "")));
-    card.append(heading);
-    if (related.some(statement => statement.type === "relationship")) {
-      card.append(action("Explore connections", () => {
-        renderWorldConnections(entity, related, names);
-        byId("world-connections").scrollIntoView({ block: "nearest" });
-      }));
-    }
-    if (entity.aliases.length) card.append(empty("Aliases · " + entity.aliases.join(", ")));
-    for (const statement of related) {
-      const paragraph = document.createElement("p");
-      const relation = statement.type === "relationship"
-        ? [names.get(statement.subject_id), statement.predicate.replaceAll("_", " "), names.get(statement.object_id)].join(" ")
-        : statement.event_type?.replaceAll("_", " ");
-      paragraph.append([relation, statement.text].filter(Boolean).join(" · "), " ", findingSupport(statement.support), " ");
-      if (changed.has(statement.id)) paragraph.append("Proposed ");
-      statement.evidence.forEach((cite, index) => paragraph.append(sourceCitation(cite, `[${index + 1}]`), " "));
-      card.append(paragraph);
-    }
-    content.append(card);
-  }
-  if (["relationship", "event", "claim"].includes(worldCategory)) {
-    for (const statement of statements.filter(record => record.type === worldCategory)) {
-      const summary = operationSummary(statement, names);
-      const participants = (statement.participants || []).map(participant => names.get(participant.entity_id)).filter(Boolean);
-      if (![summary, ...participants].join(" ").toLowerCase().includes(terms)) continue;
-      const card = document.createElement("article");
-      card.className = "card world-statement";
-      const heading = document.createElement("p");
-      heading.append(summary, " ", findingSupport(statement.support));
-      if (changed.has(statement.id)) heading.append(" Proposed");
-      card.append(heading);
-      if (participants.length) card.append(empty([...new Set(participants)].join(" · ")));
-      const sources = document.createElement("div");
-      sources.className = "toolbar comparison-sources";
-      statement.evidence.forEach((cite, index) => sources.append(sourceCitation(cite, `Source ${index + 1}`)));
-      card.append(sources);
-      content.append(card);
-    }
-  }
-  if (!content.childNodes.length) content.append(empty(terms || worldCategory || preview ? "No matching World records." : "No campaign changes have been approved yet."));
+  const category = byId("world-category").value;
+  const { records, changed } = worldSnapshot;
+  const visible = [...records.values()].filter(({entry, search}) =>
+    (!category || entry.type === category) && search.join(" ").toLowerCase().includes(terms));
+  const count = byId("world-match-count");
+  count.textContent = visible.length ? `${visible.length} matching ${visible.length === 1 ? "record" : "records"}` : "No matching World records.";
+  const selected = visible.find(({entry}) => entry.id === worldSelected) ??
+    visible.find(({entry}) => entry.type === "character") ?? visible[0];
+  const list = byId("world-records");
+  list.replaceChildren(...visible.map(({entry, label}) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary world-record";
+    button.dataset.recordId = entry.id;
+    button.append(label, empty([campaignCategories.get(entry.type), changed.has(entry.id) ? "Proposed" : entry.support]
+      .filter(Boolean).join(" · ")));
+    button.addEventListener("click", () => showWorldRecord(entry.id, window.matchMedia("(max-width: 650px)").matches));
+    return button;
+  }));
+  if (selected) showWorldRecord(selected.entry.id);
+  else byId("world-detail").hidden = true;
 }
 
 async function loadWorld(preview = "") {
@@ -991,27 +1075,34 @@ async function loadWorld(preview = "") {
   try {
     const model = await api("/api/campaign/world?" + new URLSearchParams(preview ? {preview} : {through}));
     if (state.view !== "world" || sequence !== sessionSequence || through !== byId("world-through").value) return;
-    worldSnapshot = model;
-    byId("world-connections").hidden = true;
+    worldSnapshot = worldIndex(model);
     if (model.preview) {
       banner.replaceChildren(`Session ${model.preview.session_number} proposal preview. Approval is pending. `,
         reviewLink(model.preview.session_id, "Open Session Review"));
       banner.hidden = false;
     }
-    worldCategory = "";
-    categoryButtons(byId("world-categories"), [...model.entities, ...model.statements].map(record => record.type), kind => {
-      worldCategory = kind;
-      renderWorld();
-    }, "All entities", model.entities.length);
-    renderWorldHistory(model, new Map(model.entities.map(entity => [entity.id, entity.name])));
+    const category = byId("world-category");
+    const selected = category.value;
+    const counts = new Map();
+    for (const {entry} of worldSnapshot.records.values()) counts.set(entry.type, (counts.get(entry.type) || 0) + 1);
+    category.replaceChildren(new Option(`All records (${worldSnapshot.records.size})`, ""));
+    for (const [kind, label] of campaignCategories) {
+      if (counts.has(kind)) category.add(new Option(`${label} (${counts.get(kind)})`, kind));
+    }
+    category.value = counts.has(selected) ? selected : "";
+    renderWorldHistory(model, worldSnapshot.names);
+    const isEmpty = worldSnapshot.records.size === 0;
+    byId("world-explorer").hidden = isEmpty;
+    const emptyMessage = preview ? "This proposal has no World records." :
+      through ? "No campaign changes have been approved through this session." : "No campaign changes have been approved yet.";
+    byId("world-status").textContent = isEmpty ? emptyMessage : "";
     renderWorld();
   } catch (error) {
     if (state.view === "world" && sequence === sessionSequence && through === byId("world-through").value) {
       worldSnapshot = null;
-      byId("world-categories").hidden = true;
+      byId("world-explorer").hidden = true;
       byId("world-history").hidden = true;
-      byId("world-connections").hidden = true;
-      byId("world-records").replaceChildren(empty(error.message));
+      byId("world-status").textContent = error.message;
     }
   }
 }
@@ -1023,13 +1114,13 @@ async function showWorld(preview) {
   byId("world-through").replaceChildren(new Option("Latest approved", ""),
     ...sessions.map(number => new Option(`Session ${number}`, number)));
   worldSnapshot = null;
+  worldSources = new Map();
   const source = byId("world-source");
   source.replaceChildren(new Option("Approved World", ""));
   byId("world-source-controls").hidden = true;
-  byId("world-categories").hidden = true;
-  byId("world-connections").hidden = true;
+  byId("world-explorer").hidden = true;
   byId("world-history").hidden = true;
-  byId("world-records").replaceChildren(empty("Loading World…"));
+  byId("world-status").textContent = "Loading World…";
   loadWorld(preview || "");
   if (!state.operatorEnabled) return;
   try {
@@ -1049,6 +1140,7 @@ byId("world-source").addEventListener("change", event => {
 });
 byId("world-through").addEventListener("change", () => loadWorld());
 byId("world-search").addEventListener("input", renderWorld);
+byId("world-category").addEventListener("change", renderWorld);
 
 let selectedAudio = null;
 let uploading = false;

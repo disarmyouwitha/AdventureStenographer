@@ -80,20 +80,30 @@
           <select id="world-source"><option value="">Approved World</option></select>
         </div>
         <div id="world-preview" class="notice" hidden></div>
-        <div class="toolbar world-filters">
-          <input id="world-search" type="search" aria-label="Search World" placeholder="Search characters, items, and places">
-          <div class="toolbar" id="world-history-filter">
-            <label for="world-through">Through session</label>
-            <select id="world-through"><option value="">Latest approved</option></select>
+        <div class="toolbar world-filters" id="world-history-filter">
+          <label for="world-through">Through session</label>
+          <select id="world-through"><option value="">Latest approved</option></select>
+        </div>
+        <p id="world-status" class="muted" role="status"></p>
+        <div id="world-explorer" hidden>
+          <div class="world-explorer-controls">
+            <label for="world-search">Find a record
+              <input id="world-search" type="search" placeholder="Search names and findings">
+            </label>
+            <label for="world-category">Category
+              <select id="world-category"><option value="">All records</option></select>
+            </label>
+          </div>
+          <p id="world-match-count" class="muted" role="status"></p>
+          <div class="world-explorer-layout">
+            <div id="world-records" role="group" aria-label="Matching World records"></div>
+            <section id="world-detail" class="card world-detail" aria-label="Selected World record" hidden></section>
           </div>
         </div>
-        <div id="world-categories" class="toolbar campaign-categories" role="group" aria-label="World categories" hidden></div>
-        <div id="world-connections" class="card world-connections" hidden></div>
         <details id="world-history" class="card world-history" hidden>
           <summary>Approved changes by session</summary>
           <div id="world-history-content"></div>
         </details>
-        <div id="world-records" class="records"></div>
       </section>
       <section id="transcript-view" aria-labelledby="transcript-title" hidden>
         <div class="page-heading">

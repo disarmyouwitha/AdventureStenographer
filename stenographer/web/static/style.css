@@ -158,17 +158,32 @@ dialog::backdrop { background: #20282066; }
 .finding-support { display: inline-block; width: fit-content; margin-top: 4px; padding: 2px 7px; border-radius: 5px; background: var(--soft); color: var(--accent-dark); font-size: .82rem; }
 .finding-support:is([data-support="unresolved"], [data-support="speculative"], [data-support="inferred"]) { background: #f3e9d7; color: #6a4c22; }
 .world-filters { margin-bottom: 16px; }
-#world-search { flex: 1 1 14rem; }
-#world-categories { margin-bottom: 14px; }
-#world-records summary { cursor: pointer; font-weight: 650; }
-#world-records summary .muted { display: inline; margin-left: 8px; font-size: .84rem; font-weight: 400; }
-#world-records p { margin-top: 7px; }
+.world-explorer-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr); gap: 14px; }
+.world-explorer-controls label { display: grid; gap: 5px; color: var(--muted); font-size: .9rem; }
+.world-explorer-controls :is(input, select) { font-size: 1rem; }
+#world-match-count { margin-block: 12px 4px; font-size: .9rem; }
+.world-explorer-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; margin-bottom: 18px; }
+#world-records { display: grid; align-content: start; gap: 6px; max-height: min(65vh, 42rem); overflow: auto; padding: 4px; }
+.world-record { min-width: 0; min-height: 44px; text-align: left; overflow-wrap: anywhere; }
+.world-record .muted { margin-top: 3px; font-size: .8rem; font-weight: 400; }
+.world-record[aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent); }
+.world-record[aria-pressed="true"] .muted { color: #e6ece2; }
+.world-detail { min-width: 0; overflow-wrap: anywhere; scroll-margin-top: 12px; }
+.world-detail h2 { font: 500 clamp(1.4rem, 2.9vw, 2.2rem)/1.18 Georgia, serif; }
+.world-detail h3 { margin-top: 4px; font-size: 1rem; }
+.world-evidence { display: grid; gap: 6px; padding-inline-start: 24px; margin-block: 8px 0; }
+.world-evidence blockquote { border-inline-start: 2px solid var(--line); padding-inline-start: 10px; margin: 5px 0 0; }
+.world-related { display: flex; flex-wrap: wrap; gap: 8px; }
+.world-connection { flex-basis: 100%; display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .review-edit { display: grid; gap: 5px; }
-.world-connections, .world-history { margin-bottom: 12px; }
-.world-connection { min-height: 36px; }
-.world-connection-heading { justify-content: space-between; }
+.world-history { margin-bottom: 12px; }
+@media (max-width: 650px) {
+  .world-explorer-layout { grid-template-columns: minmax(0, 1fr); }
+  #world-records { max-height: 27vh; }
+}
 @media (max-width: 500px) {
   .review-comparison :is(th, td) { padding: 7px 5px; }
   .review-comparison td:nth-last-child(2) { width: 22%; }
+  .world-explorer-controls { grid-template-columns: minmax(0, 1fr); }
 }
 #world-history-content details { margin-top: 8px; }
