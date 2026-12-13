@@ -14,18 +14,27 @@ def encoded(data):
 
 
 def campaign_memory(db, before=None):
-    query = """SELECT session_id, run_id, decisions FROM campaign_reviews WHERE reviewed_at IS NOT NULL"""
+    query = """SELECT session_id, run_id, decisions, session_number, reviewed_at
+               FROM campaign_reviews WHERE reviewed_at IS NOT NULL"""
     args = ()
     if before is not None:
         query += " AND session_number < %s"
         args = (before,)
     rows = db.execute(query + " ORDER BY session_number, session_id", args).fetchall()
-    history = [operation for row in rows for operation in json.loads(row["decisions"])]
+    history, provenance = [], {}
+    for row in rows:
+        for operation in json.loads(row["decisions"]):
+            history.append(operation)
+            provenance[operation["id"]] = {
+                "introduced_in_session": row["session_number"],
+                "approved_at": row["reviewed_at"],
+            }
     entities, statements = project_world(history)
     # Hash immutable persisted decisions, including approved sessions with zero changes.
-    version = sha256(encoded(rows).encode()).hexdigest() if rows else None
+    decisions = [{key: row[key] for key in ("session_id", "run_id", "decisions")} for row in rows]
+    version = sha256(encoded(decisions).encode()).hexdigest() if decisions else None
     return {"version": version, "entities": entities, "statements": statements,
-            "history": history}
+            "history": history, "provenance": provenance}
 
 
 def project_world(operations):

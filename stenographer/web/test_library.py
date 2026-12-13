@@ -584,6 +584,9 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(row["analysis_progress"], progress)
         memory = self.api("POST", worker + "/source", second, **auth)[1]["memory"]
         self.assertEqual([r["name"] for r in memory["entities"]], ["Corrected name"])
+        self.assertEqual(set(memory["provenance"]), {"character-a", "claim-1"})
+        self.assertEqual(memory["provenance"]["character-a"]["introduced_in_session"], 1)
+        self.assertTrue(memory["provenance"]["character-a"]["approved_at"])
         self.assertTrue(memory["version"])
         update = claim | {"op": "correct", "id": "claim-2", "supersedes": "claim-1",
                           "text": "The lantern was lent to the character.", "evidence": second["evidence"]}
@@ -598,6 +601,10 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("GET", world)[1]["statements"], [claim])
         self.assertEqual(self.api("POST", apply, second | {"operations": [update]})[0], 200)
         self.assertEqual([r["id"] for r in self.api("GET", world)[1]["statements"]], ["claim-2"])
+        provenance = self.api("GET", world)[1]["provenance"]
+        self.assertEqual(provenance["claim-1"]["introduced_in_session"], 1)
+        self.assertEqual(provenance["claim-2"]["introduced_in_session"], 2)
+        self.assertEqual(provenance["character-a"], memory["provenance"]["character-a"])
         self.assertEqual([r["id"] for r in self.api("GET", world + "?through=1")[1]["statements"]], ["claim-1"])
 
     def test_remote_worker_lease_and_result_are_bound_to_the_original_audio(self):

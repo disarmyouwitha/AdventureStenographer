@@ -37,7 +37,7 @@ The Sessions 66 and 67 experiment established the workflow. The hosted worker im
 | `input/session.json` | Session and run identifiers, metadata, and manifest |
 | `input/transcript.txt` | Primary reading input with segment IDs and timestamps |
 | `input/transcript.json` | Canonical coverage, original text, and word timing where available |
-| `memory/` | The approved campaign state before this session, with its snapshot version and known IDs. |
+| `memory/` | The approved campaign state before this session, with its snapshot version, known IDs, and provenance keyed by stable ID. `introduced_in_session` is the session that supplied the change. `approved_at` is when it entered World. |
 | `scratch/` | Temporary local investigation work |
 | `output/` | Proposed transcript reconstruction and campaign findings |
 
