@@ -857,8 +857,9 @@ async function showReview(id) {
 
 let worldSnapshot = null;
 let worldSelected = null;
+let worldOverview = false;
 let worldPage = 0;
-const worldPageSize = 8;
+const worldPageSize = 20;
 let worldSources = new Map();
 let worldMode = "records";
 let worldGraphPage = 0;
@@ -964,6 +965,7 @@ function worldEvidence(entry, parent) {
 function openWorldRecord(id, focusTarget) {
   const list = byId("world-records");
   const changedRecord = worldSelected !== id;
+  worldOverview = false;
   if (changedRecord) worldGraphPage = 0;
   if (![...list.children].some(node => node.dataset.recordId === id)) {
     if (!matchingWorldRecords().some(({entry}) => entry.id === id)) {
@@ -1008,14 +1010,101 @@ function worldGraphNeighbors(record) {
   return [...neighbors];
 }
 
+function renderWorldOverview(panel) {
+  const { records, changed } = worldSnapshot;
+  const adjacent = new Map();
+  const links = [];
+  function connect(from, to, link) {
+    if (!records.has(from) || !records.has(to)) return;
+    links.push({from, to, proposed: changed.has(from) || changed.has(to) || changed.has(link)});
+    if (!adjacent.has(from)) adjacent.set(from, new Set());
+    if (!adjacent.has(to)) adjacent.set(to, new Set());
+    adjacent.get(from).add(to);
+    adjacent.get(to).add(from);
+  }
+  for (const {entry} of records.values()) {
+    if (entry.type === "relationship") connect(entry.subject_id, entry.object_id, entry.id);
+    if (entry.type === "event") {
+      for (const participant of entry.participants) connect(entry.id, participant.entity_id, entry.id);
+    }
+  }
+  if (!links.length) {
+    panel.append(empty("No relationships or events connect these records yet."));
+    return;
+  }
+
+  const networkByNode = new Map();
+  const networks = [];
+  for (const id of [...adjacent.keys()].sort((left, right) => adjacent.get(right).size - adjacent.get(left).size)) {
+    if (networkByNode.has(id)) continue;
+    const nodes = [id];
+    const network = {nodes, links: []};
+    networkByNode.set(id, network);
+    for (const node of nodes) {
+      for (const target of adjacent.get(node)) {
+        if (networkByNode.has(target)) continue;
+        networkByNode.set(target, network);
+        nodes.push(target);
+      }
+    }
+    networks.push(network);
+  }
+  for (const link of links) networkByNode.get(link.from).links.push(link);
+  panel.append(empty(`${adjacent.size} connected records · ${links.length} connections`));
+  for (const {nodes, links: edges} of networks) {
+    const columns = Math.min(6, Math.ceil(Math.sqrt(nodes.length)));
+    const width = columns * 145;
+    const height = Math.ceil(nodes.length / columns) * 106;
+    const positions = new Map(nodes.map((id, index) => [id,
+      {x: (index % columns + .5) * 145, y: (Math.floor(index / columns) + .5) * 106}]));
+    const viewport = document.createElement("div");
+    viewport.className = "world-network-viewport";
+    const frame = document.createElement("div");
+    frame.className = "world-graph-frame world-network-frame";
+    frame.style.setProperty("--network-width", `${width}px`);
+    frame.style.setProperty("--network-height", `${height}px`);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    svg.setAttribute("aria-hidden", "true");
+    frame.append(svg);
+    for (const {from, to, proposed} of edges) {
+      const start = positions.get(from);
+      const end = positions.get(to);
+      const edge = document.createElementNS(svg.namespaceURI, "path");
+      edge.setAttribute("d", from === to ?
+        `M ${start.x} ${start.y} c 76 -56, -76 -56, 0 0` :
+        `M ${start.x} ${start.y} L ${end.x} ${end.y}`);
+      if (proposed) edge.classList.add("proposed");
+      svg.append(edge);
+    }
+    for (const [id, {x, y}] of positions) {
+      const {entry, label} = records.get(id);
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "world-graph-node secondary";
+      node.title = label;
+      node.style.setProperty("--node-x", `${x}px`);
+      node.style.setProperty("--node-y", `${y}px`);
+      const title = document.createElement("strong");
+      title.textContent = label;
+      node.append(title, empty(campaignCategories.get(entry.type) + (changed.has(id) ? " · Proposed" : "")));
+      node.addEventListener("click", () => openWorldRecord(id, "world-graph"));
+      frame.append(node);
+    }
+    viewport.append(frame);
+    panel.append(viewport);
+  }
+}
+
 function renderWorldGraph() {
   const panel = byId("world-graph");
   const record = worldSnapshot?.records.get(worldSelected);
-  panel.hidden = worldMode !== "connections" || !record || byId("world-detail").hidden;
+  panel.hidden = worldMode !== "connections" || !worldSnapshot ||
+    (!worldOverview && (!record || byId("world-detail").hidden));
   if (panel.hidden) return;
 
   const heading = document.createElement("h2");
-  heading.textContent = `Connections for ${record.label}`;
+  heading.textContent = worldOverview ? "All connections" : `Connections for ${record.label}`;
   heading.tabIndex = -1;
   const bar = document.createElement("div");
   bar.className = "toolbar world-graph-heading";
@@ -1024,6 +1113,18 @@ function renderWorldGraph() {
     bar.append(action("Back", () => openWorldRecord(worldGraphPath.pop(), "world-graph")));
   }
   panel.replaceChildren(bar);
+  if (worldOverview) {
+    renderWorldOverview(panel);
+    return;
+  }
+  bar.append(action("Clear selection", () => {
+    worldSelected = null;
+    worldOverview = true;
+    worldGraphPage = 0;
+    worldGraphPath.length = 0;
+    renderWorld(worldPage);
+    panel.querySelector("h2").focus({preventScroll: true});
+  }));
 
   const neighbors = worldGraphNeighbors(record);
   if (!neighbors.length) {
@@ -1106,6 +1207,7 @@ function showWorldRecord(id, focus = false) {
   const { records, names, changed } = worldSnapshot;
   const { entry, label, related } = records.get(id);
   if (worldSelected !== id) worldGraphPage = 0;
+  worldOverview = false;
   worldSelected = id;
   const list = byId("world-records");
   for (const button of list.children) button.setAttribute("aria-pressed", String(button.dataset.recordId === id));
@@ -1217,7 +1319,7 @@ function renderWorld(page = null) {
     });
     return button;
   }));
-  if (selected) {
+  if (selected && !worldOverview) {
     if (worldSelected !== selected.entry.id) worldGraphPath.length = 0;
     showWorldRecord(selected.entry.id);
   } else {
@@ -1315,7 +1417,12 @@ for (const button of worldModeButtons) {
   button.addEventListener("click", () => {
     worldMode = button.dataset.worldMode;
     for (const mode of worldModeButtons) mode.setAttribute("aria-pressed", String(mode === button));
-    renderWorldGraph();
+    if (worldMode === "records" && worldOverview) {
+      worldOverview = false;
+      renderWorld(worldPage);
+    } else {
+      renderWorldGraph();
+    }
   });
 }
 
