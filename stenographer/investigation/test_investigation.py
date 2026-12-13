@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from .__main__ import codex_activity, codex_event, codex_failure, eligible, now, process, status, write_json
 from .changes import verify_changes
-from .state import Analysis, RETRY_DELAY
+from .state import Analysis, CAMPAIGN_EXPORTS, FILES, RETRY_DELAY
 
 
 class InvestigationTests(unittest.TestCase):
@@ -64,6 +64,8 @@ class InvestigationTests(unittest.TestCase):
         write_json(work / "output/transcript.json", self.bundle["canonical"])
         write_json(work / "output/manifest.json", {})
         write_json(work / "output/campaign-changes.json", self.changes(memory["version"]))
+        for name in CAMPAIGN_EXPORTS:
+            write_json(work / "output" / name, {"records": [{"summary": "Test finding."}]})
         (work / "output/transcript.txt").write_text(f"[00:00:00.005] [{self.segment}] Test.")
         (work / "output/session.md").write_text("# Test session")
 
@@ -77,7 +79,11 @@ class InvestigationTests(unittest.TestCase):
             process(root, self.item, self.bundle, None, self.fake, memory=memory)
             directory = root / self.item["id"] / self.item["run_id"]
             self.assertEqual(status(directory / "status.json")["status"], "completed")
-            self.assertIn("campaign-changes.json", Analysis(root).files(self.item))
+            analysis = Analysis(root)
+            self.assertEqual(set(analysis.files(self.item)), set(FILES))
+            for name in CAMPAIGN_EXPORTS:
+                self.assertEqual(json.loads(analysis.output(self.item, name)),
+                                 {"records": [{"summary": "Test finding."}]})
             self.assertEqual(json.loads((directory / "review-result/memory/campaign.json").read_text()), memory)
             self.assertFalse(eligible(root, self.item, before))
             process(root, self.item, self.bundle, None, lambda *_: self.fail("already published"))
@@ -94,6 +100,23 @@ class InvestigationTests(unittest.TestCase):
             directory = root / self.item["id"] / self.item["run_id"]
             self.assertEqual(status(directory / "status.json")["status"], "failed")
             self.assertFalse((directory / "result").exists())
+
+    def test_incomplete_or_malformed_campaign_exports_are_never_published(self):
+        for content in (None, {"records": [{"summary": ""}]}):
+            with self.subTest(content=content), TemporaryDirectory() as temp:
+                root = Path(temp)
+
+                def corrupt_export(work, model):
+                    self.fake(work, model)
+                    path = work / "output/lexicon.json"
+                    if content is None:
+                        path.unlink()
+                    else:
+                        write_json(path, content)
+
+                with self.assertRaises(ValueError):
+                    process(root, self.item, self.bundle, None, corrupt_export)
+                self.assertEqual(Analysis(root).files(self.item), [])
 
     def test_prior_statement_and_current_evidence_are_required_for_corrections(self):
         memory = {"version": "snapshot-1", "entities": [{"id": "character-a"}],

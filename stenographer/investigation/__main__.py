@@ -20,7 +20,7 @@ from uuid import UUID
 
 from ..web.compression import sync_directory
 from .changes import CHANGE_FILE, verify_changes
-from .state import Analysis, REQUIRED_FILES, MAX_FILE_BYTES, RETRY_DELAY, status
+from .state import Analysis, CAMPAIGN_EXPORTS, FILES, MAX_FILE_BYTES, RETRY_DELAY, status
 
 API = "http://127.0.0.1:18766/api/investigation-worker"
 EMPTY_MEMORY = {"version": None, "entities": [], "statements": []}
@@ -149,7 +149,7 @@ def codex(workspace, model, report=lambda _activity: None):
 
 def verify_output(folder, source, session, memory):
     files = tuple(folder.iterdir())
-    if {file.name for file in files} != set(REQUIRED_FILES) or any(
+    if {file.name for file in files} != set(FILES) or any(
         file.is_symlink() or not file.is_file() or file.stat().st_size == 0 for file in files
     ):
         raise ValueError("Investigation outputs are missing, empty, or unexpected.")
@@ -160,6 +160,14 @@ def verify_output(folder, source, session, memory):
 
     if not isinstance(read_json("manifest.json"), dict):
         raise ValueError("Investigation manifest must be a JSON object.")
+    for name in CAMPAIGN_EXPORTS:
+        document = read_json(name)
+        if not isinstance(document, dict) or not isinstance(document.get("records"), list):
+            raise ValueError(f"{name} must contain a records array.")
+        for record in document["records"]:
+            if (not isinstance(record, dict) or not isinstance(record.get("summary"), str)
+                    or not record["summary"].strip()):
+                raise ValueError(f"{name} contains a record without a summary.")
     fields = ("id", "start_ms", "end_ms")
     reconstructed = read_json("transcript.json")["segments"]
     canonical = source["segments"]
