@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 
 from .library import Conflict, Missing, now
-from ..investigation.changes import verify_changes
+from ..investigation.changes import omit_repeated_casting, verify_changes
 from ..contracts.session_package import PackageError
 
 
@@ -146,7 +146,10 @@ class Campaign:
                 memory = campaign_memory(db, row["session_number"])
         if row is None:
             raise Missing("No campaign changes have been staged for this run.")
-        return {"proposal": json.loads(row["proposal"]), "applied": bool(row["reviewed_at"]),
+        proposal = json.loads(row["proposal"])
+        if not row["reviewed_at"]:
+            proposal["operations"] = omit_repeated_casting(proposal["operations"], memory["statements"])
+        return {"proposal": proposal, "applied": bool(row["reviewed_at"]),
                 "decisions": json.loads(row["decisions"]) if row["decisions"] is not None else None,
                 "previous": {"entities": memory["entities"], "statements": memory["statements"]}}
 
@@ -161,7 +164,11 @@ class Campaign:
                 raise Missing("No campaign changes have been staged for this run.")
             if row["reviewed_at"]:
                 if row["decisions"] != encoded(operations):
-                    raise Conflict("This review has already been applied.")
+                    memory = campaign_memory(db, row["session_number"])
+                    proposal = json.loads(row["proposal"])
+                    self._check(proposal | {"operations": operations}, session, memory)
+                    if row["decisions"] != encoded(omit_repeated_casting(operations, memory["statements"])):
+                        raise Conflict("This review has already been applied.")
                 return {"status": "applied"}
             proposal = json.loads(row["proposal"])
             proposed_ids = {op["id"] for op in proposal["operations"]}
@@ -170,7 +177,9 @@ class Campaign:
             number = self._need_prior(db, session, catalog)
             if row["session_number"] != number:
                 raise Conflict("The session order changed since this review began.")
-            self._check(proposal | {"operations": operations}, session, campaign_memory(db, number))
+            memory = campaign_memory(db, number)
+            self._check(proposal | {"operations": operations}, session, memory)
+            operations = omit_repeated_casting(operations, memory["statements"])
             db.execute("""UPDATE campaign_reviews SET decisions=%s, reviewed_by=%s, reviewed_at=%s
                           WHERE session_id=%s AND run_id=%s""",
                        (encoded(operations), actor, now(), ident, run_id))
@@ -191,7 +200,7 @@ class Campaign:
         proposal = json.loads(row["proposal"])
         if proposal["base_memory_version"] != memory["version"]:
             raise Conflict("The campaign changed after this proposal was created.")
-        operations = proposal["operations"]
+        operations = omit_repeated_casting(proposal["operations"], memory["statements"])
         entities, statements = project_world([*memory["history"], *operations])
         return memory | {"entities": entities, "statements": statements,
                          "preview": {"session_id": ident, "session_number": row["session_number"],

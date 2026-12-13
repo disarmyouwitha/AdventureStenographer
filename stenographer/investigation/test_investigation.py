@@ -6,11 +6,22 @@ import unittest
 from uuid import uuid4
 
 from .__main__ import codex_activity, codex_event, codex_failure, eligible, now, process, status, write_json
-from .changes import verify_changes
+from .changes import omit_repeated_casting, verify_changes
 from .state import Analysis, RETRY_DELAY
 
 
 class InvestigationTests(unittest.TestCase):
+    def test_casting_rementions_are_omitted_without_hiding_corrections_or_other_relationships(self):
+        prior = {"op": "add", "id": "cast-1", "type": "relationship", "predicate": "plays",
+                 "subject_id": "player-a", "object_id": "character-a"}
+        repeat = prior | {"id": "cast-2"}
+        new_cast = prior | {"id": "cast-3", "object_id": "character-b"}
+        second_repeat = new_cast | {"id": "cast-4"}
+        correction = prior | {"op": "correct", "id": "cast-5", "supersedes": "cast-1"}
+        other = prior | {"id": "relation-1", "predicate": "located_in"}
+        self.assertEqual(omit_repeated_casting([repeat, new_cast, second_repeat, correction, other], [prior, other]),
+                         [new_cast, correction, other])
+
     def test_codex_progress_exposes_event_kinds_without_private_content(self):
         self.assertEqual(codex_activity(codex_event(b'{"type":"turn.started"}')), "started")
         self.assertEqual(codex_activity(codex_event(b'{"type":"item.completed","item":{"type":"command_execution",'

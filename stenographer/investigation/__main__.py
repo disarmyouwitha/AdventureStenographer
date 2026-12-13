@@ -19,7 +19,7 @@ from urllib.error import HTTPError
 from uuid import UUID
 
 from ..web.compression import sync_directory
-from .changes import CHANGE_FILE, verify_changes
+from .changes import CHANGE_FILE, omit_repeated_casting, verify_changes
 from .state import Analysis, REQUIRED_FILES, MAX_FILE_BYTES, RETRY_DELAY, status
 
 API = "http://127.0.0.1:18766/api/investigation-worker"
@@ -233,6 +233,11 @@ def process(root, item, bundle, model, run=None, *, memory=None):
             if (work / "output").is_symlink():
                 raise ValueError("Invalid investigation output directory.")
             verify_output(work / "output", bundle["canonical"], item, memory)
+            change_file = work / "output" / CHANGE_FILE
+            proposal = json.loads(change_file.read_text(encoding="utf-8"))
+            operations = omit_repeated_casting(proposal["operations"], memory["statements"])
+            if operations != proposal["operations"]:
+                write_json(change_file, proposal | {"operations": operations})
             # Keep the human-readable inputs alongside the validated output.
             published = work / "publish"
             published.mkdir()

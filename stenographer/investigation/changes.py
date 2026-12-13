@@ -11,6 +11,25 @@ CLAIM_TYPES = {"claim", "relationship", "event"}
 SUPPORT = {"observed", "reported", "inferred", "speculative", "unresolved"}
 
 
+def omit_repeated_casting(operations, statements):
+    """Drop repeated player-to-character links while preserving explicit corrections."""
+    def casting_key(operation):
+        if operation.get("type") == "relationship" and operation.get("predicate") == "plays":
+            return operation.get("subject_id"), operation.get("object_id")
+        return None
+
+    known = {casting_key(statement) for statement in statements}
+    changes = []
+    for operation in operations:
+        key = casting_key(operation)
+        if key is not None and operation["op"] == "add":
+            if key in known:
+                continue
+            known.add(key)
+        changes.append(operation)
+    return changes
+
+
 def text(value):
     return isinstance(value, str) and bool(value.strip())
 

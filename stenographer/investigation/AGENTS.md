@@ -12,6 +12,8 @@ Correct recognition errors using conversational and narrative context. The input
 ## Campaign understanding
 Discover characters, players, locations, organizations, items, relationships, events, terminology and ongoing narrative threads. Investigate their connections and changes over time. Let world discoveries inform transcript reconstruction and vice versa. Distinguish facts, beliefs, speculation, intentions and unresolved questions. Your inferred corrections are not independent corroboration. Ground important claims in original source segments. Reuse established entity IDs and preserve historical evidence; do not silently overwrite confirmed knowledge.
 
+Before proposing a relationship, compare its subject ID, predicate, and object ID with the current statements in `memory/campaign.json`. When the same relationship is still true, use it to interpret the transcript and omit it from the change set. In particular, repeat mentions, named turns, and banter about an established player-character pairing belong in transcript attribution. Propose a new `plays` relationship for a genuinely new pairing. Use an explicit correction or retraction when the evidence materially changes a prior statement.
+
 ## Deliverables
 
 Write these five files in `output/`.
