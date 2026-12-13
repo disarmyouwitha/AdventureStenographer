@@ -11,13 +11,10 @@ from uuid import uuid4
 
 from .database import MySQL
 from .migrate import TRANSFER_TABLES, backup_sqlite, export_sqlite, import_sqlite
-from ..ai.jobs import AIJobs
 from ..contracts.session_package import normalize_run
 from ..web.access import Membership
 from ..web.jobs import Jobs
 from ..web.library import Library
-from ..world.model import World
-from ..world.notes import DMNotes
 
 
 def clear_test_rows(mysql):
@@ -59,37 +56,19 @@ class MigrationTests(unittest.TestCase):
                         {"start": 1, "end": 2, "speaker": "SPEAKER_00", "text": "Un écu 🛡️", "words": []}]},
                 )
                 library.save(manifest, transcript, f"Synthetic {index}")
-                character = library.save_character({"name": "Étoile 🌙"})
-                library.assign_character({"session_id": session_id, "scope": "speaker", "target": "SPEAKER_00",
-                                          "character_id": character["id"], "revision": 0})
                 library.register_recording(str(index) * 64, job["id"], job["filename"])
-                if index == 2:
-                    trash_id = library.move_to_trash(session_id)["trash_id"]
-            world = World(library)
-            world.create("Synthetic rollback rehearsal")
             active = library.sessions()[0]["id"]
-            world.add_session(active, 1)
-            player = world.add_entity({"kind": "player", "name": "Synthetic Player"})
-            character_id = world.adopt_workshop_character(library.characters()[0]["id"], role="pc", player_id=player)
-            item = world.add_entity({"kind": "item", "name": "Copper écu"})
-            world.record_event({"session_id": active, "at_ms": 1000, "kind": "acquisition", "title": "Found the écu",
-                                "item_id": item, "recipient_id": character_id, "evidence": [{"note": "Fictional"}]},
-                               actor="rehearsal")
-            ai_job, = AIJobs(library).enqueue({"task": "proofread", "session_id": active})
+            library.save_session_title({"session_id": active, "title": "Chronique de l’écu"})
             Membership(library).grant("fixture-reviewer", "dm")
-            DMNotes(library).revise({"session_id": active, "revision": 0, "body": "A synthetic private note."},
-                                    actor="fixture-reviewer")
             snapshot = root / "snapshot.sqlite3"
             backup_sqlite(library.database, snapshot)
             counts = import_sqlite(snapshot, mysql)
             self.addCleanup(clear_test_rows, mysql)
-            self.assertEqual(counts["session_trash"], 1)
+            self.assertEqual(counts["sessions"], 2)
             self.assertNotIn("dialogue_revisions", counts)
             self.assertEqual(counts["jobs"], 1)
-            self.assertEqual(counts["world_evidence"], 1)
-            self.assertEqual(counts["ai_jobs"], 1)
             self.assertEqual(counts["campaign_members"], 1)
-            self.assertEqual(counts["dm_note_revisions"], 1)
+            self.assertEqual(counts["session_titles"], 1)
             with self.assertRaises(ValueError):
                 import_sqlite(snapshot, mysql)
             restored = root / "restored.sqlite3"
@@ -97,14 +76,9 @@ class MigrationTests(unittest.TestCase):
             recovered = Library(restored)
             self.assertEqual(recovered.campaign_id, library.campaign_id)
             self.assertEqual(Membership(recovered).role("fixture-reviewer"), "dm")
-            self.assertEqual(DMNotes(recovered).read(active), DMNotes(library).read(active))
             self.assertEqual(recovered.sessions(), library.sessions())
-            self.assertEqual(recovered.characters(), library.characters())
-            self.assertEqual(World(recovered).detail(item), world.detail(item))
-            self.assertEqual(AIJobs(recovered).detail(ai_job["id"]), AIJobs(library).detail(ai_job["id"]))
             self.assertEqual(Jobs(recovered, jobs.directory).worker_audio(job["id"], claim["lease"]).read_bytes(),
                              recording.getvalue())
-            reopened = recovered.restore(trash_id)
-            restored_session = recovered.transcript(reopened["session_id"])
+            restored_session = recovered.transcript(active)
             self.assertEqual(restored_session["segments"][0]["text"], "Un écu 🛡️")
-            self.assertEqual(restored_session["assignments"][0]["character_id"], character["id"])
+            self.assertEqual(restored_session["session_title"], "Chronique de l’écu")

@@ -25,12 +25,7 @@ from .library import Conflict, Library, Missing, require_id
 from .signin import SignIn
 from .transcript_text import transcript_text
 from ..investigation.state import Analysis, FILES as ANALYSIS_FILES
-from ..ai.contracts import AI_RESULT_LIMIT, AI_WORKER_API, configured_codex
-from ..ai.jobs import AIJobs
 from ..persistence.database import DatabaseError, MySQL
-from ..world.notes import DMNotes
-from ..world.model import KINDS, World, choice, number
-from ..world.semantic import Semantic
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError, without_speakers
 from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
 
@@ -50,18 +45,13 @@ FILES = {
 
 OPERATOR_POSTS = {
     "/api/jobs", "/api/jobs/start", "/api/jobs/retry", "/api/jobs/save", "/api/jobs/remove", "/api/analysis",
-    "/api/world/review/decision",
 }
 
 
 class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
-                 world=False, ai_token=None, invite_only=False, codex_ai=False, wav_mp3_kbps=None,
+                 invite_only=False, wav_mp3_kbps=None,
                  investigation_token=None, investigation_state=None, password_file=None):
-        if ai_token and (ai_token == worker_token or public_origin and (not invite_only or not codex_ai)):
-            raise ValueError("Hosted AI requires signed-in members, Codex and a separate worker token.")
-        if codex_ai and not ai_token:
-            raise ValueError("Codex requires a separate AI worker token.")
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
         if password_file and not invite_only:
@@ -69,13 +59,8 @@ class LocalServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.jobs = Jobs(library, library.database.parent / "audio-jobs", wav_mp3_kbps)
-        self.world = World(library) if world else None
-        self.semantic = Semantic(self.world) if self.world else None
-        self.dm_notes = DMNotes(library) if world else None
         self.membership = Membership(library) if invite_only else None
         self.signin = SignIn(password_file) if password_file else None
-        self.ai = AIJobs(library, configured_codex() if codex_ai else None) if ai_token else None
-        self.ai_token = ai_token
         self.worker_token = worker_token
         self.investigation_token = investigation_token
         self.analysis = Analysis(investigation_state) if investigation_state else None
@@ -178,19 +163,6 @@ class Handler(BaseHTTPRequestHandler):
         cookie = signin.start(user, signin.token(self.headers))
         self.send_data(HTTPStatus.SEE_OTHER, b"", "text/plain; charset=utf-8", cookie=cookie, redirect="/")
 
-    def world_available(self, actor):
-        return self.server.world is not None and (not self.server.public_origin or actor != "public")
-
-    def world_setup_available(self, role):
-        return self.server.world is not None and role == "admin" and (
-            self.server.public_origin is None or self.server.membership is not None
-        )
-
-    def dm_notes_available(self, role):
-        return self.server.dm_notes is not None and role in {"admin", "dm"} and (
-            self.server.public_origin is None or self.server.membership is not None
-        )
-
     def operator_required(self, role):
         if role in {"admin", "dm"}:
             return True
@@ -219,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
             user = self.browser_user()
             if user is None:
                 return
-            actor, role = user
+            _, role = user
             if self.server.signin and self.path == "/login":
                 self.send_data(HTTPStatus.SEE_OTHER, b"", "text/plain; charset=utf-8", redirect="/")
                 return
@@ -231,18 +203,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.OK, {
                     "campaign_id": self.server.library.campaign_id,
                     "sign_out_enabled": self.server.signin is not None,
-                    "world_enabled": self.world_available(actor),
-                    "world_setup_enabled": self.world_setup_available(role),
-                    "review_enabled": self.world_available(actor) and role in {"admin", "dm"},
-                    "dm_notes_enabled": self.dm_notes_available(role),
                     "operator_enabled": role in {"admin", "dm"},
                     "analysis_enabled": self.server.analysis is not None,
                     "wav_mp3_kbps": self.server.jobs.wav_mp3_kbps,
-                    "ai_enabled": self.server.ai is not None and role in {"admin", "dm"},
-                    "ai_tasks": self.server.ai.tasks if self.server.ai and role in {"admin", "dm"} else (),
-                    "ai_provider": self.server.ai.configuration["provider"] if self.server.ai and role in {"admin", "dm"} else None,
                     "sessions": self.server.library.sessions(),
-                    "characters": self.server.library.characters(),
                 })
                 return
             if urlsplit(self.path).path == "/api/transcript-search":
@@ -259,60 +223,6 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.transcript_search_lock.release()
                 self.respond(HTTPStatus.OK, {"sessions": results})
                 return
-            if self.path.startswith("/api/dm-notes/") and self.dm_notes_available(role):
-                ident = self.path.removeprefix("/api/dm-notes/")
-                self.respond(HTTPStatus.OK, self.server.dm_notes.read(ident))
-                return
-            if self.server.ai and self.path.startswith("/api/ai/") and not self.operator_required(role):
-                return
-            if self.server.ai and self.path == "/api/ai/jobs":
-                self.respond(HTTPStatus.OK, {"jobs": self.server.ai.list()})
-                return
-            if self.server.ai and self.path.startswith("/api/ai/jobs/"):
-                self.respond(HTTPStatus.OK, self.server.ai.detail(self.path.removeprefix("/api/ai/jobs/")))
-                return
-            if self.path == "/api/world/setup" and self.world_setup_available(role):
-                self.respond(HTTPStatus.OK, self.server.world.setup())
-                return
-            if self.path == "/api/world" and self.world_available(actor):
-                self.respond(HTTPStatus.OK, self.server.world.roster())
-                return
-            if self.path.startswith("/api/world/review") and self.world_available(actor):
-                if not self.operator_required(role):
-                    return
-                review = urlsplit(self.path)
-                if review.path == "/api/world/review":
-                    filters = parse_qs(review.query)
-                    page = filters.get("page", ["0"])[0]
-                    if not re.fullmatch(r"[0-9]{1,7}", page):
-                        raise PackageError("Invalid review page.")
-                    status = filters.get("status", ["open"])[0]
-                    self.respond(HTTPStatus.OK, self.server.semantic.review_queue(status, int(page)))
-                    return
-                if review.path.startswith("/api/world/review/"):
-                    ident = review.path.removeprefix("/api/world/review/")
-                    self.respond(HTTPStatus.OK, self.server.semantic.review_detail(ident))
-                    return
-            if self.path.startswith("/api/world/") and self.world_available(actor):
-                route = urlsplit(self.path)
-                filters = parse_qs(route.query)
-                through = filters.get("through", [None])[0]
-                if route.path == "/api/world/search":
-                    query = filters.get("q", [""])[0]
-                    self.respond(HTTPStatus.OK, self.server.world.search(query, through=through))
-                    return
-                if route.path == "/api/world/timeline":
-                    page = filters.get("page", ["0"])[0]
-                    if not re.fullmatch(r"[0-9]{1,6}", page):
-                        raise PackageError("Invalid timeline page.")
-                    data = self.server.world.timeline(through=through, related=filters.get("related", [None])[0],
-                                                       kind=filters.get("kind", [None])[0], page=int(page))
-                    self.respond(HTTPStatus.OK, data)
-                    return
-                if route.path.startswith("/api/world/entities/"):
-                    ident = require_id(route.path.removeprefix("/api/world/entities/"))
-                    self.respond(HTTPStatus.OK, self.server.world.detail(ident, through=through))
-                    return
             if self.path == "/api/jobs":
                 if not self.operator_required(role):
                     return
@@ -363,14 +273,7 @@ class Handler(BaseHTTPRequestHandler):
                 if len(route) == 1:
                     session = self.server.library.transcript(route[0])
                     if session is not None:
-                        if self.server.world is None:
-                            session.pop("assignments", None)
-                            session.pop("speaker_players", None)
-                            for segment in session["segments"]:
-                                segment.pop("speaker", None)
                         session["audio_available"] = self.audio_path(route[0]) is not None
-                        if self.server.ai and role in {"admin", "dm"}:
-                            session["ai_review"] = self.server.ai.transcript_review(session["id"], session["run_id"])
                         self.respond(HTTPStatus.OK, session)
                         return
             self.respond(HTTPStatus.NOT_FOUND, {"error": "This page or session was not found."})
@@ -495,21 +398,6 @@ class Handler(BaseHTTPRequestHandler):
         result = handlers[action](job_id, lease, self.read_object(ARCHIVE_LIMIT if action == "complete" else 4096))
         self.respond(HTTPStatus.OK, result)
 
-    def post_ai_worker(self):
-        if not self.trusted_bearer(self.server.ai_token, "An AI worker token is required."):
-            return
-        jobs = self.server.ai
-        route = self.path.removeprefix(AI_WORKER_API + "/")
-        if route == "claim":
-            self.respond(HTTPStatus.OK, {"job": jobs.claim(self.read_object())})
-            return
-        ident, _, action = route.partition("/")
-        handlers = {"heartbeat": jobs.heartbeat, "fail": jobs.fail, "complete": jobs.complete}
-        if action not in handlers:
-            raise Missing("Unknown AI worker action.")
-        payload = self.read_object(AI_RESULT_LIMIT if action == "complete" else 4096)
-        self.respond(HTTPStatus.OK, handlers[action](ident, self.headers.get("X-Job-Lease"), payload))
-
     def post_investigation_worker(self):
         if self.headers.get_all("Host") != [self.server.local_host] or not self.server.investigation_token:
             raise Missing("Unknown route.")
@@ -549,24 +437,11 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, DatabaseError, sqlite3.Error):
                 self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not load investigation source."})
             return
-        ai_worker = self.path.startswith(AI_WORKER_API + "/")
-        if ai_worker:
-            # The HTTPS proxy supplies the public Host. AI jobs carrying private
-            # transcript text are available to the local worker listener only.
-            if self.headers.get_all("Host") != [self.server.local_host]:
-                self.respond(HTTPStatus.NOT_FOUND, {"error": "Unknown route."})
-                return
-        elif not self.trusted_host():
+        if not self.trusted_host():
             return
         try:
             if self.path.startswith(JOB_API + "/"):
                 self.post_worker()
-                return
-            if ai_worker:
-                if self.server.ai:
-                    self.post_ai_worker()
-                else:
-                    raise Missing("AI processing is disabled.")
                 return
             if self.server.signin and self.path in ("/login", "/logout"):
                 self.post_signin()
@@ -574,11 +449,9 @@ class Handler(BaseHTTPRequestHandler):
             user = self.browser_user()
             if user is None:
                 return
-            actor, role = user
+            _, role = user
             if self.headers.get_all("Origin") != [self.server.origin]:
                 self.respond(HTTPStatus.FORBIDDEN, {"error": "Requests must come from the local Stenographer page."})
-                return
-            if self.server.ai and self.path.startswith("/api/ai/") and not self.operator_required(role):
                 return
             if (self.path in OPERATOR_POSTS or self.path.startswith("/api/sessions/") and self.path.endswith("/audio")):
                 if not self.operator_required(role):
@@ -621,80 +494,6 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.upload_lock.release()
                 self.respond(HTTPStatus.OK, {"audio_available": True})
                 return
-            if self.path == "/api/dm-notes" and self.dm_notes_available(role):
-                data = self.read_object(128 * 1024)
-                self.respond(HTTPStatus.OK, self.server.dm_notes.revise(data, actor=actor))
-                return
-            if self.server.ai and self.path == "/api/ai/jobs":
-                self.respond(HTTPStatus.ACCEPTED, {"jobs": self.server.ai.enqueue(self.read_object())})
-                return
-            if self.server.ai and self.path.startswith("/api/ai/jobs/"):
-                path = self.path.removeprefix("/api/ai/jobs/")
-                ident, _, action = path.partition("/")
-                self.respond(HTTPStatus.OK, self.server.ai.change_status(ident, action))
-                return
-            if self.server.ai and self.path == "/api/ai/attribution/decision":
-                self.respond(HTTPStatus.OK, self.server.ai.decide_attribution(self.read_object(), actor))
-                return
-            if self.server.ai and self.path == "/api/ai/editorial/decision":
-                self.respond(HTTPStatus.OK, self.server.ai.decide_editorial(self.read_object(), actor))
-                return
-            if self.path == "/api/world/setup" and self.world_setup_available(role):
-                data = self.read_object()
-                action = data.get("operation")
-                world = self.server.world
-                if action == "campaign":
-                    world.create(data.get("title"))
-                elif action == "session":
-                    world.add_session(data.get("session_id"), data.get("sequence"))
-                elif action == "player":
-                    world.add_entity({"kind": "player", "name": data.get("name")})
-                elif action == "character":
-                    world.adopt_workshop_character(data.get("character_id"), role=data.get("character_role"),
-                                                   player_id=data.get("player_id"))
-                else:
-                    raise PackageError("Unknown World setup action.")
-                self.respond(HTTPStatus.OK, {"status": "saved"})
-                return
-            if self.path == "/api/world/review/decision" and self.world_available(actor):
-                data = self.read_object(16 * 1024)
-                target = self.server.semantic.decide(
-                    data.get("id"), data.get("decision"), actor=actor, reason=data.get("reason", ""),
-                    context_revision=data.get("context_revision"), decision_revision=number(data.get("decision_revision")),
-                    replace=data.get("replace"), existing_entity=data.get("existing_entity_id"),
-                )
-                self.respond(HTTPStatus.OK, {"target_id": target})
-                return
-            if self.path == "/api/world/entities" and self.world_available(actor):
-                data = self.read_object(32 * 1024)
-                choice(data.get("kind"), KINDS - {"player"})
-                ident = self.server.world.add_entity(data)
-                self.respond(HTTPStatus.CREATED, {"id": ident})
-                return
-            if self.path == "/api/world/aliases" and self.world_available(actor):
-                data = self.read_object()
-                ident = self.server.world.add_term(data.get("term"), data.get("preferred"), actor=actor,
-                                                   entity_id=require_id(data.get("entity_id")), session_id=data.get("session_id"))
-                self.respond(HTTPStatus.OK, {"id": ident})
-                return
-            if self.path == "/api/world/relationships" and self.world_available(actor):
-                ident = self.server.world.record_assertion(self.read_object(32 * 1024), actor=actor)
-                self.respond(HTTPStatus.CREATED, {"id": ident})
-                return
-            if self.path == "/api/world/relationships/correct" and self.world_available(actor):
-                data = self.read_object(32 * 1024)
-                ident = self.server.world.correct_assertion(data.get("id"), data, actor=actor)
-                self.respond(HTTPStatus.OK, {"id": ident})
-                return
-            if self.path == "/api/world/events" and self.world_available(actor):
-                ident = self.server.world.record_event(self.read_object(32 * 1024), actor=actor)
-                self.respond(HTTPStatus.CREATED, {"id": ident})
-                return
-            if self.path == "/api/world/events/correct" and self.world_available(actor):
-                data = self.read_object()
-                ident = self.server.world.correct_event(data.get("id"), data, actor=actor)
-                self.respond(HTTPStatus.OK, {"id": ident})
-                return
             if self.path == "/api/session-title":
                 self.respond(HTTPStatus.OK, library.save_session_title(self.read_object()))
                 return
@@ -709,11 +508,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise Missing("This transcript does not support analysis.") from error
                 self.respond(HTTPStatus.ACCEPTED, {"status": self.server.analysis.summary(session)})
                 return
-            if self.path == "/api/assignments" and self.server.world is not None:
-                self.respond(HTTPStatus.OK, library.assign_character(self.read_object()))
-                return
             actions = {
-                "/api/characters": library.save_character,
                 "/api/jobs/start": lambda data: self.server.jobs.prepare_waiting(data.get("id")),
                 "/api/jobs/retry": lambda data: self.server.jobs.retry(data.get("id")),
                 "/api/jobs/save": lambda data: self.server.jobs.save_result(data.get("id")),
@@ -735,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not complete the request."})
 
 
-def main(local_worker_default=False):
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     store = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
@@ -754,7 +549,7 @@ def main(local_worker_default=False):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--local-worker", dest="local_worker", action="store_true")
     mode.add_argument("--no-worker", dest="local_worker", action="store_false")
-    parser.set_defaults(local_worker=local_worker_default)
+    parser.set_defaults(local_worker=False)
     parser.add_argument("--worker-python", type=Path, default=ROOT / ".venv/bin/python")
     args = parser.parse_args()
     if args.public_origin and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]+", args.public_origin):

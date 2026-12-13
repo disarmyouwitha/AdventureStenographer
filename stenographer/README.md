@@ -1,6 +1,9 @@
-# Stenographer
+# Local desktop app and transcription engine
 
-Stenographer runs locally on Ubuntu. Open the desktop app, then drop one
+For the hosted web app and Wintermute worker, start with the
+[repository README](../README.md). This guide covers the standalone tools.
+
+The desktop app runs locally on Ubuntu. Open it, then drop one
 recording onto the window or choose it with **Choose Audio**. Processing begins
 immediately. The window shows the current stage and elapsed time. When it
 finishes, **Open Output Folder** shows the transcript files.
@@ -26,11 +29,6 @@ the pinned Python environment with WhisperX 3.7.4, PyTorch 2.8.0, and
 pyannote.audio 3.4.0. The default GPU profile uses CUDA, large-v3, and FP16;
 the CPU profile uses small and INT8. The first run may fetch the selected
 models. The recordings are decoded and processed locally.
-
-On Wintermute, a 14-second synthetic two-speaker recording took about four
-seconds through GPU transcription, alignment, and diarization after imports,
-using cached models. CPU transcription and alignment took about ten seconds.
-Full-length session performance is unmeasured.
 
 Set **Speaker count** before dropping a file if you know how many people speak
 in the recording, including the DM. Leave it blank for automatic detection.

@@ -1,4 +1,8 @@
-# Shared contracts
+# Transcript package commands
+
+These are operator commands for portable transcript archives. The hosted
+worker and cleanroom use their own HTTP endpoints and workspace contracts.
+The package implementation lives in [`stenographer/contracts/`](../stenographer/contracts).
 
 Version 1 of the transcript-only `.adventure` package contains
 `manifest.json` and `transcript.json`. The manifest identifies the destination
@@ -31,6 +35,6 @@ python3 -m stenographer.web.import_transcript --data-dir "$library_dir" save ses
 
 The target command provides the current campaign ID and a fresh session ID for
 export. Preview reports whether the package is new, already present, or
-in conflict. Repeated imports preserve the active transcript and its edits.
+in conflict. Repeated imports preserve the active transcript and saved title.
 A competing run is reported for human reconciliation. Audio and World
 proposals use separate workflows.

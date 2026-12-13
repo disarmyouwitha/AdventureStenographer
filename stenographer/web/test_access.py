@@ -17,7 +17,6 @@ from uuid import uuid4
 from .access import Membership
 from .library import Library
 from .server import LocalServer
-from ..ai.jobs import AIJobs
 from ..contracts.session_package import PackageError, normalize_run
 from ..contracts.worker import JOB_API
 from ..persistence.database import MySQL
@@ -116,7 +115,7 @@ class AccessTests(unittest.TestCase):
         library.register_recording(digest, folder, "Synthetic.wav")
 
         token = "synthetic-worker-token-for-transcription"
-        with LocalServer(0, library, token, public_origin="https://invite.test", world=True, invite_only=True) as server:
+        with LocalServer(0, library, token, public_origin="https://invite.test", invite_only=True) as server:
             thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
             thread.start()
             audio_url = f"/api/sessions/{ident}/audio"
@@ -141,48 +140,17 @@ class AccessTests(unittest.TestCase):
                         self.assertNotIn(b"Synthetic private excerpt", body)
                 self.assertEqual(request("GET", audio_url, "member", Range="bytes=0-3"), (206, b"synt"))
                 data = json.loads(request("GET", "/api/library", "member")[1])
-                self.assertTrue(data["world_enabled"])
                 self.assertFalse(data["operator_enabled"])
-                self.assertFalse(data["review_enabled"])
-                self.assertFalse(data["world_setup_enabled"])
-                self.assertFalse(data["dm_notes_enabled"])
                 self.assertEqual(request("GET", "/api/jobs", "member")[0], 403)
-                self.assertEqual(request("GET", "/api/world/review", "member")[0], 403)
-                for path in ("/api/jobs", "/api/jobs/start", "/api/jobs/remove", audio_url, "/api/world/review/decision"):
+                for path in ("/api/jobs", "/api/jobs/start", "/api/jobs/remove", audio_url):
                     self.assertEqual(request("POST", path, "member", {})[0], 403)
+                self.assertEqual(request("GET", "/api/jobs", "operator")[0], 200)
                 line = library.transcript(ident)["segments"][0]
                 self.assertEqual(request("POST", "/api/dialogue", "member", {})[0], 404)
                 history = f"/api/sessions/{ident}/segments/{line['id']}/history"
                 self.assertEqual(request("GET", history, "member")[0], 404)
-                self.assertEqual(request("GET", "/api/world/review", "game-master")[0], 200)
-                self.assertEqual(request("GET", "/api/world/setup", "game-master")[0], 404)
-                self.assertEqual(request("POST", "/api/world/setup", "operator",
-                                         {"operation": "campaign", "title": "Synthetic private campaign"})[0], 200)
-                self.assertEqual(request("GET", "/api/jobs", "operator")[0], 200)
-                self.assertEqual(request("POST", "/api/world/setup", "operator",
-                                         {"operation": "session", "session_id": ident, "sequence": 1})[0], 200)
-                marker = "SYNTHETIC_PRIVATE_NOTE_CANARY"
-                note = {"session_id": ident, "revision": 0, "body": marker}
-                note_url = "/api/dm-notes/" + ident
-                self.assertEqual(request("POST", "/api/dm-notes", "member", note)[0], 404)
-                self.assertEqual(request("POST", "/api/dm-notes", "game-master", note, Origin="https://foreign.test")[0], 403)
-                self.assertEqual(request("POST", "/api/dm-notes", "game-master", note)[0], 200)
-                self.assertEqual(request("POST", "/api/dm-notes", "operator", note)[0], 409)
-                note.update(revision=1, body=marker + " revised")
-                self.assertEqual(request("POST", "/api/dm-notes", "operator", note)[0], 200)
-                private = json.loads(request("GET", note_url, "game-master")[1])
-                self.assertEqual(private["latest"]["actor"], "operator")
-                self.assertEqual(private["history"][0]["body"], marker)
-                self.assertEqual(request("GET", note_url, "member")[0], 404)
-                for path in ("/api/library", f"/api/sessions/{ident}", "/api/world", "/api/world/timeline",
-                             f"/api/world/search?q={marker}"):
-                    self.assertNotIn(marker.encode(), request("GET", path, "member")[1])
-                ai = AIJobs(library)
-                ai.enqueue({"task": "proofread", "session_id": ident})
-                editorial = ai.claim({"provider": "fixture", "tasks": ["proofread"]})
-                self.assertNotIn(marker, json.dumps(editorial["context"]))
-                semantic = ai.semantic.context(ident, [line["id"]])
-                self.assertNotIn(marker, json.dumps(semantic))
+                for path in ("/api/world", "/api/ai/jobs", f"/api/dm-notes/{ident}"):
+                    self.assertEqual(request("GET", path, "operator")[0], 404)
                 self.assertEqual(request("POST", JOB_API + "/claim", body={})[0], 401)
                 self.assertEqual(request("POST", JOB_API + "/claim", body={}, Authorization=f"Bearer {token}")[0], 200)
                 membership.revoke("member")

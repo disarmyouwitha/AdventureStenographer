@@ -206,7 +206,7 @@ function showView(view) {
 
 function setView(view) {
   state.view = view;
-  for (const name of ["library", "upload", "queue", "characters", "transcript", "world"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "world"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
 }
@@ -312,8 +312,8 @@ function navigate() {
     const line = params.get("line");
     const citation = line ? { line, run: params.get("run"), seek: params.get("seek") === "1" } : null;
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
-  } else if (["world", "characters"].includes(route) || (state.operatorEnabled && ["queue", "ai"].includes(route))) {
-    showView(route === "ai" ? "queue" : route);
+  } else if (route === "world" || (route === "queue" && state.operatorEnabled)) {
+    showView(route);
   } else if (route === "upload" && state.operatorEnabled) {
     showView("upload");
   } else {

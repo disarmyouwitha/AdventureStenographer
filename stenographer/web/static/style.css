@@ -66,24 +66,7 @@ select, input:not([type="file"]) { border: 1px solid #adb3a6; border-radius: 6px
 .record > div { min-width: 0; }
 .record p { font-size: .88rem; }
 .queue-remove { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; font-size: 1.15rem; color: var(--muted); background: transparent; border-color: transparent; }
-#review-content dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 16px; margin: 0; }
-#review-content dt { color: var(--muted); }
-#review-content dd { margin: 0; overflow-wrap: anywhere; }
-:is(#review-content, #world-setup-content, #ai-content) form label { display: block; margin-bottom: 5px; }
-:is(#review-content, #world-setup-content, #ai-content) form :is(input, select, textarea) { width: 100%; }
-:is(#review-content, #ai-content) textarea { min-height: 70px; resize: vertical; padding: 9px 11px; border: 1px solid #adb3a6; border-radius: 6px; color: inherit; }
-#ai-content form { display: grid; gap: 12px; }
-#notes-content textarea { min-height: 180px; resize: vertical; padding: 9px 11px; border: 1px solid #adb3a6; border-radius: 6px; }
-.private-note-revision { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-:is(#timeline-content, #world-content) label { display: block; margin: 0 0 5px; }
-:is(#timeline-content, #world-content) form :is(select, input:not([type="checkbox"]), textarea), #timeline-content select { width: 100%; }
-:is(#timeline-content, #world-content) textarea { min-height: 70px; padding: 9px 11px; border: 1px solid #adb3a6; border-radius: 6px; }
-
 .separated, .transcript-actions { margin-top: 16px; }
-#speaker-mappings { margin-bottom: 20px; }
-.danger { color: #804734; }
-.character-select { margin-top: 8px; font-size: .84rem; padding: 5px 7px; max-width: 100%; }
 .check { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: .9rem; }
 .check input { accent-color: var(--accent); }
 .recording-player { position: sticky; top: 0; z-index: 2; margin-bottom: 20px; }
@@ -99,7 +82,6 @@ dialog { width: min(640px, calc(100% - 30px)); max-height: calc(100dvh - 36px); 
 dialog::backdrop { background: #20282066; }
 #session-title-form { display: grid; gap: 12px; }
 #audio-title { display: block; width: 100%; margin-top: 6px; }
-#dialogue-history p { white-space: pre-wrap; }
 .notice { padding: 11px 13px; border-radius: 6px; background: var(--soft); color: var(--accent-dark); line-height: 1.4; }
 .notice { margin-bottom: 18px; }
 .notice.error { background: #f5e9e2; color: #75412c; }
@@ -122,8 +104,6 @@ dialog::backdrop { background: #20282066; }
 .line { display: grid; grid-template-columns: 95px minmax(0, 1fr); gap: 15px; padding: 14px 15px; border-bottom: 1px solid var(--line); }
 .line:last-child { border-bottom: 0; }
 .line time { font: .81rem ui-monospace, monospace; color: var(--muted); line-height: 1.8; }
-.line strong { display: block; font-size: .83rem; color: var(--accent); margin-bottom: 4px; overflow-wrap: anywhere; }
-.line strong.unknown { color: var(--muted); }
 .line p { line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .more { margin-top: 14px; }
 .back-to-top {
@@ -152,13 +132,6 @@ dialog::backdrop { background: #20282066; }
 @media (max-width: 500px) {
   .filters { grid-template-columns: minmax(0, 1fr); }
   .line { grid-template-columns: minmax(0, 1fr); gap: 3px; }
-}
-
-.inline-ai-review {
-  margin-top: .7rem;
-  padding: .75rem;
-  border: 1px solid currentColor;
-  border-radius: .5rem;
 }
 
 .analysis-content { margin-top: 1rem; max-width: 75ch; overflow-wrap: anywhere; }

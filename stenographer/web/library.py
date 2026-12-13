@@ -10,7 +10,6 @@ import re
 import unicodedata
 from uuid import UUID, uuid4, uuid5
 
-from ..world.evidence import flag_source
 from ..persistence.database import DatabaseError, sqlite_connection
 from ..persistence.migrate import ensure_sqlite_extensions, require_migrations
 from ..contracts.session_package import LIMITS, PackageError, normalize_run
@@ -152,25 +151,18 @@ class Library:
                 """SELECT s.id,s.run_id,s.title,s.imported_at,s.manifest,s.transcript,t.title AS title_override
                    FROM sessions s LEFT JOIN session_titles t ON t.session_id=s.id WHERE s.id=?""", (session_id,)
             ).fetchone()
-            assignments = self._latest_assignments(db, session_id)
-            players = {} if row is None else {entry["speaker_label"]: entry["name"] for entry in db.execute(
-                """SELECT s.speaker_label, e.name FROM world_speakers s JOIN world_entities e
-                   ON s.campaign_id=e.campaign_id AND s.player_id=e.id
-                   WHERE s.campaign_id=? AND s.session_id=? AND s.run_id=?""",
-                (self.campaign_id, session_id, row["run_id"]))}
         if row is None:
             return None
         transcript = json.loads(row["transcript"])
         manifest = json.loads(row["manifest"])
         segments = [
-            {field: segment.get(field) for field in ("id", "start_ms", "end_ms", "text", "speaker")}
+            {field: segment.get(field) for field in ("id", "start_ms", "end_ms", "text")}
             for segment in transcript["segments"]
         ]
         result = {
             "id": row["id"], "run_id": row["run_id"], "title": row["title"], "imported_at": row["imported_at"],
             "language": transcript["language"], "model": manifest["model"], "segments": segments,
-            "assignments": assignments, "speaker_players": players,
-            "snapshot_version": self._snapshot_version(row["run_id"], assignments),
+            "snapshot_version": sha256(json.dumps([row["run_id"], [], []]).encode()).hexdigest(),
         }
         result.update(self.session_metadata(row["title"], row["title_override"]))
         if include_source:
@@ -198,29 +190,6 @@ class Library:
         return self.session_metadata(session["title"], title)
 
 
-    @staticmethod
-    def _latest_assignments(db, session_id):
-        return [dict(a) for a in db.execute(
-            """SELECT a.scope, a.target, a.character_id, a.revision
-               FROM character_assignments a WHERE a.session_id = ? AND a.revision = (
-                   SELECT max(b.revision) FROM character_assignments b
-                   WHERE b.session_id = a.session_id AND b.scope = a.scope AND b.target = a.target
-               )""", (session_id,),
-        )]
-
-    @staticmethod
-    def _snapshot_version(run_id, assignments):
-        assignments = sorted((row["scope"], row["target"], row["revision"]) for row in assignments)
-        # Preserve snapshot IDs for transcripts without historical dialogue edits.
-        return sha256(json.dumps([run_id, assignments, []], ensure_ascii=True).encode()).hexdigest()
-
-    def transcript_version(self, db, session_id):
-        source = db.execute("SELECT run_id FROM sessions WHERE id=?", (session_id,)).fetchone()
-        if source is None:
-            raise Missing("This transcript is unavailable.")
-        assignments = self._latest_assignments(db, session_id)
-        return self._snapshot_version(source["run_id"], assignments)
-
     def session_source(self, session_id):
         require_id(session_id)
         with closing(self.connect()) as db:
@@ -247,110 +216,6 @@ class Library:
             db.execute("UPDATE recordings SET folder_id=?, filename=? WHERE sha256=?", (folder_id, filename, digest))
         else:
             db.execute("INSERT INTO recordings VALUES (?, ?, ?)", (digest, folder_id, filename))
-
-    def trash(self):
-        with closing(self.connect()) as db:
-            return [dict(row) for row in db.execute(
-                "SELECT id, title, trashed_at FROM session_trash ORDER BY trashed_at DESC"
-            )]
-
-    def move_to_trash(self, session_id):
-        with closing(self.connect()) as db, db:
-            session = db.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
-            if session is None:
-                raise Missing("This session is no longer in the library.")
-            assignments = db.execute("SELECT * FROM character_assignments WHERE session_id = ?", (session_id,))
-            trash_id = str(uuid4())
-            snapshot = dict(session)
-            title = db.execute("SELECT title FROM session_titles WHERE session_id=?", (session_id,)).fetchone()
-            if title:
-                snapshot["title_override"] = title["title"]
-            db.execute("INSERT INTO session_trash VALUES (?, ?, ?, ?, ?)", (
-                trash_id, session["title"], now(), json.dumps(snapshot),
-                json.dumps([dict(assignment) for assignment in assignments]),
-            ))
-            flag_source(db, self.campaign_id, session_id)
-            db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-        return {"trash_id": trash_id}
-
-    def restore(self, trash_id):
-        with closing(self.connect()) as db, db:
-            row = db.execute("SELECT * FROM session_trash WHERE id = ?", (trash_id,)).fetchone()
-            if row is None:
-                raise Missing("This session is no longer in Trash.")
-            session = json.loads(row["snapshot"])
-            if self.matching_session(db, json.loads(session["manifest"]))["status"] != "new":
-                raise Conflict("Move the active copy to Trash before restoring this version.")
-            fields = ("id", "package_id", "run_id", "source_sha256", "transcript_sha256", "title",
-                      "imported_at", "segment_count", "manifest", "transcript")
-            db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                       tuple(session[field] for field in fields))
-            if session.get("title_override"):
-                db.execute("INSERT INTO session_titles (session_id,title) VALUES (?,?)",
-                           (session["id"], session["title_override"]))
-            fields = ("session_id", "scope", "target", "revision", "character_id", "changed_at")
-            db.executemany("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
-                           [tuple(row[field] for field in fields) for row in json.loads(row["assignments"])])
-            db.execute("DELETE FROM session_trash WHERE id = ?", (trash_id,))
-        return {"session_id": session["id"]}
-
-    def characters(self):
-        with closing(self.connect()) as db:
-            return [dict(row) for row in db.execute("SELECT * FROM characters ORDER BY lower(name), id")]
-
-    def save_character(self, data):
-        name = data.get("name")
-        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
-            raise PackageError("Enter a character name between 1 and 120 characters.")
-        name = name.strip()
-        character_id = data.get("id")
-        with closing(self.connect()) as db, db:
-            if character_id is None:
-                character_id = str(uuid4())
-                db.execute("INSERT INTO characters (id, name) VALUES (?, ?)", (character_id, name))
-            else:
-                require_id(character_id)
-                revision = required_revision(data)
-                updated = db.execute(
-                    "UPDATE characters SET name = ?, revision = revision + 1 WHERE id = ? AND revision = ?",
-                    (name, character_id, revision),
-                )
-                if updated.rowcount != 1:
-                    raise Conflict("This character changed. Refresh and try again.")
-            return dict(db.execute("SELECT * FROM characters WHERE id = ?", (character_id,)).fetchone())
-
-    def assign_character(self, data):
-        with closing(self.connect()) as db, db:
-            return self.assign_character_in_transaction(db, data)
-
-    def assign_character_in_transaction(self, db, data):
-        session_id = require_id(data.get("session_id"))
-        scope, target, character_id = data.get("scope"), data.get("target"), data.get("character_id")
-        if scope not in ("segment", "speaker") or not isinstance(target, str) or not target or len(target) > 512:
-            raise PackageError("Choose a transcript line or detected speaker.")
-        if character_id is not None:
-            require_id(character_id)
-        revision = required_revision(data)
-        row = db.execute("SELECT transcript FROM sessions WHERE id = ?", (session_id,)).fetchone()
-        if row is None:
-            raise Missing("This session is no longer in the library.")
-        field = "id" if scope == "segment" else "speaker"
-        affected = [s["id"] for s in json.loads(row["transcript"])["segments"] if s.get(field) == target]
-        if not affected:
-            raise PackageError("This line or speaker does not belong to the session.")
-        if character_id and not db.execute("SELECT 1 FROM characters WHERE id = ?", (character_id,)).fetchone():
-            raise PackageError("This character is unavailable.")
-        current = db.execute(
-            "SELECT COALESCE(max(revision), 0) FROM character_assignments WHERE session_id = ? AND scope = ? AND target = ?",
-            (session_id, scope, target),
-        ).fetchone()[0]
-        if current != revision:
-            raise Conflict("This assignment changed. Reopen the session and try again.")
-        db.execute("INSERT INTO character_assignments VALUES (?, ?, ?, ?, ?, ?)",
-                   (session_id, scope, target, current + 1, character_id, now()))
-        flag_source(db, self.campaign_id, session_id, affected)
-
-        return {"scope": scope, "target": target, "character_id": character_id, "revision": current + 1}
 
     @staticmethod
     def matching_session(db, manifest):
@@ -479,10 +344,3 @@ def require_id(value):
     except ValueError:
         pass
     raise PackageError("Invalid record ID.")
-
-
-def required_revision(data):
-    value = data.get("revision")
-    if type(value) is not int or not 0 <= value < 2**31:
-        raise PackageError("Invalid revision.")
-    return value

@@ -306,9 +306,9 @@ class LocalLibraryTests(unittest.TestCase):
 
     def test_database_rolls_back_a_failed_write(self):
         with self.assertRaises(RuntimeError), closing(self.library.connect()) as db, db:
-            db.execute("INSERT INTO characters VALUES (?, ?, ?)", ("0" * 36, "Rolled back", 1))
+            db.execute("UPDATE library_settings SET campaign_id=? WHERE singleton=1", (str(uuid4()),))
             raise RuntimeError("synthetic failure")
-        self.assertEqual(self.library.characters(), [])
+        self.assertEqual(self.library.reopen().campaign_id, self.library.campaign_id)
 
     def test_different_run_for_same_recording_does_not_replace_session(self):
         saved = self.save_run()
@@ -358,37 +358,14 @@ class LocalLibraryTests(unittest.TestCase):
                 runs.prepare(run_id, self.library.campaign_id)
         self.assertEqual(self.library.sessions(), [])
 
-    def test_retired_trash_routes_are_unavailable_and_assignments_remain(self):
-        saved = self.save_run()
-        session_id = saved["session_id"]
-        _, character = self.api("POST", "/api/characters", {"name": "Example character"})
-        segment_id = self.library.transcript(session_id)["segments"][0]["id"]
-        assignment = {"session_id": session_id, "scope": "segment", "target": segment_id,
-                      "revision": 0, "character_id": character["id"]}
-        self.library.assign_character(assignment)
-        self.assertEqual(self.api("POST", "/api/assignments", assignment)[0], 404)
-        self.assertEqual(self.api("POST", "/api/sessions/trash", {"id": session_id})[0], 404)
-        self.assertEqual(self.api("POST", "/api/sessions/restore", {"id": session_id})[0], 404)
-        status, browser_transcript = self.api("GET", f"/api/sessions/{session_id}")
+    def test_browser_transcript_hides_speakers_and_retired_routes_are_unavailable(self):
+        session_id = self.save_run()["session_id"]
+        for path in ("/api/characters", "/api/assignments", "/api/sessions/trash", "/api/sessions/restore"):
+            self.assertEqual(self.api("POST", path, {"id": session_id})[0], 404)
+        status, transcript = self.api("GET", f"/api/sessions/{session_id}")
         self.assertEqual(status, 200)
-        self.assertNotIn("speaker", browser_transcript["segments"][0])
-        self.assertNotIn("assignments", browser_transcript)
-        transcript = self.library.transcript(session_id)
-        self.assertEqual(transcript["segments"][0]["speaker"], "SPEAKER_00")
-        self.assertEqual(transcript["assignments"][0]["character_id"], character["id"])
-
-    def test_character_rename_and_speaker_default_use_session_scope(self):
-        saved = self.save_run()
-        _, character = self.api("POST", "/api/characters", {"name": "Example character"})
-        edit = {"id": character["id"], "revision": 1, "name": "Updated character"}
-        self.assertEqual(self.api("POST", "/api/characters", edit)[0], 200)
-        self.assertEqual(self.api("POST", "/api/characters", edit)[0], 409)
-        assignment = {"session_id": saved["session_id"], "scope": "speaker", "target": "SPEAKER_55",
-                      "revision": 0, "character_id": character["id"]}
-        with self.assertRaises(PackageError):
-            self.library.assign_character(assignment)
-        assignment["target"] = "SPEAKER_00"
-        self.library.assign_character(assignment)
+        self.assertNotIn("speaker", transcript["segments"][0])
+        self.assertNotIn("assignments", transcript)
 
     def test_queue_upload_is_streamed_persistent_and_claimed_in_order(self):
         headers = {"Content-Type": "application/octet-stream", "X-Audio-Name": "first.wav", "X-Speaker-Count": "5"}
@@ -684,10 +661,11 @@ class LocalLibraryTests(unittest.TestCase):
         browser = {**host, "X-Stenographer-User": "editor"}
         self.assertEqual(self.api("GET", "/api/library", **browser)[0], 200)
         self.assertEqual(self.api("POST", JOB_API + "/claim", {}, **browser)[0], 401)
-        self.assertEqual(self.api("POST", "/api/characters", {"name": "Example"}, **{
+        edit = {"session_id": self.save_run()["session_id"], "title": "Example"}
+        self.assertEqual(self.api("POST", "/api/session-title", edit, **{
             **browser, "Origin": "https://other.example.org",
         })[0], 403)
-        self.assertEqual(self.api("POST", "/api/characters", {"name": "Example"}, **browser)[0], 200)
+        self.assertEqual(self.api("POST", "/api/session-title", edit, **browser)[0], 200)
 
 
 if __name__ == "__main__":
