@@ -16,7 +16,7 @@ flowchart LR
     Files --> Web
 ```
 
-The website starts in **Sessions**. Catalog search returns matching dialogue grouped by session. Search results open in a new tab. A timestamp link takes the reader to the corresponding line and cues the recording. The session page supports audio playback, per-line playback, skipping, and a TXT export with stable segment IDs and timestamps. A title override is separate from the session number and recording date inferred from a recognized filename. **World** is a stub. The web transcript is read-only.
+The website starts in **Sessions**. Catalog search returns matching dialogue grouped by session. Search results open in a new tab. A timestamp link takes the reader to the corresponding line and cues the recording. The session page supports audio playback, per-line playback, skipping, and a TXT export with stable segment IDs and timestamps. A title override is separate from the session number and recording date inferred from a recognized filename. The web transcript is read-only.
 
 ### Ingestion and persistence
 
@@ -46,6 +46,8 @@ Codex runs one full session via `codex exec` in a temporary workspace. It invest
 The worker publishes the full reconstructed transcript in TXT and JSON, a readable recap, a manifest, and a versioned [campaign change set](../stenographer/investigation/CAMPAIGN_CHANGES.md). Change operations propose new entities and aliases, statements, corrections, or retractions. The worker verifies source anchors, the input memory version, and references to known IDs before publishing. The worker submits the change set to Ranna for review. Ranna stages the raw proposal in MySQL and gives operators a Review page where they can correct or omit individual operations. Applying the review saves the accepted operations in one transaction. World and the next session snapshot are derived from approved operations. The pilot follows saved session numbers, waits for earlier reviews, and blocks backfills through an already approved session. Published results from the original experiment remain on disk.
 
 When enabled, the worker can pick up eligible saved transcriptions after its activation cutoff and jobs requested explicitly. It processes one session at a time. Pausing analysis leaves transcription and browsing available. See the [Gandi runbook](../deploy/gandi/README.md) for service controls.
+
+**Review** shows the current and proposed values side by side, with category filters, evidence links, and labels such as Observed, Inferred, and Unresolved. **World** supports category browsing, search, connections, and approved history through a selected session. Operators can preview a pending proposal in World using the approved snapshot that preceded the session. Previewing never applies the proposal or advances the worker's memory.
 
 ## Next milestones
 

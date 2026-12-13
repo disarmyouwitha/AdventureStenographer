@@ -542,6 +542,12 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", stage, first | {"proposal": proposal}, **auth)[0], 200)
         self.assertEqual(self.api("GET", "/api/campaign/reviews")[1]["reviews"][0]["id"], first["id"])
         self.assertEqual(self.api("GET", world)[1]["entities"], [])
+        preview_url = world + "?preview=" + first["id"]
+        preview = self.api("GET", preview_url)[1]
+        self.assertEqual(preview["entities"], [entity, item])
+        self.assertEqual(preview["statements"], [claim])
+        self.assertEqual(preview["history"], [])
+        self.assertEqual(preview["preview"]["changed_ids"], ["character-a", "item-b", "claim-1"])
         review = f"/api/sessions/{first['id']}/analysis/review"
         self.assertEqual(self.api("GET", review)[1]["proposal"], proposal)
         self.assertEqual(self.api("POST", worker + "/source", second, **auth)[0], 409)
@@ -549,6 +555,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", apply, first | {"operations": [claim]})[0], 400)
         reviewed = [entity | {"name": "Corrected name"}, claim]
         self.assertEqual(self.api("POST", apply, first | {"operations": reviewed}), (200, {"status": "applied"}))
+        self.assertEqual(self.api("GET", preview_url)[0], 404)
         self.assertEqual(self.api("POST", apply, first | {"operations": reviewed})[0], 200)
         self.assertEqual(self.api("POST", apply, first | {"operations": [entity]})[0], 409)
         memory = self.api("POST", worker + "/source", second, **auth)[1]["memory"]
@@ -560,6 +567,10 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", stage, second | {"proposal": follow_up}, **auth)[0], 400)
         follow_up["base_memory_version"] = memory["version"]
         self.assertEqual(self.api("POST", stage, second | {"proposal": follow_up}, **auth)[0], 200)
+        preview = self.api("GET", world + "?preview=" + second["id"])[1]
+        self.assertEqual(preview["statements"], [update])
+        self.assertEqual(preview["history"], reviewed)
+        self.assertEqual(self.api("GET", world)[1]["statements"], [claim])
         self.assertEqual(self.api("POST", apply, second | {"operations": [update]})[0], 200)
         self.assertEqual([r["id"] for r in self.api("GET", world)[1]["statements"]], ["claim-2"])
         self.assertEqual([r["id"] for r in self.api("GET", world + "?through=1")[1]["statements"]], ["claim-1"])

@@ -75,11 +75,19 @@
       </section>
       <section id="world-view" aria-labelledby="world-title" hidden>
         <div class="page-heading"><h1 id="world-title">World</h1></div>
+        <div id="world-source-controls" class="toolbar world-filters" hidden>
+          <label for="world-source">World view</label>
+          <select id="world-source"><option value="">Approved World</option></select>
+        </div>
+        <div id="world-preview" class="notice" hidden></div>
         <div class="toolbar world-filters">
           <input id="world-search" type="search" aria-label="Search World" placeholder="Search characters, items, and places">
-          <label for="world-through">Through session</label>
-          <select id="world-through"><option value="">Latest approved</option></select>
+          <div class="toolbar" id="world-history-filter">
+            <label for="world-through">Through session</label>
+            <select id="world-through"><option value="">Latest approved</option></select>
+          </div>
         </div>
+        <div id="world-categories" class="toolbar campaign-categories" role="group" aria-label="World categories" hidden></div>
         <div id="world-connections" class="card world-connections" hidden></div>
         <details id="world-history" class="card world-history" hidden>
           <summary>Approved changes by session</summary>

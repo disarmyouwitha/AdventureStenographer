@@ -249,7 +249,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(HTTPStatus.OK, {"reviews": self.server.campaign.pending()})
                 return
             if urlsplit(self.path).path == "/api/campaign/world":
-                through = parse_qs(urlsplit(self.path).query).get("through", [""])[0]
+                filters = parse_qs(urlsplit(self.path).query)
+                preview = filters.get("preview", [""])[0]
+                if preview:
+                    if self.operator_required(role):
+                        self.respond(HTTPStatus.OK, self.server.campaign.preview(require_id(preview)))
+                    return
+                through = filters.get("through", [""])[0]
                 if through and not re.fullmatch(r"[1-9][0-9]{0,3}", through):
                     raise PackageError("Choose a numbered session.")
                 self.respond(HTTPStatus.OK, self.server.campaign.world(int(through) if through else None))

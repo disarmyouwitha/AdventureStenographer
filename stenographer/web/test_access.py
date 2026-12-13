@@ -128,6 +128,10 @@ class AccessTests(unittest.TestCase):
                 data = json.loads(request("GET", "/api/library", "member")[1])
                 self.assertFalse(data["operator_enabled"])
                 self.assertEqual(request("GET", "/api/jobs", "member")[0], 403)
+                self.assertEqual(request("GET", "/api/campaign/world", "member")[0], 200)
+                preview = f"/api/campaign/world?preview={ident}"
+                self.assertEqual(request("GET", preview, "member")[0], 403)
+                self.assertEqual(request("GET", preview, "game-master")[0], 404)
                 for path in ("/api/jobs", "/api/jobs/start", "/api/jobs/remove", audio_url):
                     self.assertEqual(request("POST", path, "member", {})[0], 403)
                 self.assertEqual(request("GET", "/api/jobs", "operator")[0], 200)

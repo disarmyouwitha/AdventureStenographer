@@ -141,11 +141,34 @@ dialog::backdrop { background: #20282066; }
 .analysis-content dd { margin: 0 0 .45rem 1rem; }
 .analysis-content a { text-decoration: underline; }
 
-#review-content textarea { display: block; width: 100%; margin-top: 8px; resize: vertical; }
+#review-content textarea { display: block; width: 100%; border: 1px solid #adb3a6; border-radius: 6px; padding: 8px; color: inherit; resize: vertical; }
+.campaign-categories { margin: 8px 0; }
+.campaign-categories button[aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent); }
+.review-comparison { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fffefa; }
+.review-comparison table { width: 100%; border-collapse: collapse; text-align: left; }
+.review-comparison :is(th, td) { padding: 10px; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.review-comparison tbody tr:last-child > * { border-bottom: 0; }
+.review-comparison thead { color: var(--accent-dark); background: var(--soft); }
+.review-comparison th[scope="row"] { width: 21%; }
+.review-comparison th[scope="row"] .muted { font-size: .85rem; font-weight: 400; }
+.review-comparison td:nth-last-child(2) { width: 28%; }
+.review-comparison input[type="checkbox"] { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.review-comparison details { margin-top: 8px; }
+.comparison-sources { margin-top: 6px; font-size: .86rem; }
+.finding-support { display: inline-block; width: fit-content; margin-top: 4px; padding: 2px 7px; border-radius: 5px; background: var(--soft); color: var(--accent-dark); font-size: .82rem; }
+.finding-support:is([data-support="unresolved"], [data-support="speculative"], [data-support="inferred"]) { background: #f3e9d7; color: #6a4c22; }
 .world-filters { margin-bottom: 16px; }
+#world-search { flex: 1 1 14rem; }
+#world-categories { margin-bottom: 14px; }
 #world-records summary { cursor: pointer; font-weight: 650; }
+#world-records summary .muted { display: inline; margin-left: 8px; font-size: .84rem; font-weight: 400; }
 #world-records p { margin-top: 7px; }
 .review-edit { display: grid; gap: 5px; }
 .world-connections, .world-history { margin-bottom: 12px; }
 .world-connection { min-height: 36px; }
+.world-connection-heading { justify-content: space-between; }
+@media (max-width: 500px) {
+  .review-comparison :is(th, td) { padding: 7px 5px; }
+  .review-comparison td:nth-last-child(2) { width: 22%; }
+}
 #world-history-content details { margin-top: 8px; }

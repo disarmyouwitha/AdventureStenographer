@@ -20,29 +20,33 @@ def campaign_memory(db, before=None):
         query += " AND session_number < %s"
         args = (before,)
     rows = db.execute(query + " ORDER BY session_number, session_id", args).fetchall()
-    entities, statements, history = {}, {}, []
-    for row in rows:
-        for operation in json.loads(row["decisions"]):
-            ident = operation["id"]
-            history.append(operation)
-            match operation["op"]:
-                case "add_entity":
-                    entities[ident] = operation
-                case "add_alias":
-                    entity = entities[operation["entity_id"]]
-                    entities[entity["id"]] = entity | {
-                        "aliases": list(dict.fromkeys([*entity["aliases"], operation["alias"]]))
-                    }
-                case "add" | "correct":
-                    if operation["op"] == "correct":
-                        statements.pop(operation["supersedes"])
-                    statements[ident] = operation
-                case "retract":
-                    statements.pop(operation["supersedes"])
+    history = [operation for row in rows for operation in json.loads(row["decisions"])]
+    entities, statements = project_world(history)
     # Hash immutable persisted decisions, including approved sessions with zero changes.
     version = sha256(encoded(rows).encode()).hexdigest() if rows else None
-    return {"version": version, "entities": list(entities.values()), "statements": list(statements.values()),
+    return {"version": version, "entities": entities, "statements": statements,
             "history": history}
+
+
+def project_world(operations):
+    entities, statements = {}, {}
+    for operation in operations:
+        ident = operation["id"]
+        match operation["op"]:
+            case "add_entity":
+                entities[ident] = operation
+            case "add_alias":
+                entity = entities[operation["entity_id"]]
+                entities[entity["id"]] = entity | {
+                    "aliases": list(dict.fromkeys([*entity["aliases"], operation["alias"]]))
+                }
+            case "add" | "correct":
+                if operation["op"] == "correct":
+                    statements.pop(operation["supersedes"])
+                statements[ident] = operation
+            case "retract":
+                statements.pop(operation["supersedes"])
+    return list(entities.values()), list(statements.values())
 
 
 class Campaign:
@@ -161,3 +165,20 @@ class Campaign:
     def world(self, through=None):
         with closing(self.library.connect()) as db:
             return campaign_memory(db, None if through is None else through + 1)
+
+    def preview(self, ident):
+        with closing(self.library.connect()) as db:
+            row = db.execute("""SELECT r.proposal, r.session_number FROM campaign_reviews r
+                JOIN sessions s ON s.id=r.session_id AND s.run_id=r.run_id
+                WHERE r.session_id=%s AND r.reviewed_at IS NULL""", (ident,)).fetchone()
+            if row is None:
+                raise Missing("No pending proposal for this session.")
+            memory = campaign_memory(db, row["session_number"])
+        proposal = json.loads(row["proposal"])
+        if proposal["base_memory_version"] != memory["version"]:
+            raise Conflict("The campaign changed after this proposal was created.")
+        operations = proposal["operations"]
+        entities, statements = project_world([*memory["history"], *operations])
+        return memory | {"entities": entities, "statements": statements,
+                         "preview": {"session_id": ident, "session_number": row["session_number"],
+                                     "changed_ids": [op.get("entity_id", op["id"]) for op in operations]}}
