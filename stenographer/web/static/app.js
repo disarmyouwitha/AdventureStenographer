@@ -708,11 +708,12 @@ async function showReview(id) {
     scroll.setAttribute("aria-label", "Campaign change comparison");
     const table = document.createElement("table");
     const headers = table.createTHead().insertRow();
-    const columns = result.applied ? ["Record", "Previous", "Applied"] : ["Include", "Record", "Current", "Proposed"];
+    const columns = result.applied ? ["Record", "Previous", "Applied"] : ["", "Record", "Current", "Proposed"];
     for (const column of columns) {
       const header = document.createElement("th");
       header.scope = "col";
-      header.textContent = column;
+      if (column) header.textContent = column;
+      else header.setAttribute("aria-label", "Include");
       headers.append(header);
     }
     const body = table.createTBody();
