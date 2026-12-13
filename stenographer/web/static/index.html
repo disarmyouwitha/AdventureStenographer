@@ -94,10 +94,19 @@
               <select id="world-category"><option value="">All records</option></select>
             </label>
           </div>
-          <p id="world-match-count" class="muted" role="status"></p>
+          <div class="toolbar world-explorer-bar">
+            <p id="world-match-count" class="muted" role="status"></p>
+            <div class="toolbar world-view-modes" role="group" aria-label="Explorer view">
+              <button class="secondary" type="button" data-world-mode="records" aria-pressed="true">Records</button>
+              <button class="secondary" type="button" data-world-mode="connections" aria-pressed="false">Connections</button>
+            </div>
+          </div>
           <div class="world-explorer-layout">
             <div id="world-records" role="group" aria-label="Matching World records"></div>
-            <section id="world-detail" class="card world-detail" aria-label="Selected World record" hidden></section>
+            <div class="world-inspector">
+              <section id="world-graph" class="card" aria-label="Connection graph" hidden></section>
+              <section id="world-detail" class="card world-detail" aria-label="Selected World record" hidden></section>
+            </div>
           </div>
         </div>
         <details id="world-history" class="card world-history" hidden>

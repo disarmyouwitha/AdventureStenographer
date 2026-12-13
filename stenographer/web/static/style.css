@@ -161,8 +161,13 @@ dialog::backdrop { background: #20282066; }
 .world-explorer-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr); gap: 14px; }
 .world-explorer-controls label { display: grid; gap: 5px; color: var(--muted); font-size: .9rem; }
 .world-explorer-controls :is(input, select) { font-size: 1rem; }
-#world-match-count { margin-block: 12px 4px; font-size: .9rem; }
+#world-explorer { container-type: inline-size; }
+.world-explorer-bar { justify-content: space-between; margin-block: 12px 8px; }
+#world-match-count { font-size: .9rem; }
+.world-view-modes { gap: 4px; }
+.world-view-modes button[aria-pressed="true"] { color: white; background: var(--accent); border-color: var(--accent); }
 .world-explorer-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; margin-bottom: 18px; }
+.world-inspector { display: grid; gap: 12px; min-width: 0; }
 #world-records { display: grid; align-content: start; gap: 6px; max-height: min(65vh, 42rem); overflow: auto; padding: 4px; }
 .world-record { min-width: 0; min-height: 44px; text-align: left; overflow-wrap: anywhere; }
 .world-record .muted { margin-top: 3px; font-size: .8rem; font-weight: 400; }
@@ -175,8 +180,51 @@ dialog::backdrop { background: #20282066; }
 .world-evidence blockquote { border-inline-start: 2px solid var(--line); padding-inline-start: 10px; margin: 5px 0 0; }
 .world-related { display: flex; flex-wrap: wrap; gap: 8px; }
 .world-connection { flex-basis: 100%; display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+#world-graph { padding: clamp(10px, 2vw, 18px); }
+.world-graph-heading { justify-content: space-between; }
+.world-graph-heading h2 { overflow-wrap: anywhere; }
+.world-graph-frame {
+  position: relative;
+  min-height: 228px;
+  background: radial-gradient(circle, #cdd9cc 1px, transparent 1.5px) 0 0 / 14px 14px, #f2f5ed;
+  border-radius: 7px;
+}
+.world-graph-frame[data-rows="3"] { min-height: 300px; }
+.world-graph-frame[data-rows="4"] { min-height: 400px; }
+.world-graph-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.world-graph-frame path { fill: none; stroke: #687c6c; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.world-graph-frame path.proposed { stroke-dasharray: 4 3; }
+.world-graph-node {
+  position: absolute;
+  left: var(--node-x, 50%);
+  top: var(--node-y, 50%);
+  transform: translate(-50%, -50%);
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  width: 28%;
+  min-height: 62px;
+  padding: 5px;
+  font-size: .83rem;
+  line-height: 1.22;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.world-graph-node strong, .world-graph-node .muted {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.world-graph-node .muted { font-size: .75rem; font-weight: 400; }
+.world-graph-center { background: var(--accent); color: white; border-radius: 7px; font-weight: 700; }
+.world-graph-center .muted { color: #e6ece2; }
 .review-edit { display: grid; gap: 5px; }
 .world-history { margin-bottom: 12px; }
+@container (max-width: 585px) {
+  .world-explorer-layout:has(#world-graph:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .world-explorer-layout:has(#world-graph:not([hidden])) #world-records { max-height: 24vh; }
+}
 @media (max-width: 650px) {
   .world-explorer-layout { grid-template-columns: minmax(0, 1fr); }
   #world-records { max-height: 27vh; }
