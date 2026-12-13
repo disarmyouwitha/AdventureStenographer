@@ -522,6 +522,13 @@ class LocalLibraryTests(unittest.TestCase):
                                            "segment_id": session["segments"][0]["id"]}]})
         first, second = sessions
         self.server.analysis = Analysis(self.root / "analyses")
+        self.server.analysis.root.mkdir()
+        (self.server.analysis.root / "enabled.json").write_text('{"at":"2000-01-01T00:00:00+00:00"}')
+        job_id = str(uuid4())
+        with closing(self.library.connect()) as db, db:
+            db.execute("""INSERT INTO jobs (id, filename, size, profile, status, message, created_at, updated_at,
+                       run_id, session_id) VALUES (%s, 'Session 2.wav', 1, 'gpu', 'completed', 'Saved', '', '', %s, %s)""",
+                       (job_id, second["run_id"], second["id"]))
         self.server.investigation_token = "synthetic-investigation-token"
         auth = {"Authorization": "Bearer " + self.server.investigation_token}
         worker = "/api/investigation-worker"
@@ -541,6 +548,14 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", stage, first | {"proposal": proposal}, **auth), (200, {"status": "review"}))
         self.assertEqual(self.api("POST", stage, first | {"proposal": proposal}, **auth)[0], 200)
         self.assertEqual(self.api("GET", "/api/campaign/reviews")[1]["reviews"][0]["id"], first["id"])
+        queue = "/api/jobs"
+        blocker = {"id": first["id"], "session_number": 1, "review_ready": True}
+        self.assertEqual(self.api("GET", queue)[1]["jobs"][0]["analysis_blocker"], blocker)
+        self.assertEqual(self.api("POST", queue + "/remove", {"id": job_id, "status": "completed"})[0], 200)
+        rows = self.api("GET", queue)[1]
+        self.assertEqual(rows["jobs"], [])
+        self.assertEqual([row["analysis"] for row in rows["analyses"]], ["review", "blocked"])
+        self.assertEqual(rows["analyses"][1]["analysis_blocker"], blocker)
         self.assertEqual(self.api("GET", world)[1]["entities"], [])
         preview_url = world + "?preview=" + first["id"]
         preview = self.api("GET", preview_url)[1]
@@ -558,6 +573,15 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("GET", preview_url)[0], 404)
         self.assertEqual(self.api("POST", apply, first | {"operations": reviewed})[0], 200)
         self.assertEqual(self.api("POST", apply, first | {"operations": [entity]})[0], 409)
+        self.assertEqual(self.api("GET", queue)[1]["analyses"][0]["analysis"], "queued")
+        run_dir = self.server.analysis.directory(second)
+        run_dir.mkdir(parents=True)
+        progress = {"started_at": "2026-12-12T20:00:00+00:00", "activity": "tool_finished",
+                    "activity_at": "2026-12-12T20:00:15+00:00"}
+        (run_dir / "status.json").write_text(json.dumps(progress | {"status": "analyzing", "attempts": 1}))
+        row = self.api("GET", queue)[1]["analyses"][0]
+        self.assertEqual(row["analysis"], "analyzing")
+        self.assertEqual(row["analysis_progress"], progress)
         memory = self.api("POST", worker + "/source", second, **auth)[1]["memory"]
         self.assertEqual([r["name"] for r in memory["entities"]], ["Corrected name"])
         self.assertTrue(memory["version"])
@@ -567,6 +591,7 @@ class LocalLibraryTests(unittest.TestCase):
         self.assertEqual(self.api("POST", stage, second | {"proposal": follow_up}, **auth)[0], 400)
         follow_up["base_memory_version"] = memory["version"]
         self.assertEqual(self.api("POST", stage, second | {"proposal": follow_up}, **auth)[0], 200)
+        self.assertEqual(self.api("GET", queue)[1]["analyses"][0]["analysis"], "review")
         preview = self.api("GET", world + "?preview=" + second["id"])[1]
         self.assertEqual(preview["statements"], [update])
         self.assertEqual(preview["history"], reviewed)

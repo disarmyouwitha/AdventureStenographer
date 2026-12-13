@@ -228,21 +228,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/jobs":
                 if not self.operator_required(role):
                     return
-                jobs = self.server.jobs.list()
-                sessions = {(s["id"], s["run_id"]): s for s in self.server.library.sessions()}
-                other = []
-                for job in jobs:
-                    session = sessions.pop((job["session_id"], job["run_id"]), None)
-                    pending = job.pop("pending_title")
-                    override = session["title_override"] if session else pending
-                    job.update(self.server.library.session_metadata(Path(job["filename"]).stem, override))
-                    if self.server.analysis and job["status"] == "completed" and session:
-                        job["analysis"] = self.server.analysis.summary(session, automatic=True)
-                if self.server.analysis:
-                    other = [s | {"analysis": self.server.analysis.summary(s)} for s in sessions.values()
-                             if self.server.analysis.tracked(s)]
-                self.respond(HTTPStatus.OK, {"jobs": [job for job in jobs if job["status"] != "dismissed"], "analyses": other,
-                                            "analysis_paused": bool(self.server.analysis and self.server.analysis.paused)})
+                self.respond(HTTPStatus.OK, self.queue())
                 return
             if self.path == "/api/campaign/reviews":
                 if self.operator_required(role):
@@ -308,6 +294,62 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
         except (DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
+
+    def queue(self):
+        analysis = self.server.analysis
+        library = self.server.library
+        sessions = {(s["id"], s["run_id"]): s for s in library.sessions()}
+        states = self.server.campaign.review_states() if analysis else {}
+        first_unreviewed = min((session for key, session in sessions.items()
+                                if session["session_number"] and states.get(key) != "approved"),
+                               key=lambda session: session["session_number"], default=None)
+
+        def summary(key, session, automatic):
+            phase = analysis.summary(session, automatic=automatic)
+            if states.get(key) == "review":
+                return {"analysis": "review"}
+            if phase in {"analyzing", "validating"}:
+                return {"analysis": phase, "analysis_progress": analysis.progress(session)}
+            if phase == "completed" and not states.get(key) and (analysis.directory(session) / "review-result").is_dir():
+                phase = "staging"
+            number = session["session_number"]
+            if phase in {"queued", "retrying", "staging"} and number and first_unreviewed and first_unreviewed["session_number"] < number:
+                blocker = first_unreviewed
+                return {"analysis": "blocked", "analysis_blocker": {
+                    "id": blocker["id"], "session_number": blocker["session_number"],
+                    "review_ready": states.get((blocker["id"], blocker["run_id"])) == "review",
+                }}
+            return {"analysis": phase}
+
+        jobs, other = [], []
+        completed, attached = set(), set()
+        for job in self.server.jobs.list():
+            key = job["session_id"], job["run_id"]
+            if job["status"] in {"completed", "dismissed"}:
+                completed.add(key)
+            if job["status"] == "dismissed":
+                continue
+            session = sessions.get(key)
+            pending = job.pop("pending_title")
+            override = session["title_override"] if session else pending
+            job.update(library.session_metadata(Path(job["filename"]).stem, override))
+            if analysis and session and job["status"] == "completed" and key not in attached:
+                job.update(summary(key, session, True))
+                attached.add(key)
+            jobs.append(job)
+        if analysis:
+            for key, session in sessions.items():
+                if key in attached or states.get(key) == "approved":
+                    continue
+                automatic = key in completed and bool(session["session_number"])
+                if key in completed and not automatic:
+                    continue
+                tracked = analysis.tracked(session)
+                if not (key in states or tracked or (automatic and analysis.automatic_candidate(session))):
+                    continue
+                other.append(session | summary(key, session, automatic))
+            other.sort(key=lambda session: (session["session_number"] or float("inf"), session["id"]))
+        return {"jobs": jobs, "analyses": other, "analysis_paused": bool(analysis and analysis.paused)}
 
     def analysis_session(self, session_id):
         ident = require_id(session_id)

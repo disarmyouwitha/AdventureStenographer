@@ -39,6 +39,15 @@ class Analysis:
             return False
         return any((folder / name).exists() for name in ("requested", "status.json", "result"))
 
+    def automatic_candidate(self, session):
+        cutoff = status(self.root / "enabled.json").get("at")
+        return bool(cutoff and datetime.fromisoformat(session["imported_at"]) >= datetime.fromisoformat(cutoff))
+
+    def progress(self, session):
+        current = status(self.directory(session) / "status.json")
+        return {"started_at": current.get("started_at") or current.get("at"),
+                "activity": current.get("activity"), "activity_at": current.get("activity_at")}
+
     def summary(self, session, *, automatic=False):
         try:
             folder = self.directory(session)
@@ -57,8 +66,7 @@ class Analysis:
             if current["status"] == "failed" and current["attempts"] < 2:
                 return "retrying"
             return "analyzing" if current["status"] == "running" else current["status"]
-        cutoff = status(self.root / "enabled.json").get("at")
-        if automatic and cutoff and datetime.fromisoformat(session["imported_at"]) >= datetime.fromisoformat(cutoff):
+        if automatic and self.automatic_candidate(session):
             return "queued"
         return "available"
 

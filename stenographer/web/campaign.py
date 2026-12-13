@@ -125,6 +125,11 @@ class Campaign:
                 FROM campaign_reviews r JOIN sessions s ON s.id=r.session_id AND s.run_id=r.run_id
                 WHERE r.reviewed_at IS NULL ORDER BY r.session_number, r.session_id"""))
 
+    def review_states(self):
+        with closing(self.library.connect()) as db:
+            return {(row["session_id"], row["run_id"]): "approved" if row["reviewed_at"] else "review"
+                    for row in db.execute("SELECT session_id, run_id, reviewed_at FROM campaign_reviews")}
+
     def review(self, ident, run_id):
         with closing(self.library.connect()) as db:
             row = self._row(db, ident, run_id)

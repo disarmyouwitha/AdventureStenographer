@@ -5,12 +5,21 @@ from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
 
-from .__main__ import eligible, now, process, status, write_json
+from .__main__ import codex_activity, eligible, now, process, status, write_json
 from .changes import verify_changes
 from .state import Analysis
 
 
 class InvestigationTests(unittest.TestCase):
+    def test_codex_progress_exposes_event_kinds_without_private_content(self):
+        self.assertEqual(codex_activity(b'{"type":"turn.started"}'), "started")
+        self.assertEqual(codex_activity(b'{"type":"item.completed","item":{"type":"command_execution",'
+                                        b'"aggregated_output":"private transcript"}}'), "tool_finished")
+        self.assertEqual(codex_activity(b'{"type":"item.completed","item":{"type":"file_change"}}'), "files_updated")
+        self.assertIsNone(codex_activity(b'{"type":"item.completed","item":{"type":"reasoning"}}'))
+        self.assertIsNone(codex_activity(b'[]'))
+        self.assertIsNone(codex_activity(b'not JSON'))
+
     def setUp(self):
         time = now()
         self.item = {"id": str(uuid4()), "run_id": str(uuid4()), "imported_at": time.isoformat()}

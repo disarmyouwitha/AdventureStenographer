@@ -411,6 +411,8 @@ const analysisStates = {
   paused: "Codex analysis paused",
   analyzing: "Codex analyzing",
   validating: "Checking analysis files",
+  staging: "Preparing review",
+  review: "Ready for review",
   retrying: "Analysis failed · retry scheduled",
   failed: "Analysis failed",
   completed: "Analysis ready",
@@ -1497,8 +1499,44 @@ byId("audio-form").addEventListener("submit", async (event) => {
   }
 });
 
+const codexActivities = {
+  started: "Codex started",
+  tool_started: "Codex started a workspace command",
+  tool_finished: "Codex finished a workspace command",
+  files_updated: "Codex updated workspace files",
+  update: "Codex posted an update",
+  finished: "Codex finished its turn",
+};
+
+function queueAnalysisStatus(job) {
+  return job.analysis_blocker ? `Waiting for Session ${job.analysis_blocker.session_number} review` : analysisStates[job.analysis];
+}
+
+function queueAnalysisProgress(row, job) {
+  const progress = job.analysis_progress;
+  if (!progress?.started_at) return row;
+  const elapsed = document.createElement("time");
+  elapsed.dataset.analysisSince = progress.started_at;
+  const format = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit", second: "2-digit"});
+  const activity = codexActivities[progress.activity];
+  const detail = empty("");
+  detail.append("Elapsed ", elapsed, " · ", activity && progress.activity_at
+    ? `Last activity ${format.format(new Date(progress.activity_at))} · ${activity}` : "Waiting for Codex activity");
+  row.firstElementChild.append(detail);
+  return row;
+}
+
+function updateQueueElapsed() {
+  for (const elapsed of document.querySelectorAll("#job-list [data-analysis-since]")) {
+    const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(elapsed.dataset.analysisSince)) / 1000));
+    const value = timestamp(seconds * 1000);
+    elapsed.textContent = value;
+    elapsed.dateTime = `PT${seconds}S`;
+  }
+}
+
 function renderJobs() {
-  const activeStages = ["queued", "analyzing", "validating", "retrying"];
+  const activeStages = ["queued", "blocked", "analyzing", "validating", "staging", "retrying"];
   const active = state.jobs.filter((job) => ["uploading", "compressing", "waiting", "queued", "processing"].includes(job.status)
     || activeStages.includes(job.analysis)).length
     + state.analyses.filter((session) => activeStages.includes(session.analysis)).length;
@@ -1512,7 +1550,7 @@ function renderJobs() {
       }));
     } else if (job.status === "completed" && state.sessions.some((session) => session.id === job.session_id && session.run_id === job.run_id)) {
       controls.push(sessionLink(job.session_id, "Open transcript"));
-      if (job.analysis) controls.push(...analysisActions(job.session_id, job.run_id, job.analysis));
+      if (job.analysis) controls.push(...analysisActions(job.session_id, job.run_id, job));
     } else if (job.status === "failed") {
       controls.push(action(job.run_id ? "Save transcript" : "Retry", async () => {
         await post("/api/jobs/retry", { id: job.id });
@@ -1543,17 +1581,26 @@ function renderJobs() {
     }
     const message = job.status === "compressing" && state.compressionFormat
       ? `Converting to ${state.compressionFormat}` : job.message;
-    return record(sessionHeading(job, job.filename),
-      [message, analysisStates[job.analysis], job.warning, job.session_number ? job.filename : ""].filter(Boolean).join(" · "), ...controls);
+    const caption = [message, queueAnalysisStatus(job), job.warning, job.session_number ? job.filename : ""]
+      .filter(Boolean).join(" · ");
+    return queueAnalysisProgress(record(sessionHeading(job, job.filename), caption, ...controls), job);
   });
   for (const session of state.analyses) {
-    records.push(record(session.title, analysisStates[session.analysis],
-      sessionLink(session.id, "Open transcript"), ...analysisActions(session.id, session.run_id, session.analysis)));
+    const title = `${sessionHeading(session, session.title)} · Analysis`;
+    records.push(queueAnalysisProgress(record(title, queueAnalysisStatus(session),
+      sessionLink(session.id, "Open transcript"), ...analysisActions(session.id, session.run_id, session)), session));
   }
   byId("job-list").replaceChildren(...(records.length ? records : [empty("No jobs yet.")]));
+  updateQueueElapsed();
 }
 
-function analysisActions(id, runId, status) {
+function analysisActions(id, runId, job) {
+  const status = job.analysis;
+  if (status === "review") return [reviewLink(id, "Open review")];
+  if (job.analysis_blocker?.review_ready) {
+    const {id: blocker, session_number: number} = job.analysis_blocker;
+    return [reviewLink(blocker, `Review Session ${number}`)];
+  }
   if (["available", "failed"].includes(status)) {
     return [action(status === "failed" ? "Retry analysis" : "Run analysis", async () => {
       await requestAnalysis(id, runId);
@@ -1566,6 +1613,7 @@ function analysisActions(id, runId, status) {
 let checkingJobs = false;
 async function refreshJobs() {
   if (!state.operatorEnabled) return;
+  updateQueueElapsed();
   if (checkingJobs) return;
   checkingJobs = true;
   try {
