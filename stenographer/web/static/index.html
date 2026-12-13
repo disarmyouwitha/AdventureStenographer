@@ -76,7 +76,10 @@
         <div id="review-content" class="records"></div>
       </section>
       <section id="world-view" aria-labelledby="world-title" hidden>
-        <div class="page-heading"><h1 id="world-title">World</h1></div>
+        <div class="page-heading toolbar library-heading">
+          <h1 id="world-title">World</h1>
+          <a class="secondary action" href="#world-timeline">Campaign timeline</a>
+        </div>
         <div id="world-source-controls" class="toolbar world-filters" hidden>
           <label for="world-source">World view</label>
           <select id="world-source"><option value="">Approved World</option></select>
@@ -115,6 +118,31 @@
           <summary>Approved changes by session</summary>
           <div id="world-history-content"></div>
         </details>
+      </section>
+      <section id="world-timeline-view" aria-labelledby="world-timeline-title" hidden>
+        <div class="page-heading">
+          <a href="#world">World</a>
+          <h1 id="world-timeline-title">Campaign timeline</h1>
+          <p>Approved events by the session that recorded them. Recaps and flashbacks appear where they were discussed.</p>
+        </div>
+        <div id="timeline-controls" class="timeline-controls" hidden>
+          <label for="timeline-search">Find an event
+            <input id="timeline-search" type="search" placeholder="Search events or participants">
+          </label>
+          <label for="timeline-type">Event type
+            <select id="timeline-type"><option value="">All event types</option></select>
+          </label>
+          <div class="toolbar world-view-modes" role="group" aria-label="Timeline view">
+            <button class="secondary" type="button" data-timeline-mode="session" aria-pressed="true">By session</button>
+            <button class="secondary" type="button" data-timeline-mode="type" aria-pressed="false">By event type</button>
+          </div>
+        </div>
+        <p id="timeline-status" class="muted" role="status"></p>
+        <section id="timeline-overview" class="card" aria-labelledby="timeline-overview-title" hidden>
+          <h2 id="timeline-overview-title">Events across sessions</h2>
+          <div id="timeline-bars"></div>
+        </section>
+        <div id="timeline-groups"></div>
       </section>
       <section id="transcript-view" aria-labelledby="transcript-title" hidden>
         <div class="page-heading">

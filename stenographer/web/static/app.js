@@ -206,7 +206,7 @@ function showView(view) {
 
 function setView(view) {
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "world"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "world", "world-timeline"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
 }
@@ -314,6 +314,8 @@ function navigate() {
     const line = params.get("line");
     const citation = line ? { line, run: params.get("run"), seek: params.get("seek") === "1" } : null;
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
+  } else if (route === "world-timeline") {
+    showTimeline();
   } else if (!route || route === "world" || route.startsWith("world&")) {
     showWorld(state.operatorEnabled ? params.get("preview") : null);
   } else if (route === "queue" && state.operatorEnabled) {
@@ -931,7 +933,7 @@ function worldIndex(model) {
   return { records, names, changed: new Set(preview?.changed_ids) };
 }
 
-function worldEvidence(entry, parent) {
+function worldEvidence(entry, parent, cache = worldSources) {
   const details = document.createElement("details");
   const heading = document.createElement("summary");
   const count = entry.evidence.length;
@@ -948,7 +950,6 @@ function worldEvidence(entry, parent) {
     return {cite, link, row, label};
   });
   details.append(heading, links);
-  const cache = worldSources;
   details.addEventListener("toggle", () => {
     if (!details.open) return;
     for (const {cite, link, row, label} of citations) {
@@ -1417,6 +1418,143 @@ for (const button of worldModeButtons) {
     } else {
       renderWorldGraph();
     }
+  });
+}
+
+let timelineEvents = [];
+let timelineSources = new Map();
+let timelineMode = "session";
+
+function timelineTypeLabel(type) {
+  const label = type.replaceAll("_", " ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function timelineEventCard({entry, number, people}) {
+  const card = document.createElement("article");
+  card.className = "timeline-event";
+  const meta = document.createElement("div");
+  meta.className = "toolbar";
+  meta.append(empty(`${number ? `Session ${number}` : "Session unknown"} · ${timelineTypeLabel(entry.event_type)}`),
+    findingSupport(entry.support));
+  const description = document.createElement("p");
+  description.textContent = entry.text;
+  card.append(meta, description);
+  if (people.length) card.append(empty(people.join(" · ")));
+  worldEvidence(entry, card, timelineSources);
+  return card;
+}
+
+function renderTimeline() {
+  const term = byId("timeline-search").value.trim().toLowerCase();
+  const type = byId("timeline-type").value;
+  const events = timelineEvents.filter(row => (!type || row.entry.event_type === type) && row.search.includes(term));
+  byId("timeline-status").textContent = events.length
+    ? `${events.length} ${events.length === 1 ? "event" : "events"}`
+    : "No matching events.";
+  const sessions = new Map();
+  const types = new Map();
+  for (const event of events) {
+    if (!sessions.has(event.number)) sessions.set(event.number, []);
+    if (!types.has(event.entry.event_type)) types.set(event.entry.event_type, []);
+    sessions.get(event.number).push(event);
+    types.get(event.entry.event_type).push(event);
+  }
+  const groups = timelineMode === "session" ? sessions :
+    new Map([...types].sort(([left], [right]) => left.localeCompare(right)));
+  const groupList = byId("timeline-groups");
+  const bars = byId("timeline-bars");
+  groupList.replaceChildren();
+  bars.replaceChildren();
+  byId("timeline-overview").hidden = timelineMode !== "session" || !sessions.size;
+  const highest = Math.max(1, ...Array.from(sessions.values(), events => events.length));
+
+  for (const [key, members] of groups) {
+    const group = document.createElement("details");
+    group.className = "timeline-group card";
+    const heading = document.createElement("summary");
+    const label = timelineMode === "session" ? (key ? `Session ${key}` : "Session unknown") : timelineTypeLabel(key);
+    const title = document.createElement("strong");
+    title.textContent = label;
+    heading.append(title, empty(`${members.length} ${members.length === 1 ? "event" : "events"}`));
+    if (timelineMode === "session" && members[0].title) heading.append(empty(members[0].title));
+    const content = document.createElement("div");
+    content.className = "timeline-event-list";
+    function populate() {
+      if (!content.childElementCount) content.append(...members.map(timelineEventCard));
+    }
+    group.append(heading, content);
+    group.addEventListener("toggle", () => { if (group.open) populate(); });
+    groupList.append(group);
+    if (groups.size === 1) {
+      populate();
+      group.open = true;
+    }
+    if (timelineMode === "session") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "timeline-bar";
+      button.setAttribute("aria-label", `${label}, ${members.length} ${members.length === 1 ? "event" : "events"}`);
+      const mark = document.createElement("span");
+      mark.setAttribute("aria-hidden", "true");
+      mark.style.height = `${members.length / highest * 100}%`;
+      const track = document.createElement("span");
+      track.className = "timeline-track";
+      track.append(mark);
+      button.append(track, key || "?");
+      button.addEventListener("click", () => {
+        populate();
+        group.open = true;
+        heading.focus({preventScroll: true});
+        group.scrollIntoView({block: "start"});
+      });
+      bars.append(button);
+    }
+  }
+}
+
+async function showTimeline() {
+  showView("world-timeline");
+  const sequence = sessionSequence;
+  byId("timeline-controls").hidden = true;
+  byId("timeline-overview").hidden = true;
+  byId("timeline-groups").replaceChildren();
+  byId("timeline-status").textContent = "Loading campaign events…";
+  try {
+    const model = await api("/api/campaign/world");
+    if (sequence !== sessionSequence) return;
+    const sessions = new Map(state.sessions.map(session => [session.id, session]));
+    const names = new Map(model.entities.map(entity => [entity.id, entity.name]));
+    timelineSources = new Map();
+    timelineEvents = model.statements.filter(entry => entry.type === "event").map(entry => {
+      const session = sessions.get(entry.evidence[0]?.session_id);
+      const number = model.provenance?.[entry.id]?.introduced_in_session ?? session?.session_number;
+      const people = [...new Set(entry.participants.map(participant => names.get(participant.entity_id)).filter(Boolean))];
+      return {entry, number, title: session?.session_title, people,
+        search: [entry.text, timelineTypeLabel(entry.event_type), ...people, number && `session ${number}`]
+          .join(" ").toLowerCase()};
+    }).sort((left, right) => (left.number ?? Infinity) - (right.number ?? Infinity));
+    const type = byId("timeline-type");
+    const selected = type.value;
+    const types = [...new Set(timelineEvents.map(({entry}) => entry.event_type))].sort();
+    type.replaceChildren(new Option("All event types", ""),
+      ...types.map(key => new Option(timelineTypeLabel(key), key)));
+    type.value = types.includes(selected) ? selected : "";
+    byId("timeline-controls").hidden = !timelineEvents.length;
+    renderTimeline();
+  } catch (error) {
+    if (sequence === sessionSequence) byId("timeline-status").textContent = error.message;
+  }
+}
+
+byId("timeline-search").addEventListener("input", renderTimeline);
+byId("timeline-type").addEventListener("change", renderTimeline);
+const timelineModeButtons = document.querySelectorAll("[data-timeline-mode]");
+for (const button of timelineModeButtons) {
+  button.addEventListener("click", () => {
+    timelineMode = button.dataset.timelineMode;
+    for (const mode of timelineModeButtons) mode.setAttribute("aria-pressed", String(mode === button));
+    renderTimeline();
   });
 }
 
