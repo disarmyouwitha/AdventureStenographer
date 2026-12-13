@@ -145,6 +145,7 @@ dialog::backdrop { background: #20282066; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 760px) {
   body { grid-template-columns: 1fr; }
+  body:has(> .sidebar) { align-content: start; }
   .sidebar { padding: 15px 18px; border-right: 0; border-bottom: 1px solid var(--line); }
   main { padding-top: 30px; }
 }
