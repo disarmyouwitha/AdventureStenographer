@@ -836,6 +836,7 @@ async function showReview(id) {
         approveAll.disabled = applySelected.disabled = true;
         try {
           await post("/api/campaign/review/apply", { id, run_id: transcript.run_id, operations: approved });
+          refreshJobs().catch(() => {});
           if (sequence === sessionSequence) await showReview(id);
         } finally {
           approveAll.disabled = applySelected.disabled = false;
@@ -1551,6 +1552,8 @@ function renderJobs() {
     || activeStages.includes(job.analysis)).length
     + state.analyses.filter((session) => activeStages.includes(session.analysis)).length;
   byId("queue-count").textContent = active ? String(active) : "";
+  const pendingReviews = [...state.jobs, ...state.analyses].filter((entry) => entry.analysis === "review").length;
+  byId("review-count").textContent = pendingReviews ? String(pendingReviews) : "";
   const records = state.jobs.map((job) => {
     const controls = [];
     if (job.status === "waiting") {
