@@ -303,6 +303,7 @@ async function openSession(id, citation, analysisView, query) {
 function navigate() {
   const route = location.hash.slice(1);
   const params = new URLSearchParams(route);
+  const [page] = route.split("&", 1);
   if (route === "library" || route.startsWith("library&")) {
     showLibrary(params.get("q") || "");
     return;
@@ -314,8 +315,8 @@ function navigate() {
     const line = params.get("line");
     const citation = line ? { line, run: params.get("run"), seek: params.get("seek") === "1" } : null;
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
-  } else if (route === "storybook" || route.startsWith("storybook&")) {
-    showStorybook(params.get("chapter"));
+  } else if (page === "storybook" || page === "storybook2") {
+    showStorybook(page, params.get("chapter"));
   } else if (route === "world-timeline") {
     showTimeline();
   } else if (!route || route === "world" || route.startsWith("world&")) {
@@ -1515,18 +1516,21 @@ function renderTimeline() {
   }
 }
 
-let storybookRequest;
+const storybookRequests = new Map();
+let renderedStorybook;
 
-function renderStorybook(story) {
+function renderStorybook(edition, story) {
   byId("storybook-book-title").textContent = story.title;
   byId("storybook-introduction").textContent = story.introduction;
   const links = byId("storybook-chapter-links");
   const chapters = byId("storybook-chapters");
+  links.replaceChildren();
+  chapters.replaceChildren();
   story.chapters.forEach((chapter, index) => {
     const number = index + 1;
     const entry = document.createElement("li");
     const link = document.createElement("a");
-    link.href = `#storybook&chapter=${number}`;
+    link.href = `#${edition}&chapter=${number}`;
     link.textContent = chapter.title;
     entry.append(link);
     links.append(entry);
@@ -1548,21 +1552,28 @@ function renderStorybook(story) {
   });
 }
 
-async function showStorybook(chapter) {
+async function showStorybook(edition, chapter) {
   showView("storybook");
   const sequence = sessionSequence;
+  const title = byId("storybook-title");
   const status = byId("storybook-status");
   const content = byId("storybook-content");
+  title.textContent = edition === "storybook2" ? "Storybook 2" : "Storybook";
+  content.hidden = renderedStorybook !== edition;
+  status.textContent = "";
   if (content.hidden) {
     status.textContent = "Opening the Storybook…";
-    storybookRequest ??= api("/api/storybook").catch(error => {
-      storybookRequest = undefined;
-      throw error;
-    });
+    if (!storybookRequests.has(edition)) {
+      storybookRequests.set(edition, api(`/api/${edition}`).catch(error => {
+        storybookRequests.delete(edition);
+        throw error;
+      }));
+    }
     try {
-      const story = await storybookRequest;
+      const story = await storybookRequests.get(edition);
       if (sequence !== sessionSequence) return;
-      renderStorybook(story);
+      renderStorybook(edition, story);
+      renderedStorybook = edition;
       content.hidden = false;
       status.textContent = "";
     } catch (error) {
@@ -1571,7 +1582,7 @@ async function showStorybook(chapter) {
     }
   }
 
-  const heading = (chapter && byId(`storybook-chapter-${chapter}`)) || byId("storybook-title");
+  const heading = (chapter && byId(`storybook-chapter-${chapter}`)) || title;
   heading.focus({preventScroll: true});
   heading.scrollIntoView({block: "start"});
 }

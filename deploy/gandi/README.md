@@ -22,7 +22,7 @@ The installed unit and drop-ins are authoritative for a running host. Use `syste
 
 ## Storybook
 
-Publish the player-facing story as `storybook.json` in the configured `--data-dir`. Use a UTF-8 JSON object with `title`, `introduction`, and a `chapters` array. Each chapter has a `title` and a `paragraphs` array of strings. Replace the file atomically when editing the story. The web app serves it to signed-in campaign members. Keep the campaign text out of Git.
+Publish the player-facing editions as `storybook.json` and `storybook2.json` in the configured `--data-dir`. Use a UTF-8 JSON object with `title`, `introduction`, and a `chapters` array. Each chapter has a `title` and a `paragraphs` array of strings. Replace the file atomically when editing the story. The web app serves it to signed-in campaign members. Keep the campaign text out of Git.
 
 ## Cleanroom session investigations
 

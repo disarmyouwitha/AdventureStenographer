@@ -102,6 +102,8 @@ class AccessTests(unittest.TestCase):
 
         story = {"title": "Synthetic private story", "introduction": "An opening.", "chapters": []}
         (root / "storybook.json").write_text(json.dumps(story), encoding="utf-8")
+        second_story = story | {"title": "Synthetic second story"}
+        (root / "storybook2.json").write_text(json.dumps(second_story), encoding="utf-8")
         token = "synthetic-worker-token-for-transcription"
         with LocalServer(0, library, token, public_origin="https://invite.test", data_dir=root, invite_only=True) as server:
             thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
@@ -122,15 +124,20 @@ class AccessTests(unittest.TestCase):
 
             try:
                 for actor, status in ((None, 401), ("public", 403), ("unknown", 403), ("MEMBER", 403)):
-                    for path in ("/", "/api/library", f"/api/sessions/{ident}", audio_url, "/api/world", "/api/storybook"):
+                    for path in ("/", "/api/library", f"/api/sessions/{ident}", audio_url, "/api/world",
+                                 "/api/storybook", "/api/storybook2"):
                         code, body = request("GET", path, actor)
                         self.assertEqual(code, status)
                         self.assertNotIn(b"Synthetic private excerpt", body)
                         self.assertNotIn(b"Synthetic private story", body)
+                        self.assertNotIn(b"Synthetic second story", body)
                 self.assertEqual(request("GET", audio_url, "member", Range="bytes=0-3"), (206, b"synt"))
                 status, body = request("GET", "/api/storybook", "member")
                 self.assertEqual(status, 200)
                 self.assertEqual(json.loads(body), story)
+                status, body = request("GET", "/api/storybook2", "member")
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), second_story)
                 data = json.loads(request("GET", "/api/library", "member")[1])
                 self.assertFalse(data["operator_enabled"])
                 self.assertEqual(request("GET", "/api/jobs", "member")[0], 403)
