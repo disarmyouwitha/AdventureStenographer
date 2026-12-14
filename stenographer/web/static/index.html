@@ -175,17 +175,19 @@
             <div id="archivist-transcript" role="region" aria-label="Conversation messages" tabindex="0"></div>
             <form id="archivist-form">
               <p id="archivist-status" class="muted" role="status"></p>
+              <label class="check"><input id="archivist-tools" type="checkbox"> Show tool calls</label>
               <label for="archivist-question">Ask about the campaign</label>
               <textarea id="archivist-question" maxlength="8000" rows="3" required></textarea>
               <div class="toolbar">
                 <label for="archivist-mode">Research mode</label>
-                <select id="archivist-mode">
+                <select id="archivist-mode" aria-describedby="archivist-mode-help">
                   <option value="instant">Instant</option>
                   <option value="agentic">Agentic</option>
                 </select>
                 <button id="archivist-send" class="primary" type="submit">Send</button>
                 <button id="archivist-stop" class="secondary" type="button" hidden>Stop</button>
               </div>
+              <p id="archivist-mode-help" class="muted">Searches the approved World for a quick answer.</p>
             </form>
           </div>
         </div>

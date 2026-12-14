@@ -3,6 +3,28 @@
 let archivistStream;
 let archivistChat;
 let archivistSubmitting = false;
+const archivistTools = byId("archivist-tools");
+try {
+  archivistTools.checked = localStorage.getItem("archivist-show-tools") === "true";
+} catch {
+  // Storage can be unavailable in private or restricted browser sessions.
+}
+archivistTools.addEventListener("change", () => {
+  for (const call of byId("archivist-transcript").querySelectorAll(".archivist-tool-call")) {
+    call.hidden = !archivistTools.checked;
+  }
+  try {
+    localStorage.setItem("archivist-show-tools", String(archivistTools.checked));
+  } catch {
+    // The toggle still works for this visit.
+  }
+});
+
+byId("archivist-mode").addEventListener("change", event => {
+  byId("archivist-mode-help").textContent = event.target.value === "agentic"
+    ? "Checks original transcripts and session analyses for deeper answers."
+    : "Searches the approved World for a quick answer.";
+});
 
 function closeArchivistStream() {
   archivistStream?.close();
@@ -53,6 +75,7 @@ function renderArchivist(chat) {
       heading.textContent = label;
       disclosure.append(heading, body);
       row.append(disclosure);
+      return disclosure;
     }
     if (message.summary) {
       const summary = document.createElement("p");
@@ -66,8 +89,10 @@ function renderArchivist(chat) {
         const output = document.createElement("pre");
         output.textContent = activity.command + (activity.output ? "\n\n" + activity.output : "");
         const result = Number.isInteger(activity.exit_code) ? ` · exit ${activity.exit_code}` : "";
-        detail(activity.id || activityIndex,
+        const call = detail(activity.id || activityIndex,
           activity.status === "running" ? "Research tool running" : "Research tool finished" + result, output);
+        call.className = "archivist-tool-call";
+        call.hidden = !archivistTools.checked;
       }
     }
     return row;
