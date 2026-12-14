@@ -20,6 +20,10 @@ Render the web unit with absolute paths and the dedicated service user. `@ROOT@`
 
 The installed unit and drop-ins are authoritative for a running host. Use `systemctl cat stenographer.service` privately to reconcile them before changing anything. Merge the desired settings into the installed configuration before replacing a template. Check the Nginx config before reloading. Bootstrap TLS with the HTTP template and Certbot's webroot at `/var/lib/stenographer-acme` when a certificate is needed.
 
+## Storybook
+
+Publish the player-facing story as `storybook.json` in the configured `--data-dir`. Use a UTF-8 JSON object with `title`, `introduction`, and a `chapters` array. Each chapter has a `title` and a `paragraphs` array of strings. Replace the file atomically when editing the story. The web app serves it to signed-in campaign members. Keep the campaign text out of Git.
+
 ## Cleanroom session investigations
 
 The worker calls only the app's loopback investigation API with a dedicated token. Render the investigation unit with a compatible release, Python runtime, standalone Codex package, service home, and token path. Authenticate Codex for the service account. The unit mounts the app and CLI read-only and gives the worker its own state directory. When a systemd override clears `BindReadOnlyPaths=`, redeclare the writable `BindPaths=` entry for the Codex login after that reset. Verify a synthetic run before enabling production analysis.

@@ -206,7 +206,7 @@ function showView(view) {
 
 function setView(view) {
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "world", "world-timeline"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "world", "world-timeline", "storybook"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
 }
@@ -314,6 +314,8 @@ function navigate() {
     const line = params.get("line");
     const citation = line ? { line, run: params.get("run"), seek: params.get("seek") === "1" } : null;
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
+  } else if (route === "storybook" || route.startsWith("storybook&")) {
+    showStorybook(params.get("chapter"));
   } else if (route === "world-timeline") {
     showTimeline();
   } else if (!route || route === "world" || route.startsWith("world&")) {
@@ -1511,6 +1513,67 @@ function renderTimeline() {
       bars.append(button);
     }
   }
+}
+
+let storybookRequest;
+
+function renderStorybook(story) {
+  byId("storybook-book-title").textContent = story.title;
+  byId("storybook-introduction").textContent = story.introduction;
+  const links = byId("storybook-chapter-links");
+  const chapters = byId("storybook-chapters");
+  story.chapters.forEach((chapter, index) => {
+    const number = index + 1;
+    const entry = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = `#storybook&chapter=${number}`;
+    link.textContent = chapter.title;
+    entry.append(link);
+    links.append(entry);
+
+    const section = document.createElement("section");
+    section.className = "storybook-chapter";
+    const heading = document.createElement("h3");
+    heading.id = `storybook-chapter-${number}`;
+    heading.tabIndex = -1;
+    heading.textContent = chapter.title;
+    section.setAttribute("aria-labelledby", heading.id);
+    section.append(heading);
+    for (const text of chapter.paragraphs) {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = text;
+      section.append(paragraph);
+    }
+    chapters.append(section);
+  });
+}
+
+async function showStorybook(chapter) {
+  showView("storybook");
+  const sequence = sessionSequence;
+  const status = byId("storybook-status");
+  const content = byId("storybook-content");
+  if (content.hidden) {
+    status.textContent = "Opening the Storybook…";
+    storybookRequest ??= api("/api/storybook").catch(error => {
+      storybookRequest = undefined;
+      throw error;
+    });
+    try {
+      const story = await storybookRequest;
+      if (sequence !== sessionSequence) return;
+      renderStorybook(story);
+      content.hidden = false;
+      status.textContent = "";
+    } catch (error) {
+      if (sequence === sessionSequence) status.textContent = error.message;
+      return;
+    }
+  }
+
+  const heading = (chapter && byId(`storybook-chapter-${chapter}`)) || byId("storybook-title");
+  heading.focus({preventScroll: true});
+  heading.scrollIntoView({block: "start"});
 }
 
 async function showTimeline() {

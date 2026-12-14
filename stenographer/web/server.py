@@ -59,7 +59,9 @@ class LocalServer(ThreadingHTTPServer):
             raise ValueError("Form sign-in requires invite-only HTTPS.")
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
-        self.jobs = Jobs(library, Path(data_dir).expanduser() / "audio-jobs", wav_mp3_kbps)
+        storage = Path(data_dir).expanduser()
+        self.storybook = storage / "storybook.json"
+        self.jobs = Jobs(library, storage / "audio-jobs", wav_mp3_kbps)
         self.membership = Membership(library) if invite_only else None
         self.signin = SignIn(password_file) if password_file else None
         self.worker_token = worker_token
@@ -200,6 +202,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in FILES:
                 filename, content_type = FILES[self.path]
                 self.send_data(HTTPStatus.OK, (APP / "static" / filename).read_bytes(), content_type)
+                return
+            if self.path == "/api/storybook":
+                try:
+                    story = self.server.storybook.read_bytes()
+                except FileNotFoundError:
+                    raise Missing("The Storybook is still being written.") from None
+                self.send_data(HTTPStatus.OK, story, "application/json; charset=utf-8")
                 return
             if self.path == "/api/library":
                 self.respond(HTTPStatus.OK, {

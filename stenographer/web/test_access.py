@@ -100,6 +100,8 @@ class AccessTests(unittest.TestCase):
         (audio_dir / "Synthetic.wav").write_bytes(audio)
         library.register_recording(digest, folder, "Synthetic.wav")
 
+        story = {"title": "Synthetic private story", "introduction": "An opening.", "chapters": []}
+        (root / "storybook.json").write_text(json.dumps(story), encoding="utf-8")
         token = "synthetic-worker-token-for-transcription"
         with LocalServer(0, library, token, public_origin="https://invite.test", data_dir=root, invite_only=True) as server:
             thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
@@ -120,11 +122,15 @@ class AccessTests(unittest.TestCase):
 
             try:
                 for actor, status in ((None, 401), ("public", 403), ("unknown", 403), ("MEMBER", 403)):
-                    for path in ("/", "/api/library", f"/api/sessions/{ident}", audio_url, "/api/world"):
+                    for path in ("/", "/api/library", f"/api/sessions/{ident}", audio_url, "/api/world", "/api/storybook"):
                         code, body = request("GET", path, actor)
                         self.assertEqual(code, status)
                         self.assertNotIn(b"Synthetic private excerpt", body)
+                        self.assertNotIn(b"Synthetic private story", body)
                 self.assertEqual(request("GET", audio_url, "member", Range="bytes=0-3"), (206, b"synt"))
+                status, body = request("GET", "/api/storybook", "member")
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body), story)
                 data = json.loads(request("GET", "/api/library", "member")[1])
                 self.assertFalse(data["operator_enabled"])
                 self.assertEqual(request("GET", "/api/jobs", "member")[0], 403)

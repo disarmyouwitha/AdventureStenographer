@@ -21,6 +21,7 @@
       <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
       <a id="review-link" href="#review" hidden>Review <span id="review-count"></span></a>
       <a href="#world">World</a>
+      <a href="#storybook">Storybook</a>
     </nav>
   </aside>
   <div class="workspace">
@@ -143,6 +144,22 @@
           <div id="timeline-bars"></div>
         </section>
         <div id="timeline-groups"></div>
+      </section>
+      <section id="storybook-view" aria-labelledby="storybook-title" hidden>
+        <div class="page-heading">
+          <h1 id="storybook-title" tabindex="-1">Storybook</h1>
+        </div>
+        <p id="storybook-status" class="muted" role="status"></p>
+        <div id="storybook-content" class="card storybook" hidden>
+          <header class="storybook-opening">
+            <h2 id="storybook-book-title"></h2>
+            <p id="storybook-introduction"></p>
+          </header>
+          <nav class="storybook-contents" aria-label="Chapters">
+            <ol id="storybook-chapter-links"></ol>
+          </nav>
+          <div id="storybook-chapters"></div>
+        </div>
       </section>
       <section id="transcript-view" aria-labelledby="transcript-title" hidden>
         <div class="page-heading">
