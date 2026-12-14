@@ -23,6 +23,8 @@ async function refreshLibrary() {
   const data = await api("/api/library");
   state.sessions = data.sessions;
   state.analysisEnabled = data.analysis_enabled;
+  state.archivistEnabled = data.archivist_enabled;
+  byId("archivist-link").hidden = !state.archivistEnabled;
   const bitrate = data.wav_mp3_kbps;
   byId("audio-file").accept = ".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" + (bitrate ? ",.w64" : "");
   state.compressionFormat = bitrate ? `${bitrate} kbps${bitrate === 48 ? " mono" : ""} MP3` : "";
@@ -205,8 +207,9 @@ function showView(view) {
 }
 
 function setView(view) {
+  if (state.view === "archivist" && view !== "archivist") closeArchivistStream();
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "world", "world-timeline", "storybook"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "world", "world-timeline", "storybook", "archivist"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
 }
@@ -317,6 +320,8 @@ function navigate() {
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
   } else if (page === "storybook" || page === "storybook2") {
     showStorybook(page, params.get("chapter"));
+  } else if (state.archivistEnabled && (route === "archivist" || route.startsWith("archivist&"))) {
+    showArchivist(params.get("chat"));
   } else if (route === "world-timeline") {
     showTimeline();
   } else if (!route || route === "world" || route.startsWith("world&")) {
@@ -1971,7 +1976,9 @@ byId("jump-form").addEventListener("submit", (event) => {
 });
 
 window.addEventListener("hashchange", navigate);
-refreshLibrary().then(() => { navigate(); renderJobs(); return refreshJobs(); }).catch((error) => notice(error.message, true));
+document.addEventListener("DOMContentLoaded", () => {
+  refreshLibrary().then(() => { navigate(); renderJobs(); return refreshJobs(); }).catch((error) => notice(error.message, true));
+});
 setInterval(() => {
   refreshJobs().catch(() => {});
   refreshAnalysis();

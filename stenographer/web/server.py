@@ -15,6 +15,7 @@ import socket
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
+from time import monotonic, sleep
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .access import Membership, valid_username
@@ -24,6 +25,7 @@ from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
 from .signin import SignIn
 from .transcript_text import transcript_text
+from ..archivist.chat import Archivist
 from ..investigation.state import Analysis, MAX_FILE_BYTES
 from ..persistence.database import DatabaseError, MySQL
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError, without_speakers
@@ -40,6 +42,7 @@ FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/archivist.js": ("archivist.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -58,7 +61,8 @@ OPERATOR_POSTS = {
 class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
                  data_dir, invite_only=False, wav_mp3_kbps=None,
-                 investigation_token=None, investigation_state=None, password_file=None):
+                 investigation_token=None, investigation_state=None, password_file=None,
+                 archivist_dir=None, archivist_codex_home=None, archivist_model=None):
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
         if password_file and not invite_only:
@@ -73,6 +77,8 @@ class LocalServer(ThreadingHTTPServer):
         self.investigation_token = investigation_token
         self.analysis = Analysis(investigation_state) if investigation_state else None
         self.campaign = Campaign(library)
+        self.archivist = (Archivist(archivist_dir, archivist_codex_home, library, self.campaign,
+                                    self.analysis, archivist_model) if archivist_dir else None)
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
         self.local_host = urlsplit(self.local_origin).netloc
@@ -200,13 +206,17 @@ class Handler(BaseHTTPRequestHandler):
             user = self.browser_user()
             if user is None:
                 return
-            _, role = user
+            actor, role = user
             if self.server.signin and self.path == "/login":
                 self.send_data(HTTPStatus.SEE_OTHER, b"", "text/plain; charset=utf-8", redirect="/")
                 return
             if self.path in FILES:
                 filename, content_type = FILES[self.path]
                 self.send_data(HTTPStatus.OK, (APP / "static" / filename).read_bytes(), content_type)
+                return
+            if self.path == "/api/archivist" or self.path.startswith("/api/archivist/"):
+                if self.operator_required(role):
+                    self.archivist_request(actor)
                 return
             if self.path in STORYBOOK_FILES:
                 try:
@@ -221,6 +231,7 @@ class Handler(BaseHTTPRequestHandler):
                     "sign_out_enabled": self.server.signin is not None,
                     "operator_enabled": role in {"admin", "dm"},
                     "analysis_enabled": self.server.analysis is not None,
+                    "archivist_enabled": self.server.archivist is not None and role in {"admin", "dm"},
                     "wav_mp3_kbps": self.server.jobs.wav_mp3_kbps,
                     "sessions": self.server.library.sessions(),
                 })
@@ -311,6 +322,61 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
         except (DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
+
+    def archivist_request(self, actor):
+        archivist = self.server.archivist
+        if archivist is None:
+            raise Missing("The Archivist is offline.")
+        if self.command == "POST":
+            data = self.read_object(64_000)
+            if self.path == "/api/archivist":
+                self.respond(HTTPStatus.ACCEPTED, archivist.send(actor, data))
+            elif self.path == "/api/archivist/stop":
+                self.respond(HTTPStatus.OK, archivist.stop(actor, data.get("id")))
+            else:
+                raise Missing("Unknown Archivist action.")
+            return
+        if self.path == "/api/archivist":
+            self.respond(HTTPStatus.OK, {"conversations": archivist.list(actor)})
+            return
+        parts = self.path.removeprefix("/api/archivist/").split("/")
+        if len(parts) == 1:
+            self.send_data(HTTPStatus.OK, archivist.get(actor, parts[0]).encode(), "application/json; charset=utf-8")
+        elif len(parts) == 2 and parts[1] == "events":
+            self.archivist_stream(archivist, actor, parts[0])
+        else:
+            raise Missing("Unknown Archivist resource.")
+
+    def archivist_stream(self, archivist, actor, ident):
+        snapshot = archivist.get(actor, ident)
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        previous = None
+        deadline = monotonic() + 25
+        heartbeat = monotonic() + 8
+        try:
+            while monotonic() < deadline:
+                if snapshot != previous:
+                    self.wfile.write(f"data: {snapshot}\n\n".encode())
+                    self.wfile.flush()
+                    messages = json.loads(snapshot)["messages"]
+                    if not messages or messages[-1]["status"] not in {"running", "stopping"}:
+                        return
+                    previous = snapshot
+                elif monotonic() >= heartbeat:
+                    self.wfile.write(b": waiting\n\n")
+                    self.wfile.flush()
+                    heartbeat = monotonic() + 8
+                sleep(.4)
+                snapshot = archivist.get(actor, ident)
+        except (OSError, Missing):
+            pass
 
     def queue(self):
         analysis = self.server.analysis
@@ -549,6 +615,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get_all("Origin") != [self.server.origin]:
                 self.respond(HTTPStatus.FORBIDDEN, {"error": "Requests must come from the local Stenographer page."})
                 return
+            if self.path == "/api/archivist" or self.path.startswith("/api/archivist/"):
+                if self.operator_required(role):
+                    self.archivist_request(actor)
+                return
             if (self.path in OPERATOR_POSTS or self.path.startswith("/api/sessions/") and self.path.endswith("/audio")):
                 if not self.operator_required(role):
                     return
@@ -649,7 +719,24 @@ def main():
                         type=int, help="Transcode uploaded WAV and MP3 recordings to MP3. The 48 kbps setting uses mono.")
     parser.add_argument("--local-worker", action="store_true")
     parser.add_argument("--worker-python", type=Path, default=ROOT / ".venv/bin/python")
+    parser.add_argument("--archivist-dir", type=Path, default=os.environ.get("STENOGRAPHER_ARCHIVIST_DIR"),
+                        help="Enable private Archivist conversation storage.")
+    parser.add_argument("--archivist-codex-home", type=Path, default=os.environ.get("STENOGRAPHER_ARCHIVIST_CODEX_HOME"),
+                        help="Dedicated Codex home with a ChatGPT login.")
+    parser.add_argument("--archivist-model", default=os.environ.get("STENOGRAPHER_ARCHIVIST_MODEL"),
+                        help="Override the model used by the Archivist.")
     args = parser.parse_args()
+    if bool(args.archivist_dir) != bool(args.archivist_codex_home):
+        parser.error("Set both Archivist directories to enable research.")
+    if args.archivist_dir:
+        if args.public_origin and not args.invite_only:
+            parser.error("Hosted Archivist requires invite-only access.")
+        if args.archivist_dir.expanduser().resolve() == args.archivist_codex_home.expanduser().resolve():
+            parser.error("Use separate Archivist storage and Codex home directories.")
+        try:
+            import openai_codex  # noqa: F401
+        except ImportError:
+            parser.error("Install the Archivist's openai-codex dependency.")
     if args.public_origin and not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]+", args.public_origin):
         parser.error("Use the HTTPS hostname without a path as the public origin.")
     if args.invite_only and not args.public_origin:
@@ -711,7 +798,9 @@ def main():
                      data_dir=args.data_dir, invite_only=args.invite_only, investigation_token=investigation_token,
                      investigation_state=args.investigation_state if investigation_token else None,
                      password_file=args.password_file,
-                     wav_mp3_kbps=args.wav_mp3_kbps) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+                     wav_mp3_kbps=args.wav_mp3_kbps, archivist_dir=args.archivist_dir,
+                     archivist_codex_home=args.archivist_codex_home,
+                     archivist_model=args.archivist_model) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:

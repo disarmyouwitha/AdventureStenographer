@@ -7,6 +7,7 @@
   <title>Adventure Stenographer</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/app.js" defer></script>
+  <script src="/archivist.js" defer></script>
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
@@ -21,6 +22,7 @@
       <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
       <a id="review-link" href="#review" hidden>Review <span id="review-count"></span></a>
       <a href="#world">World</a>
+      <a id="archivist-link" href="#archivist" hidden>The Archivist</a>
       <a href="#storybook">Storybook</a>
       <a href="#storybook2">Storybook 2</a>
     </nav>
@@ -160,6 +162,32 @@
             <ol id="storybook-chapter-links"></ol>
           </nav>
           <div id="storybook-chapters"></div>
+        </div>
+      </section>
+      <section id="archivist-view" aria-labelledby="archivist-title" hidden>
+        <div class="page-heading"><h1 id="archivist-title">The Archivist</h1></div>
+        <div class="archivist-layout">
+          <div class="archivist-sidebar">
+            <button id="archivist-new" class="secondary" type="button">New conversation</button>
+            <nav id="archivist-history" aria-label="Archivist conversations"></nav>
+          </div>
+          <div class="card archivist-chat">
+            <div id="archivist-transcript" role="region" aria-label="Conversation messages" tabindex="0"></div>
+            <form id="archivist-form">
+              <p id="archivist-status" class="muted" role="status"></p>
+              <label for="archivist-question">Ask about the campaign</label>
+              <textarea id="archivist-question" maxlength="8000" rows="3" required></textarea>
+              <div class="toolbar">
+                <label for="archivist-mode">Research mode</label>
+                <select id="archivist-mode">
+                  <option value="instant">Instant</option>
+                  <option value="agentic">Agentic</option>
+                </select>
+                <button id="archivist-send" class="primary" type="submit">Send</button>
+                <button id="archivist-stop" class="secondary" type="button" hidden>Stop</button>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
       <section id="transcript-view" aria-labelledby="transcript-title" hidden>
