@@ -305,6 +305,10 @@ async function openSession(id, citation, analysisView, query) {
 
 function navigate() {
   const route = location.hash.slice(1);
+  if (!route) {
+    location.replace("/campaign-explorer");
+    return;
+  }
   const params = new URLSearchParams(route);
   const [page] = route.split("&", 1);
   if (route === "library" || route.startsWith("library&")) {
@@ -324,7 +328,7 @@ function navigate() {
     showArchivist(params.get("chat"));
   } else if (route === "world-timeline") {
     showTimeline();
-  } else if (!route || route === "world" || route.startsWith("world&")) {
+  } else if (route === "world" || route.startsWith("world&")) {
     showWorld(state.operatorEnabled ? params.get("preview") : null);
   } else if (route === "queue" && state.operatorEnabled) {
     showView(route);
@@ -1977,6 +1981,10 @@ byId("jump-form").addEventListener("submit", (event) => {
 
 window.addEventListener("hashchange", navigate);
 document.addEventListener("DOMContentLoaded", () => {
+  if (!location.hash) {
+    navigate();
+    return;
+  }
   refreshLibrary().then(() => { navigate(); renderJobs(); return refreshJobs(); }).catch((error) => notice(error.message, true));
 });
 setInterval(() => {
