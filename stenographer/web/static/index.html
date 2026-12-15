@@ -176,8 +176,10 @@
             <div id="archivist-transcript" role="region" aria-label="Conversation messages" tabindex="0"></div>
             <form id="archivist-form">
               <p id="archivist-status" class="muted" role="status"></p>
-              <label class="check"><input id="archivist-tools" type="checkbox"> Show tool calls</label>
-              <label for="archivist-question">Ask about the campaign</label>
+              <div class="toolbar archivist-question-header">
+                <label for="archivist-question">Ask about the campaign</label>
+                <label class="check"><input id="archivist-tools" type="checkbox"> Show tool calls</label>
+              </div>
               <textarea id="archivist-question" maxlength="8000" rows="3" required></textarea>
               <div class="toolbar">
                 <label for="archivist-mode">Research mode</label>

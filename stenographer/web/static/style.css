@@ -339,6 +339,7 @@ dialog::backdrop { background: #20282066; }
 .archivist-message a { color: var(--accent-dark); }
 .archivist-message details { border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: .88rem; }
 .archivist-message pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.archivist-question-header .check { margin-inline-start: auto; }
 #archivist-question { min-width: 0; border: 1px solid #adb3a6; border-radius: 6px; padding: 10px; resize: vertical; }
 #archivist-send { margin-inline-start: auto; }
 #archivist-mode-help { font-size: .88rem; }
