@@ -147,9 +147,9 @@ def request(analysis, session):
             os.chown(path, owner.pw_uid, owner.pw_gid)
 
 
-def run_baseline(library, fixtures, output, revision, gold_digest):
-    if output.resolve().parent != REPORTS or not output.name or output.exists():
-        raise ValueError("Choose a new run directory directly under /var/lib/stenolab-reports.")
+def run_baseline(library, fixtures, output, revision, gold_digest, *, resume=False):
+    if output.resolve().parent != REPORTS or not output.name or output.exists() != resume:
+        raise ValueError("Choose a new run directory, or explicitly resume an existing run under the reports directory.")
     if not REPORTS.is_dir() or REPORTS.resolve() != REPORTS:
         raise ValueError("Create the private reports directory first.")
     if subprocess.run(["systemctl", "is-active", "--quiet", "stenolab-investigation.service"]).returncode:
@@ -159,21 +159,21 @@ def run_baseline(library, fixtures, output, revision, gold_digest):
     if "--stenolab" not in unit or "--state-dir /var/lib/stenolab/analysis" not in unit:
         raise ValueError("The worker is missing the manual-only laboratory settings.")
     campaign = Campaign(library)
-    if campaign.world()["version"] is not None:
+    if not resume and campaign.world()["version"] is not None:
         raise ValueError("Start a baseline with an empty World. Reset StenoLab first.")
     sessions = import_fixtures(library, fixtures)
     analysis = Analysis(STATE / "analysis")
-    if any(analysis.tracked(session) or analysis.directory(session).exists() for session in sessions):
+    if not analysis.paused:
+        raise ValueError("Pause the dedicated lab worker before starting or resuming a baseline.")
+    if not resume and any(analysis.directory(session).exists() for session in sessions):
         raise ValueError("Reset previous analysis artifacts before starting a baseline.")
-    output.mkdir(mode=0o700)
     release = Path("/opt/stenolab/current").resolve()
     instructions = release / "stenographer/investigation"
     cli_version = subprocess.check_output(
         ["/opt/stenolab/runtime/codex/bin/codex", "--version"], text=True
     ).strip()
-    write_json(output / "manifest.json", {
+    metadata = {
         "fixture": fixtures.name, "gold_sha256": gold_digest, "git_revision": revision,
-        "started_at": datetime.now(timezone.utc).isoformat(),
         "worker_revision": release.name, "campaign_id": library.campaign_id,
         "sessions": sessions, "codex_cli_version": cli_version,
         "model": "worker default with --ignore-user-config; provider-resolved model not retained",
@@ -183,22 +183,54 @@ def run_baseline(library, fixtures, output, revision, gold_digest):
         "worker_source_sha256": sha256((instructions / "__main__.py").read_bytes()).hexdigest(),
         "instructions_sha256": {name: sha256((instructions / name).read_bytes()).hexdigest()
                                 for name in ("AGENTS.md", "CAMPAIGN_CHANGES.md")},
-    })
+    }
+    completed = 0
+    if resume:
+        manifest = read_json(output / "manifest.json")
+        if any(manifest.get(key) != value for key, value in metadata.items()):
+            raise ValueError("Resume requires the original fixture, gold, campaign, and worker configuration.")
+        for number, session in enumerate(sessions, 1):
+            evidence = output / f"session-{number:03d}"
+            if not (evidence / "world.json").is_file():
+                break
+            if (read_json(evidence / "validation.json")["status"] != "approved"
+                    or read_json(evidence / "world.json") != campaign.world(through=number)
+                    or not campaign.review(session["id"], session["run_id"])["applied"]):
+                raise ValueError("The stored successful session differs from the approved lab timeline.")
+            completed += 1
+        current = campaign.world()
+        if current != campaign.world(through=completed):
+            raise ValueError("The lab contains approved work beyond the last preserved session.")
+    else:
+        output.mkdir(mode=0o700)
+        write_json(output / "manifest.json", metadata | {"started_at": datetime.now(timezone.utc).isoformat()})
     pause = analysis.root / "paused"
     try:
-        for number, session in enumerate(sessions, 1):
+        for number, session in enumerate(sessions[completed:], completed + 1):
             prior = campaign.world()
             folder = analysis.directory(session)
             evidence = output / f"session-{number:03d}"
-            evidence.mkdir()
-            write_json(evidence / "prior-world.json", prior)
+            evidence.mkdir(exist_ok=resume)
+            prior_file = evidence / "prior-world.json"
+            if prior_file.exists() and read_json(prior_file) != prior:
+                raise ValueError("The saved prior memory differs from the current approved World.")
+            write_json(prior_file, prior)
+            last_attempt = status(folder / "status.json").get("attempts", 0)
+            previous_validation = evidence / "validation.json"
+            if previous_validation.exists():
+                if not resume:
+                    raise ValueError("Cannot overwrite a previous validation report.")
+                rejected = read_json(previous_validation)
+                if rejected.get("status") != "failed":
+                    raise ValueError("Only failed validations can be retried.")
+                previous_validation.rename(evidence / f"rejected-validation-{rejected['attempts']}.json")
             start = monotonic()
             request(analysis, session)
             pause.unlink(missing_ok=True)
             print(f"Session {number}: worker requested.", flush=True)
             while monotonic() - start < 1900:
                 report = status(folder / "status.json")
-                if report.get("status") == "failed":
+                if report.get("status") == "failed" and report.get("attempts", 0) > last_attempt:
                     for path in folder.glob("raw-proposal-*.json"):
                         copyfile(path, evidence / path.name)
                     write_json(evidence / "validation.json", report | {"elapsed_seconds": round(monotonic() - start, 2)})
@@ -288,6 +320,7 @@ def main():
     run.add_argument("output", type=Path)
     run.add_argument("--revision", required=True)
     run.add_argument("--gold-digest", required=True)
+    run.add_argument("--resume", action="store_true")
     clean = actions.add_parser("reset")
     clean.add_argument("--confirm", required=True)
     args = parser.parse_args()
@@ -299,7 +332,7 @@ def main():
     if args.command == "import":
         import_fixtures(library, args.fixtures)
     elif args.command == "run":
-        run_baseline(library, args.fixtures, args.output, args.revision, args.gold_digest)
+        run_baseline(library, args.fixtures, args.output, args.revision, args.gold_digest, resume=args.resume)
     else:
         reset(library, ddl, args.confirm)
 
