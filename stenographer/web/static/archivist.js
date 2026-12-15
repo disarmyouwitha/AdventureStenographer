@@ -35,19 +35,88 @@ function archivistUrl(id) {
   return "#archivist&" + new URLSearchParams({chat: id});
 }
 
-function archivistText(target, text) {
-  const citations = /\[([^\]\n]+)\]\((#session=[a-f0-9-]{36}&run=[a-f0-9-]{36}&line=[a-f0-9-]{36}&seek=1)\)/g;
+function archivistInline(target, text) {
+  const inline = /\[([^\]\n]+)\]\((#session=[a-f0-9-]{36}&run=[a-f0-9-]{36}&line=[a-f0-9-]{36}&seek=1)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|(?<!\w)_([^_\n]+)_(?!\w)/g;
   let end = 0;
-  for (const cite of text.matchAll(citations)) {
-    target.append(text.slice(end, cite.index));
-    const link = document.createElement("a");
-    link.href = cite[2];
-    link.textContent = cite[1];
-    openInNewTab(link);
-    target.append(link);
-    end = cite.index + cite[0].length;
+  for (const token of text.matchAll(inline)) {
+    target.append(text.slice(end, token.index));
+    const [, label, destination, code, bold, boldAlt, italic, italicAlt] = token;
+    const node = document.createElement(destination ? "a" : code ? "code" : bold || boldAlt ? "strong" : "em");
+    node.textContent = label ?? code ?? bold ?? boldAlt ?? italic ?? italicAlt;
+    if (destination) {
+      node.href = destination;
+      openInNewTab(node);
+    }
+    target.append(node);
+    end = token.index + token[0].length;
   }
   target.append(text.slice(end));
+}
+
+function archivistMarkdown(target, text, allowQuotes = true) {
+  const heading = /^(#{1,6})[ \t]+(.+)$/;
+  const bullet = /^\s*(?:([-+*])|(\d+)[.)])[ \t]+(.+)$/;
+  const quote = /^>[ \t]?/;
+  const divider = /^(?:-{3,}|\*{3,}|_{3,})\s*$/;
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const append = (tag, value, parent = target) => {
+    const node = document.createElement(tag);
+    archivistInline(node, value);
+    parent.append(node);
+    return node;
+  };
+  let paragraph = [];
+  function flush() {
+    if (paragraph.length) append("p", paragraph.join("\n"));
+    paragraph = [];
+  }
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i++];
+    const title = line.match(heading);
+    const item = line.match(bullet);
+    if (!line.trim()) {
+      flush();
+    } else if (line.startsWith("```")) {
+      flush();
+      const body = [];
+      while (i < lines.length && !/^```\s*$/.test(lines[i])) body.push(lines[i++]);
+      if (i < lines.length) i++;
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = body.join("\n");
+      pre.append(code);
+      target.append(pre);
+    } else if (title) {
+      flush();
+      append("h" + Math.min(6, title[1].length + 2), title[2]);
+    } else if (allowQuotes && quote.test(line)) {
+      flush();
+      const block = document.createElement("blockquote");
+      const quoted = [line.replace(quote, "")];
+      while (i < lines.length && quote.test(lines[i])) quoted.push(lines[i++].replace(quote, ""));
+      archivistMarkdown(block, quoted.join("\n"), false);
+      target.append(block);
+    } else if (divider.test(line)) {
+      flush();
+      target.append(document.createElement("hr"));
+    } else if (item) {
+      flush();
+      const ordered = Boolean(item[2]);
+      const list = document.createElement(ordered ? "ol" : "ul");
+      if (ordered) list.start = Number(item[2]);
+      append("li", item[3], list);
+      while (i < lines.length) {
+        const next = lines[i].match(bullet);
+        if (!next || Boolean(next[2]) !== ordered) break;
+        append("li", next[3], list);
+        i++;
+      }
+      target.append(list);
+    } else {
+      paragraph.push(line);
+    }
+  }
+  flush();
 }
 
 function renderArchivist(chat) {
@@ -61,10 +130,16 @@ function renderArchivist(chat) {
     const speaker = document.createElement("h2");
     speaker.textContent = message.role === "user" ? "You" : "The Archivist";
     row.append(speaker);
-    const content = document.createElement("p");
-    if (message.role === "assistant") archivistText(content, message.text);
-    else content.textContent = message.text;
-    if (message.text) row.append(content);
+    if (message.text && message.role === "assistant") {
+      const content = document.createElement("div");
+      content.className = "archivist-answer";
+      archivistMarkdown(content, message.text);
+      row.append(content);
+    } else if (message.text) {
+      const content = document.createElement("p");
+      content.textContent = message.text;
+      row.append(content);
+    }
     if (message.error) row.append(empty(message.error));
     if (message.status === "stopped") row.append(empty("Stopped"));
     function detail(key, label, body) {
