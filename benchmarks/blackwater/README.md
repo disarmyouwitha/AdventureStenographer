@@ -60,3 +60,45 @@ Each text line maps to one segment. The existing normalizer derives segment IDs 
 Run `blackwater-v1-short-001` preserves the extraction manifest, raw and staged proposals, per-session approved operations, previous and resulting Worlds, validation reports, and published outputs. The execution verified that each run received exactly the previous approved World. The worker did not retain token usage or the provider-resolved model name. No token or billing estimates were inferred.
 
 The evaluator reports automatic scores and separately replayable adjudications, including misses, ambiguities, confidence differences, identity collisions, custody transitions, invalid citations, possible duplicate events and unjudged extras. It checks for the named negative controls. Ambiguous rows are excluded from adjudicated recall and remain in the required coverage denominator. Unjudged extra details do not count against adjudicated precision.
+
+
+## Full-length replacement
+
+`v2-full` regenerates The Bell Beneath Blackwater as three sequential synthetic
+tabletop transcripts with a separate, frozen answer key. The sources in
+`source/v2-full/` contain 48 scene outlines and independently authored story
+cues. The generator uses those cues and the original short test's authored
+dialogue for plot continuity. It composes surrounding investigation, equipment
+handling, rules discussion and table interruptions from scene-specific props
+and reusable dialogue patterns. Timing and breaks are simulated. This fixture
+measures full-length coverage, including whether important information survives
+many mundane exchanges. Evaluation of natural ASR errors and natural-table
+dialogue still requires a separately sourced recording.
+
+The answer key in `gold/v2-full/facts.tsv` has 52 required findings and four
+negative controls. Its evidence is anchored in the opening, middle and final
+thirds of each session. It covers identities and aliases, locations, item
+custody, events, relationships, report versus observation, repeated recaps,
+and contradictions left unresolved. The gold manifest freezes transcript
+hashes, the answer-key hash, scene ranges and measured timing. Run the exact
+same version and use the exact same answer key when comparing two configurations.
+
+```sh
+python3 benchmarks/blackwater/build_fixture.py --check
+python3 -m unittest benchmarks.blackwater.test_fixture benchmarks.blackwater.test_evaluator
+python3 -m benchmarks.blackwater.runner --fixtures benchmarks/blackwater/fixtures/v2-full   package --campaign-id <isolated-campaign-uuid> <new-output-directory>
+```
+
+The `package` command works offline. It binds the three transcript-only
+packages to the supplied campaign UUID. The stable session, run and segment IDs
+are independent of the campaign binding. Keep `source/` and `gold/` on the
+operator/evaluation side and give the worker only the imported transcripts and
+the prior approved World. Do not place the answer-key ZIP in Codex's work area.
+
+For StenoLab, put `runner.py` and `build_fixture.py` alongside each other in
+the private operator directory along with `fixtures/v2-full/`. Use an empty
+lab campaign and pass `--fixtures /opt/stenolab/operator/fixtures/v2-full` before
+`import` or `run`. Pass the full fixture's `gold_sha256` from its manifest.
+The evaluator picks the matching answer key from the run manifest by default.
+Keep the existing short baseline separately. Writing the new fixture does
+not reset or launch the lab.

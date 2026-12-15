@@ -1,0 +1,94 @@
+@ Causeway inspection | rain-polished stones | salt cart, broken mudguard, toll window, queue rope, dray ruts, horse trough
+The wheel goes thock and Brann puts one foot through the side of the cart.
+Please tell me that was the wheel and not my dice tray.
+You're on the causeway. There's a gate in front of you and wet fields behind you.
+I tell the guard we're the Lantern Company. Do you actually ask all the travelers for their names?
+Only after the merchant with six names at the top of the paper. Please move the cart so he can get out.
+! 1-4
+@ The queue moves | damp wind | sack scales, toll receipt, earthen gutter, leaning bollard, canvas awning, axle wedge
+I think we pay the cart toll and walk. If that wheel comes off in town it'll hit somebody.
+She weighs your luggage twice. The little scale is giving her a different answer each time.
+Do you need what's in the bags or just the weight? I have dried fish and neither of us wants me to open it.
+No, the receipt goes under the stone. That bottom number is your place in line.
+! 5-7
+@ Counting the offer | light from the gatehouse | high stool, ink blot, council window, pewter mug, ring of hooks, coat peg
+Elric's trying to speak across the officer's shoulder. She lowers her pen and waits for him to finish.
+Iona's doing that thing where she nods and looks at Sable to see who's actually listening.
+Could he show us where they keep the bell, even just point? I don't want to spend the rain looking up every tower.
+Upwind. The one with the wind vane bent over the roof. On a clear day it's the only one you can see from the road.
+! 8-13
+@ Milk Steps | runoff running uphill | step edge, lead pipe, handrail knot, moss stripe, shutter gap, missing tread
+^ keeper-apprentice | reported | new | claim | Tamsin says Edda apprenticed under bell keeper Harlan Reed | tamsin;edda;harlan reed | apprent|mentor|trained
+Tamsin points uphill. Edda used to apprentice under Harlan Reed, the bell keeper, she says. If anybody remembers how the tower was put together it's one of those two.
+^
+Why's that mark higher than the scum line? Sable puts a finger by it without touching the green bit.
+It was a dairy before the last flood. Two women come out with the same bucket between them.
+No, I wasn't trying to open the door. I heard running water on this side of the wall and thought there might be a broken pipe.
+^ milk-steps | observed | new | claim | The Milk Steps are in East Quay below the weighhouse | milk steps;east quay;weighhouse | below|beneath
+The woman with the dry sleeve says these are the Milk Steps. East Quay starts here, and the weighhouse is directly above the stairs.
+^
+I was going to draw the weighhouse next to the gate. Rub that out, please.
+@ The split shutter | flour swirling in a draft | broken pulley, split shutter, rolling flour sack, string bag, open drain, crooked bolt
+You can see three little thumbprints in the flour before the sack shifts.
+I get the kid to stand uphill of me. No, from the gutter. The bit where the two rocks point at each other.
+If you pull the whole shutter its hinge absolutely comes off. There is a narrow place to get your fingers under it.
+Brann uses a knife as a wedge and says he will be unbearable if this actually works.
+@ The sinkhouse bench | steam against cold tiles | copper bowl, flaking stripe, peg rail, pumice rack, drain lip, boot scraper
+A cooper with a stained apron is using the wash water to make the hoops go back on.
+^ dry-sluice | observed | new | event | The west sluice is sealed before the party reaches the archive | west sluice | clos|seal|shut
+From the sinkhouse window Brann watches the workers lower the iron plate across the west sluice. The flow stops when the thing seats in its track.
+^
+Can I use the clean end of that bench or is that one also going in the bucket?
+Her helper turns the bench over and there's a little circle underneath. You can't tell whether it's a mark or just where a wet cup sat.
+I mention that there's a locksmith on our side of town who stamps his benches. That doesn't make this his bench.
+@ Borrowing a key | a metallic draft through the doors | window latch, crowded bench, chalk arrow, cracked jug, door foot, ash pail
+Tamsin asks you to keep your voice down when you use Orrin's name. Somebody across the room has been sorting receipts for most of the conversation.
+Iona moves the small stool next to the brazier. The big bench squeaks no matter where you sit.
+! 14-16
+^ key-tab | observed | new | claim | Brass tide key has a blue wax tab | tide key;blue wax | tab|mark|stub
+When Iona turns the brass tide key over the little blue wax tab is still trapped in its bow. She leaves it there.
+^
+@ Into the archive | paper settling in the draft | buckled threshold, warped map frame, loose ladder rung, paperweight, blind alcove, bent latch
+The top panel's stuck. The bottom swings freely if you keep the frame from wobbling.
+So nobody is prying at the glass. I ask how high up the old chart is.
+! 17-18
+I can redraw it from here, but I can't see the way the ink runs through that fold.
+@ A note in a frame | gutter drops on the sill | map frame, backing card, empty nail hole, curtain rod, warped ledge, dust seam
+It's folded into a long rectangle. Whoever put it back didn't stick it to the card.
+Don't touch the smudge. The first time I get anything with fingerprints it'll be my own thumb.
+! 19-22
+@ A dry spot for dinner | running rain beyond the door | fire bucket, low chimney tile, cider rag, iron trivet, split stool, kitchen hatch
+I would like soup and a room with fewer open holes.
+Nessa has a ladle in her belt and pays for the better firewood by the bundle. She says you can have one or the other.
+! 23-24
+^ nessa-inn | observed | new | claim | Nessa runs the Rope and Ladle inn | nessa;rope and ladle | run|keeps|keeper|propriet
+The inn's called the Rope and Ladle. Nessa is the innkeeper. The cook calls for her every time another guest wants a room.
+^
+@ The watch bell rope | faint vibrations in the wall | rope eye, lobby grate, watch slate, speaking tube, signal cloth, brass bracket
+The kid at the window hasn't seen a bell at all. He's talking about the rope they shake to call the watch.
+So the little thing here can still ring like normal? We didn't lose every bell in the town.
+Yeah, two different bells. The Moonbell is the one on the platform, the one everyone cares about tonight.
+@ Pick a witness | fog crossing the river | wharf post, bait lid, flat stone, hatch edge, fish basket, ferry ramp
+The woman takes home a fish in a folded newspaper. She's heard three versions of the missing cartographer story.
+Which one came from anybody who was actually there?
+She doesn't know. You could ask where the sound carries when the river's up.
+I don't want to put her in a spot with the guard looking over. Sable pretends the fish smells worse than it does.
+@ A noise under the quay | echo beneath the river stairs | ring bolt, tarred rope, puddled niche, dead lamp, river step, crate skid
+Everyone stops at the same time to hear it and then it stops too. You can hear a bird shifting its feet on the rope.
+Do you think it was a hammer or just something coming loose under a boat?
+Brann lets his hood slip back to listen. The rain on the hood sounds exactly like somebody knocking in a different room.
+@ Waiting at the landing | shadows thinning at low water | slanted landing, fishing line, old piling, ash heap, barrel head, drainage spout
+The party can't all stand under this thing. The person on the outside gets dripped on from two roofs.
+Iona crouches instead of staying in the road. Anybody slipping out here will have to share their shelter.
+I check the lantern shutter. Brann, did you want some light or are we actually trying to be quiet this time?
+@ The courier | wind moving along the alley | awning seam, cobble step, tether ring, cart shadow, drain mouth, painted crate
+Something that looks like a hand at first is just the edge of a mask.
+Don't draw. I don't want to be the first thing this person has to get past to leave.
+! 25-27
+@ Footprints wash out | carts leaving slick trails | worn kerb, standing puddle, apron corner, wheel brace, straw track, wall cap
+^ bell-pin | observed | new | claim | Edda lends Brann the square-headed spare bell pin | edda;brann;bell pin | lend|loan|hand|borrow
+Edda catches up in the alley and lends Brann the square-headed spare bell pin. She puts it into his hand and says she'll want it back once the clapper is hung.
+^
+There are more cart tracks here than there were coming in. One runs straight across the footprints.
+Can I go around the block on the street side? I'm not trying to tackle anybody. I want to know which way to search in the morning.
+! 28-29

@@ -1,0 +1,282 @@
+{
+  "fixture": "v2-full",
+  "gold_sha256": "dce3d91b5a212251d5c5cfa460f81886efea6700a19135577e1669602da9b370",
+  "sessions": [
+    {
+      "session": 1,
+      "file": "session-001.txt",
+      "sha256": "6547a5a7124fc40bec7aa9662014780264a18bc051d729d8355b370e5cd7246e",
+      "segments": 3285,
+      "words": 35313,
+      "duration_ms": 11331954,
+      "median_segment_ms": 2016,
+      "unique_line_ratio": 0.4892,
+      "scenes": [
+        {
+          "title": "Causeway inspection",
+          "first_line": 1,
+          "last_line": 185
+        },
+        {
+          "title": "The queue moves",
+          "first_line": 186,
+          "last_line": 411
+        },
+        {
+          "title": "Counting the offer",
+          "first_line": 412,
+          "last_line": 615
+        },
+        {
+          "title": "Milk Steps",
+          "first_line": 616,
+          "last_line": 859
+        },
+        {
+          "title": "The split shutter",
+          "first_line": 860,
+          "last_line": 1088
+        },
+        {
+          "title": "The sinkhouse bench",
+          "first_line": 1089,
+          "last_line": 1310
+        },
+        {
+          "title": "Borrowing a key",
+          "first_line": 1311,
+          "last_line": 1510
+        },
+        {
+          "title": "Into the archive",
+          "first_line": 1511,
+          "last_line": 1705
+        },
+        {
+          "title": "A note in a frame",
+          "first_line": 1706,
+          "last_line": 1899
+        },
+        {
+          "title": "A dry spot for dinner",
+          "first_line": 1900,
+          "last_line": 2078
+        },
+        {
+          "title": "The watch bell rope",
+          "first_line": 2079,
+          "last_line": 2282
+        },
+        {
+          "title": "Pick a witness",
+          "first_line": 2283,
+          "last_line": 2490
+        },
+        {
+          "title": "A noise under the quay",
+          "first_line": 2491,
+          "last_line": 2685
+        },
+        {
+          "title": "Waiting at the landing",
+          "first_line": 2686,
+          "last_line": 2890
+        },
+        {
+          "title": "The courier",
+          "first_line": 2891,
+          "last_line": 3063
+        },
+        {
+          "title": "Footprints wash out",
+          "first_line": 3064,
+          "last_line": 3285
+        }
+      ]
+    },
+    {
+      "session": 2,
+      "file": "session-002.txt",
+      "sha256": "924c2fe442076973fa241138748be2661e8c9daa5dcb808dd0bf20a68a8e5017",
+      "segments": 3228,
+      "words": 34578,
+      "duration_ms": 11109976,
+      "median_segment_ms": 2004,
+      "unique_line_ratio": 0.4904,
+      "scenes": [
+        {
+          "title": "River steps again",
+          "first_line": 1,
+          "last_line": 198
+        },
+        {
+          "title": "Unlocking the stair gate",
+          "first_line": 199,
+          "last_line": 420
+        },
+        {
+          "title": "Listening room",
+          "first_line": 421,
+          "last_line": 606
+        },
+        {
+          "title": "Pell's desk",
+          "first_line": 607,
+          "last_line": 792
+        },
+        {
+          "title": "Reading the transfer",
+          "first_line": 793,
+          "last_line": 994
+        },
+        {
+          "title": "The edge of the water",
+          "first_line": 995,
+          "last_line": 1225
+        },
+        {
+          "title": "Looking up the steps",
+          "first_line": 1226,
+          "last_line": 1413
+        },
+        {
+          "title": "Bread in the dark",
+          "first_line": 1414,
+          "last_line": 1621
+        },
+        {
+          "title": "A name for Moth",
+          "first_line": 1622,
+          "last_line": 1820
+        },
+        {
+          "title": "Gauge room",
+          "first_line": 1821,
+          "last_line": 2009
+        },
+        {
+          "title": "Getting Orrin out",
+          "first_line": 2010,
+          "last_line": 2217
+        },
+        {
+          "title": "Settling up privately",
+          "first_line": 2218,
+          "last_line": 2420
+        },
+        {
+          "title": "Trouble at the footbridge",
+          "first_line": 2421,
+          "last_line": 2645
+        },
+        {
+          "title": "Reading the needle",
+          "first_line": 2646,
+          "last_line": 2847
+        },
+        {
+          "title": "A way around",
+          "first_line": 2848,
+          "last_line": 3053
+        },
+        {
+          "title": "End by the embankment",
+          "first_line": 3054,
+          "last_line": 3228
+        }
+      ]
+    },
+    {
+      "session": 3,
+      "file": "session-003.txt",
+      "sha256": "0f04ca396f494cc6b8d5ec61bedcdbfb4dea43ed319b845440dd1e2517aef932",
+      "segments": 3353,
+      "words": 35893,
+      "duration_ms": 11389368,
+      "median_segment_ms": 2026,
+      "unique_line_ratio": 0.4906,
+      "scenes": [
+        {
+          "title": "At the glass recess",
+          "first_line": 1,
+          "last_line": 202
+        },
+        {
+          "title": "Opening the vault",
+          "first_line": 203,
+          "last_line": 381
+        },
+        {
+          "title": "The room behind the door",
+          "first_line": 382,
+          "last_line": 568
+        },
+        {
+          "title": "Nessa behind the curtain",
+          "first_line": 569,
+          "last_line": 772
+        },
+        {
+          "title": "What did he promise",
+          "first_line": 773,
+          "last_line": 960
+        },
+        {
+          "title": "The watch approaches",
+          "first_line": 961,
+          "last_line": 1187
+        },
+        {
+          "title": "Getting up to street level",
+          "first_line": 1188,
+          "last_line": 1376
+        },
+        {
+          "title": "A route to the tower",
+          "first_line": 1377,
+          "last_line": 1568
+        },
+        {
+          "title": "The platform",
+          "first_line": 1569,
+          "last_line": 1803
+        },
+        {
+          "title": "The first exposed step",
+          "first_line": 1804,
+          "last_line": 2033
+        },
+        {
+          "title": "Check the low houses",
+          "first_line": 2034,
+          "last_line": 2256
+        },
+        {
+          "title": "Counting actual coins",
+          "first_line": 2257,
+          "last_line": 2493
+        },
+        {
+          "title": "A handoff in the yard",
+          "first_line": 2494,
+          "last_line": 2715
+        },
+        {
+          "title": "What the cloth says",
+          "first_line": 2716,
+          "last_line": 2917
+        },
+        {
+          "title": "Evening inventory",
+          "first_line": 2918,
+          "last_line": 3143
+        },
+        {
+          "title": "Leaving the inn open",
+          "first_line": 3144,
+          "last_line": 3353
+        }
+      ]
+    }
+  ]
+}

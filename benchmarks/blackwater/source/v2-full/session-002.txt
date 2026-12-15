@@ -1,0 +1,78 @@
+@ River steps again | fog just over the quay | bent iron rung, waxed wrap, loose cover board, landing peg, black step, chain stop
+No, it's your mouth that's far from the microphone. Move it closer and then stop eating crisps near it.
+Last time we stopped before the steps. The river's gone down enough to uncover one more of them.
+! 1-2
+@ Unlocking the stair gate | cold iron dripping | old gate, hinge cup, door eye, stone recess, chalk slot, handhold
+I keep pushing it and the whole thing moves back three inches. Oh, there's a latch on my side.
+Don't make me climb back up for a tool I'm about to borrow anyway.
+! 3-5
+@ Listening room | whisper behind a blue door | half-shaped threshold, brass grate, bell node, shelf corner, shutter bar, brick pier
+Up here in the dry isn't the same place the voice was coming from. Sable can hear pipes ticking under the floor.
+A sign on the latch says Please Do Not Slam. Under it, smaller, Yes We Mean You.
+I very carefully knock twice with more knuckle than metal. I meant to say that in character.
+@ Pell's desk | the smell of damp paper | warped cover, drop cloth, hard brush, blue inkwell, book weight, bead curtain
+He takes the top book off the stack with both hands. The smaller ones settle over and he swears under his breath.
+Give me your dry glove, Iona. Not the wet one, the one you've been carrying unused since the cart.
+! 6-7
+@ Reading the transfer | one lamp with a dirty lens | hinge page, blue notebook, sand tray, folded warrant, old quill, stool rung
+Hold it near the lamp. Would it say who signed it or just who wrote the names into the header?
+Pell takes his glasses off for the close print. He puts one finger underneath the line without letting it touch.
+! 8-10
+^ vault-place | observed | new | claim | Glass Vault entrance is beneath the west embankment | glass vault;west embankment | under|beneath|below
+He unfolds a different sheet. That little hatch below the west embankment is the entrance to the Glass Vault. Brann can see it marked on the plan.
+^
+@ The edge of the water | the surface flattening before wind | ferry bench, washer's pole, fog bell, docking ring, brush handle, wicker hamper
+The ferryman is eating bread with a knife he uses to scrape paint. The washerwoman brings her own chair.
+I ask them separately. If one starts talking first do not tell the other one exactly what they said.
+! 11-13
+@ Looking up the steps | water shining on every surface | broken rail end, roof line, top landing, hand lantern, mooring chain, corner drain
+Can we stand where each person claims they were and see how much you can see in good weather?
+Maybe. You have to stop at the covered landing or the watch can see you on the roof.
+The shadow on the top step is just the end of a roof beam. No body stood there for you to watch.
+@ Bread in the dark | ceiling drips between words | dry ledge, clay plate, blanket hook, brass crumb pan, pipe fork, boot buckle
+Someone laid out a heel of bread and turned the plate over so the rain can't reach it.
+I don't eat it. You really don't need to ask me that twice.
+Moth won't cross the open stretch while the ferry crew is still out there. You wait for the bell they use to call the next ride.
+@ A name for Moth | lamplight low behind a door | mask string, split cuff, threshold lip, hanging cord, grain scoop, cloak hem
+I start to say Iona in case we never said our names. Brann elbows me because we definitely said them last week.
+They turn from the door as you say it. It's the same stitching at the edge of the mask.
+! 14-16
+@ Gauge room | tapping behind a timber | flood gauge, split door, side grate, red wedge, bolt slot, rope lip
+^ roan-relation | reported | new | claim | Pell says Roan is his estranged son | pell;roan | son|estrang
+Pell turns his head before saying Roan's his son. They haven't spoken in years. He won't swear to where Roan is now.
+^
+At the gauge the hammering stops when Sable says Orrin. Then it comes back once, louder.
+! 17
+^ room-place | observed | new | claim | Lock room is directly below the flood gauge | lock room;flood gauge | below|beneath
+The hatch you've been calling the little door is the Lock Room. The sign's fallen against the first riser directly beneath the flood gauge.
+^
+@ Getting Orrin out | a rising drip turns to a trickle | jammed beam, soaked boot, loose hinge, broken bracket, wrapped hand, last step
+Brann shifts both hands so Orrin won't be falling back on the leg he can't use.
+! 18-20
+^ splint-orrin | observed | new | event | Iona splints Orrin's injured leg | iona;orrin | splint|bind|immobili
+On the landing Iona breaks a slat off the broken chair and splints Orrin's injured leg with it. He thanks her and asks whether he can stay on the step.
+^
+@ Settling up privately | damp socks over a hearth | cup mark, wet glove, folded twine, lamp sconce, bed cord, iron pan
+Sable comes back with the cup without spilling much. Orrin keeps it on the floor because his hand's shaking.
+! 21-23
+@ Trouble at the footbridge | fast water colliding with pilings | wooden footbridge, stone road, painted marker, rope rail, twisting stake, boat hook
+By the time you can see both of the ropes, one of them's moving out of line with the other.
+Get off it. I don't care which bank you go to, pick one.
+! 24-25
+@ Reading the needle | moon through a thin strip of cloud | silver compass, lamp glass, stone lip, drainage ribs, glass edge, reed mat
+^ sluice-lock | observed | new | event | Edda locks the closed west sluice from the river side | edda;west sluice | lock|bolt
+By the river Sable sees Edda drop a locking bar into the west sluice. The plate has been shut since before they met Pell. She locks it now from this bank.
+^
+Sable makes a tiny circle so Brann can tell what's following his hand and what's actually pointing away from it.
+! 26
+^ compass-return | observed | new | claim | Sable reopened the compass after drying it and it still pointed toward the vault | sable;compass;vault | dry|dried|reopen
+After they dry the silver compass beside the lamp Sable opens it again. It swings right back toward the vault. Drying it didn't change anything.
+^
+@ A way around | droplets spread thin on stone | inspection slit, plank lever, pipe ridge, hanging step, lantern hook, blanket edge
+The stone road is open but you'd have to walk all the way back up first. You can't just jump to the next landing carrying the gear.
+Can we mark this side with something we won't mistake for the archive entrance tomorrow?
+Take the lamp back up. If it burns down while we're arguing, it's all of us walking this edge in the dark.
+@ End by the embankment | the tide turning slowly | ledge ribbon, iron pin, reed pile, wet plank, narrow sill, dead torch
+I want my equipment in the bag before we sign off so I don't come back thinking I left it next to Pell.
+Iona holds the last door while the others go up. Can we leave it on the catch without locking it?
+! 27

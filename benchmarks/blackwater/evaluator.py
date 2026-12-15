@@ -316,10 +316,14 @@ def report(result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--gold", type=Path, default=Path(__file__).parent / "gold/v1-short/facts.tsv")
+    parser.add_argument("--gold", type=Path, help="Override the answer key for the fixture recorded in the run manifest.")
     parser.add_argument("--adjudications", type=Path, help="Optional independent adjudication JSON keyed by session and gold ID.")
     args = parser.parse_args()
-    result = evaluate(args.run, args.gold, args.adjudications)
+    fixture = read(args.run / "manifest.json")["fixture"]
+    if args.gold is None and fixture not in {"v1-short", "v2-full"}:
+        parser.error("Pass --gold for a fixture without a bundled answer key.")
+    gold = args.gold or Path(__file__).parent / "gold" / fixture / "facts.tsv"
+    result = evaluate(args.run, gold, args.adjudications)
     (args.run / "evaluation.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     rendered = report(result)
     (args.run / "report.md").write_text(rendered)

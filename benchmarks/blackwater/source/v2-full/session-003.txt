@@ -1,0 +1,79 @@
+@ At the glass recess | cold mist through the embankment | scratched recess, support stone, river shutter, flint chip, torn rope, low shelf
+I remember we got to the vault. I'm pretty sure the key's still in your hand.
+! 1-4
+@ Opening the vault | light cutting a line across glass | circular recess, door pin, stiff latch, hanging brush, glass jamb, upper track
+Brann moves his fingers away from the crack. If it swings out, everyone except Sable needs to take one step away from it.
+! 5-6
+^ vault-wedge | observed | new | event | Brann wedges the Glass Vault door open | brann;glass vault | wedge|prop|block
+Brann wedges the Glass Vault door open with the oak chock from the cart. If the tide shifts it won't swing shut on everybody inside.
+^
+@ The room behind the door | stale air under a curved ceiling | iron shelf, crate web, dusty plinth, curtain peg, dry seam, low lintel
+There are hooks low enough to catch your knees. The mark on the floor might be from a shelf scraping.
+No, the larger case is empty except for a strip of old canvas. The thing you came for is up by Iona's shoulder.
+! 7
+@ Nessa behind the curtain | one light from the far passage | passage curtain, upright peg, crate latch, boat candle, stone trough, railing foot
+^ roan-update | observed | updated | event | Roan reunites with Pell after their estrangement | roan;pell | reun|embrac|hug|reconcil
+Behind Nessa is Roan. You all watch him find Pell at the landing, say Dad, and embrace him. Pell holds on with both arms.
+^
+She walks toward the light in stages so you can see there isn't another person hanging onto her.
+Sable almost says something about room prices and then sees Iona's face.
+! 8-11
+@ What did he promise | air humming near the pipes | pressure grille, thin floorboard, railing peg, stair loop, dangling cloth, stopped clock
+Can we ask if the payment was the same money as the reward, or do we have any evidence of that?
+You've heard them agree about him paying her. You haven't heard a denomination, a source, or a reason you can check.
+^ no-payment-amount | unresolved | new | claim | Amount Elric paid Nessa stays unknown | elric;nessa | amount|sum|denomination|how much
+Nobody gives you an amount for the payment to Nessa. Sable writes a question mark next to it. That's a different box from the fifty-gold public reward.
+^
+@ The watch approaches | footsteps echoed by the vault | round stair, handrail stub, spur strap, lamp notch, open doorstop, copper badge
+Not the guy from the gate. These boots have the badge with the wavy line stitched right into the heel.
+! 12-13
+^ fen-guard | observed | new | claim | Jory Fen commands the Blackwater town watch | jory fen;blackwater;watch | captain|command|in charge
+One of the officers says Fen is the captain of the Blackwater town watch. Sable asks her to spell Jory for the notes.
+^
+@ Getting up to street level | a breeze under the arch | landing rope, bent lantern, rail mount, tall sill, flooded slot, courtyard step
+People have gathered exactly where you need to carry the thing out. Tell them the bell's going back or just tell them to move?
+Iona takes the dry end of the blanket so it doesn't come off. The town should hear it from somebody who can breathe.
+@ A route to the tower | gutters draining toward the harbor | service lane, narrow eaves, store ledge, crooked sign, lamp arm, trolley rail
+The shortest route is blocked by a pulley wagon. You can see the tower from where you stand, you just can't get to it that way.
+Do we go back through the dairy stairs? That's a lot of walking with the weight all on Iona's side.
+Someone comes out the alley with a tray and says follow my footsteps. It's far less muddy where there's old gravel.
+@ The platform | open wind from the harbor | platform ladder, empty pin, rope coil, cross brace, sling buckle, copper gutter
+^ pin-use | observed | updated | event | Brann uses Edda's loaned square-headed bell pin during the repair | brann;edda;bell pin | install|slot|use|fit|set
+I still have Edda's spare, says Brann. He sets her square-headed bell pin through the bracket to mount the clapper. The original pin was bent.
+^
+You can stand here for a minute and feel the ropes singing through the wood. The bell's just hanging dead still.
+Take the end with the buckle. If you hold the other end it rolls away from you.
+! 14-15
+@ The first exposed step | all the chains settling at once | top stair, watermark, wet chock, sluice gate, counting board, gutter fork
+Nobody's counting out loud anymore. Sable mouths a number and realizes that the bell has stopped.
+! 16-17
+^ sluice-cause | observed | unchanged | claim | West sluice remained locked after the water receded | west sluice | lock|shut|clos
+Iona steps down to check the west sluice. The locking bar never moved. The water receded with that sluice still locked shut.
+^
+^ sluice-marker | observed | new | event | Old sluice marker reappears as water falls | sluice marker;water | emerge|reappear|expos|reced
+At the sluice the falling water uncovers the old white marker. Brann can read its lower scratched number for the first time this trip.
+^
+@ Check the low houses | water under loose shutters | doorstep ridge, flood board, ring latch, kitchen table, foot mat, floor vent
+One of the doors is still jammed. The water going down didn't make the wood any smaller.
+Iona kneels down so she can talk through the gap at the bottom. She says it might take the two of them pulling at once.
+They find a flour sack stuck under the corner and drag that out before they try again.
+@ Counting actual coins | cold air in a stone arch | coin tray, empty purse, account slip, receipt post, little stool, folded tally
+Are we reporting back to the watch first? I don't want to get Elric's arrest mixed up with cashing his promise.
+The treasurer looks at Brann for about four seconds until he tries to get the blanket out of the way of her scales.
+! 18-19
+@ A handoff in the yard | steam from the kitchen window | wash basin, yard bench, coat clasp, crossing stone, wheel block, high hook
+Tamsin's sorting things into different piles by the window. A cart leaves half the yard clear and you finally spot her.
+! 20-21
+^ chart-kept | observed | unchanged | claim | Brann retains the old archive chart | brann;archive chart | keep|retai|still|coat
+Brann takes the old archive chart out to check the fold. That's still in his coat when Tamsin closes the gate, and he says he's keeping it dry for the next trip.
+^
+@ What the cloth says | night air through the courtyard | cloth strip, unlit candle, loose stone, ink rag, laundry bar, folding bench
+Look how uneven the writing is. Don't put it back in your damp pocket, Pell.
+! 22-24
+@ Evening inventory | noise back in the late kitchen | towel bar, split dice case, dented tray, high table, fire hook, paper lid
+I want names next to things on the character sheets this time. If they're loose in the party bag, say that out loud.
+! 25
+@ Leaving the inn open | a drip falling into a pot | brass knocker, door catch, outer step, straw brush, spare lamp, narrow eave
+Someone lifts the latch from the inside without needing to ask if it's Nessa.
+We can go where people will actually sleep when we're done. If there's a dry room, we will find it.
+! 26

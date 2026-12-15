@@ -1,6 +1,7 @@
 """Isolated Blackwater fixture import, baseline run, and reset for StenoLab."""
 
 import argparse
+from datetime import datetime, timezone
 from contextlib import closing
 from hashlib import sha256
 import json
@@ -21,6 +22,11 @@ from stenographer.persistence.migrate import initialize, migrate
 from stenographer.web.campaign import Campaign
 from stenographer.web.import_transcript import apply_package
 from stenographer.web.library import Library, Missing
+
+if __package__:
+    from .build_fixture import VERSION as FULL_FIXTURE, clock
+else:
+    from build_fixture import VERSION as FULL_FIXTURE, clock
 
 CONFIG = Path("/etc/stenolab")
 STATE = Path("/var/lib/stenolab")
@@ -43,16 +49,21 @@ def documents(fixtures, number, campaign):
     file = fixtures / f"session-{number:03d}.txt"
     source = file.read_bytes()
     digest = sha256(source).hexdigest()
-    ident = str(uuid5(NAMESPACE, f"{FIXTURE}:session:{number}"))
-    run = {"run_id": str(uuid5(NAMESPACE, f"{FIXTURE}:run:{number}:{digest}")),
+    fixture_version = fixtures.name
+    ident = str(uuid5(NAMESPACE, f"{fixture_version}:session:{number}"))
+    run = {"run_id": str(uuid5(NAMESPACE, f"{fixture_version}:run:{number}:{digest}")),
            "completed_at": "2026-01-01T00:00:00Z", "model": "synthetic-text",
            "source": {"sha256": digest, "filename": file.name}}
-    segments = []
-    start = 0
-    for index, line in enumerate(source.decode().splitlines()):
-        duration = max(1.2, len(line.split()) * (0.32 + index % 4 * 0.027))
-        segments.append({"start": round(start, 3), "end": round(start + duration, 3), "text": line})
-        start += duration + (index % 5) * .11 + .16
+    lines = source.decode().splitlines()
+    if fixture_version == FULL_FIXTURE:
+        segments = clock(lines, number)
+    else:
+        segments = []
+        start = 0
+        for index, line in enumerate(lines):
+            duration = max(1.2, len(line.split()) * (0.32 + index % 4 * 0.027))
+            segments.append({"start": round(start, 3), "end": round(start + duration, 3), "text": line})
+            start += duration + (index % 5) * .11 + .16
     transcript = {"language": "en", "segments": segments}
     manifest, canonical = normalize_run(campaign_id=campaign, session_id=ident, run=run,
                                          transcript=transcript, include_speakers=False)
@@ -88,7 +99,21 @@ def targets():
     return library, ddl
 
 
+def export_packages(fixtures, campaign, output):
+    output.mkdir(exist_ok=False)
+    for number in range(1, len(TITLES) + 1):
+        run, transcript, manifest, _ = documents(fixtures, number, campaign)
+        write_package(output / f"session-{number:03d}.adventure", campaign_id=campaign,
+                      session_id=manifest["session_id"], run=run, transcript=transcript)
+
+
 def import_fixtures(library, fixtures):
+    expected = {
+        str(uuid5(NAMESPACE, f"{fixtures.name}:session:{number}"))
+        for number in range(1, len(TITLES) + 1)
+    }
+    if {row["id"] for row in library.sessions()} - expected:
+        raise ValueError("The lab contains sessions outside this fixture. Use a fresh lab campaign.")
     records = []
     with TemporaryDirectory() as directory:
         for number, title in enumerate(TITLES, 1):
@@ -141,12 +166,21 @@ def run_baseline(library, fixtures, output, revision, gold_digest):
     if any(analysis.tracked(session) or analysis.directory(session).exists() for session in sessions):
         raise ValueError("Reset previous analysis artifacts before starting a baseline.")
     output.mkdir(mode=0o700)
-    instructions = Path("/opt/stenolab/current/stenographer/investigation")
+    release = Path("/opt/stenolab/current").resolve()
+    instructions = release / "stenographer/investigation"
+    cli_version = subprocess.check_output(
+        ["/opt/stenolab/runtime/codex/bin/codex", "--version"], text=True
+    ).strip()
     write_json(output / "manifest.json", {
-        "fixture": FIXTURE, "gold_sha256": gold_digest, "git_revision": revision,
-        "worker_revision": "9720d03", "campaign_id": library.campaign_id,
-        "sessions": sessions, "model": "default of pinned Codex 0.166.0 with --ignore-user-config",
+        "fixture": fixtures.name, "gold_sha256": gold_digest, "git_revision": revision,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "worker_revision": release.name, "campaign_id": library.campaign_id,
+        "sessions": sessions, "codex_cli_version": cli_version,
+        "model": "worker default with --ignore-user-config; provider-resolved model not retained",
         "reasoning_effort": "worker default, no override", "usage": "not retained by the worker",
+        "worker_mode": "StenoLab manual queue, sequential approval",
+        "authentication": "StenoLab ChatGPT sign-in; no API-key fallback",
+        "worker_source_sha256": sha256((instructions / "__main__.py").read_bytes()).hexdigest(),
         "instructions_sha256": {name: sha256((instructions / name).read_bytes()).hexdigest()
                                 for name in ("AGENTS.md", "CAMPAIGN_CHANGES.md")},
     })
@@ -247,6 +281,9 @@ def main():
     parser.add_argument("--fixtures", type=Path, default=Path(__file__).parent / "fixtures" / FIXTURE)
     actions = parser.add_subparsers(dest="command", required=True)
     actions.add_parser("import")
+    package = actions.add_parser("package", help="Export transcript-only importer packages without a database.")
+    package.add_argument("--campaign-id", required=True, type=lambda value: str(UUID(value)))
+    package.add_argument("output", type=Path)
     run = actions.add_parser("run")
     run.add_argument("output", type=Path)
     run.add_argument("--revision", required=True)
@@ -255,6 +292,9 @@ def main():
     clean.add_argument("--confirm", required=True)
     args = parser.parse_args()
     os.umask(0o077)
+    if args.command == "package":
+        export_packages(args.fixtures, args.campaign_id, args.output)
+        return
     library, ddl = targets()
     if args.command == "import":
         import_fixtures(library, args.fixtures)

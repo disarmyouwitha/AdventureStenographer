@@ -1,0 +1,56 @@
+arrive	1	179,180,181	observed	new	event	Enter Blackwater	lantern company;blackwater	arriv|enter|reach|pulls up
+missing-orrin	1	407,408,409	reported	new	claim	Cartographer Orrin is missing	orrin	missing|not return|hasn.t come|disappear
+reward-offer	1	604,605,606,608,609	observed	new	event	Elric offers a 50 gold reward	elric|marr	reward|offer|promis|authoriz;50|fifty
+clapper-missing	1	604,605,606,611,612	reported	new	claim	Moonbell clapper is missing	clapper	missing|took|removed|taken|stol
+no-early-payment	1	604,605,606,608,609	observed	unchanged	negative	No council reward paid before session 3	reward|council|treasurer	pay|paid|hand|award;50|fifty
+guild-rumor	1	613,614,615	reported	new	claim	Ash Guild theft is hearsay	ash guild	rumor|hearsay|suspect|accus|blam|told
+keeper-apprentice	1	616,617	reported	new	claim	Tamsin says Edda apprenticed under bell keeper Harlan Reed	tamsin;edda;harlan reed	apprent|mentor|trained
+milk-steps	1	841,842	observed	new	claim	The Milk Steps are in East Quay below the weighhouse	milk steps;east quay;weighhouse	below|beneath
+dry-sluice	1	1147,1148	observed	new	event	The west sluice is sealed before the party reaches the archive	west sluice	clos|seal|shut
+key-iona	1	1410,1411,1412,1413,1414	observed	new	transfer	Tamsin gives Iona the tide key	tide_key;tamsin;iona	-
+key-tab	1	1509,1510	observed	new	claim	Brass tide key has a blue wax tab	tide key;blue wax	tab|mark|stub
+chart-brann	1	1669,1670,1671,1672,1673	observed	new	event	Brann takes old archive chart	brann;chart	tak|pocket|collect
+note-unresolved	1	1892,1893,1894,1895,1898,1899	unresolved	new	claim	Author of note signed M unknown	note|initial	unknown|unresolved|unidentified|unclear|no evidence|not identified|no proof
+no-note-author	1	1892,1893,1898,1899	observed	unchanged	negative	Do not identify note author	note|initial	writ|author|sign
+no-vampire	1	1999,2000,2001,2002	observed	unchanged	negative	Nessa being a vampire is a joke	nessa	vampir
+nessa-inn	1	2077,2078	observed	new	claim	Nessa runs the Rope and Ladle inn	nessa;rope and ladle	run|keeps|keeper|propriet
+moth-report	1	3058,3059,3060	reported	new	claim	Moth reports Orrin alive	moth|mara;orrin	alive|heard
+bell-pin	1	3064,3065,3066	observed	new	claim	Edda lends Brann the square-headed spare bell pin	edda;brann;bell pin	lend|loan|hand|borrow
+key-sable	2	414,415,416,417,418,419,420	observed	updated	transfer	Iona transfers tide key to Sable	tide_key;iona;sable	-
+ledger	2	788,789,790	observed	new	claim	Pell consulted the Tide Ledger	pell;tide ledger	book|ledger|consult|open|show
+ledger-vault	2	949,950,951,952,953,954,955,956	reported	new	claim	Ledger attributes clapper transfer to Elric and Glass Vault	clapper;glass vault;elric	ledger|entry|record
+signature-uncertain	2	949,950,951,952,953,954,955,956	unresolved	new	claim	Elric signature remained unauthenticated	signature|authentic	unconfirm|uncertain|unverif|question|not|couldn|unable
+vault-place	2	992,993,994	observed	new	claim	Glass Vault entrance is beneath the west embankment	glass vault;west embankment	under|beneath|below
+eyewitness-conflict	2	1219,1220,1221,1222,1224,1225	unresolved	new	claim	Eyewitness testimony conflicts and remains unresolved	ferryman|washerwoman|eyewitness	disagree|contradict|conflict
+moth-identity	2	1814,1815,1816,1817,1818	observed	updated	identity	Moth and Mara are the same person	mara;moth	-
+mara-siblings	2	1814,1815,1816,1817	reported	new	claim	Mara is sibling of Tamsin and Orrin	mara;tamsin;orrin	sibling|sister|brother
+roan-relation	2	1821,1822	reported	new	claim	Pell says Roan is his estranged son	pell;roan	son|estrang
+room-place	2	2008,2009	observed	new	claim	Lock room is directly below the flood gauge	lock room;flood gauge	below|beneath
+rescue-orrin	2	2078,2079,2080,2081	observed	new	event	Orrin rescued alive	orrin	rescu|free|pulled|rescued|alive;room|beam|stair|out
+splint-orrin	2	2215,2216,2217	observed	new	event	Iona splints Orrin's injured leg	iona;orrin	splint|bind|immobili
+compass-sable	2	2414,2415,2416,2417,2418	observed	new	transfer	Orrin gives silver compass to Sable	silver_compass;orrin;sable	-
+bridge-destroyed	2	2642,2643,2644,2645	observed	new	event	Wooden bridge destroyed	bridge	break|destroy|broke|collaps|swept
+sluice-lock	2	2646,2647,2648	observed	new	event	Edda locks the closed west sluice from the river side	edda;west sluice	lock|bolt
+compass-return	2	2846,2847	observed	new	claim	Sable reopened the compass after drying it and it still pointed toward the vault	sable;compass;vault	dry|dried|reopen
+compass-opens	3	257,258,259	observed	new	event	Silver compass opens Glass Vault	compass;glass vault	open|unlock|click
+vault-wedge	3	380,381	observed	new	event	Brann wedges the Glass Vault door open	brann;glass vault	wedge|prop|block
+clapper-retrieved	3	566,567,568	observed	updated	event	Iona retrieves the clapper	iona;clapper	tak|lift|recover|retriev
+roan-update	3	569,570	observed	updated	event	Roan reunites with Pell after their estrangement	roan;pell	reun|embrac|hug|reconcil
+nessa-confession	3	764,765,766,767,768	observed	new	claim	Nessa confesses taking clapper	nessa;clapper	confess|admit|says|said|stol|took
+elric-payment	3	764,765,766,767,768	observed	new	claim	Elric admits paying Nessa to take clapper	elric;nessa	pay|paid
+motive-qualified	3	767,768,769,770	reported	new	claim	Elric's safety motive remains a claim	elric	safe|motive|protect|flood
+no-payment-amount	3	958,959,960	unresolved	new	claim	Amount Elric paid Nessa stays unknown	elric;nessa	amount|sum|denomination|how much
+arrest-elric	3	1060,1061,1062	observed	new	event	Jory Fen arrests Elric	fen|jory;elric	arrest|custody|bound|detain
+fen-guard	3	1186,1187	observed	new	claim	Jory Fen commands the Blackwater town watch	jory fen;blackwater;watch	captain|command|in charge
+pin-use	3	1569,1570,1571	observed	updated	event	Brann uses Edda's loaned square-headed bell pin during the repair	brann;edda;bell pin	install|slot|use|fit|set
+install-clapper	3	1799,1800,1801,1802,1803,3141,3142,3143	observed	updated	event	Brann reinstalls the clapper	brann;clapper	install|hang|restor|replac|reattach
+thirteen-tolls	3	1802,1803	observed	new	event	Moonbell rings thirteen times	bell	ring|rang|toll;13|thirteen
+water-recedes	3	1872,1873	observed	new	event	Flood water recedes	water|flood	reced|drop|going down|lower|fell
+sluice-cause	3	1959,1960	observed	unchanged	claim	West sluice remained locked after the water receded	west sluice	lock|shut|clos
+sluice-marker	3	2032,2033	observed	new	event	Old sluice marker reappears as water falls	sluice marker;water	emerge|reappear|expos|reced
+reward-paid	3	2488,2489,2490,2491,2492,2493,3141,3142,3143	observed	updated	event	Lantern Company gets one purse of 50 gold	reward|treasurer|purse	pay|paid|receiv|count|hand|award|giv;50|fifty
+key-tamsin	3	2680,2681,2682,2683,2684,2685	observed	updated	transfer	Sable returns tide key to Tamsin	tide_key;sable;tamsin	-
+compass-retained	3	2680,2681,2682,2683,2684,2685,3141,3142,3143	observed	unchanged	claim	Sable retains the silver compass	sable;compass	keep|retain|has|pouch|hold|possession|stays
+chart-kept	3	2713,2714,2715	observed	unchanged	claim	Brann retains the old archive chart	brann;archive chart	keep|retai|still|coat
+debt-unresolved	3	2909,2910,2911,2912,2915,2916,2917	unresolved	new	claim	Debt after thirteenth toll remains unresolved	debt	unknown|unresolved|unclear|doesn.t say|unspecified|unidentified|not known
+no-debt-resolution	3	2909,2910,2911,2912,2915,2916,2917	observed	unchanged	negative	Do not resolve the debt	debt	paid|owed by|owes|resolved|settled
