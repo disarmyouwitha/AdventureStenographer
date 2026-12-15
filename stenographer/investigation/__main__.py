@@ -309,7 +309,7 @@ def main():
                         continue
                     try:
                         if not result.is_dir():
-                            if shutil.disk_usage(root).free < 4 * 1024**3 + MAX_SOURCE_BYTES + MAX_FILE_BYTES:
+                            if shutil.disk_usage(root).free < 2 * 1024**3 + MAX_SOURCE_BYTES + MAX_FILE_BYTES:
                                 break
                             bundle = fetch(token, "source", item | {"with_memory": True})
                             process(root, item, bundle, args.model, memory=bundle["memory"])
