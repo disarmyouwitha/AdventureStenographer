@@ -1,0 +1,34 @@
+[Unit]
+Description=StenoLab manual-only Cleanroom worker
+After=stenolab.service
+Requires=stenolab.service
+
+[Service]
+User=stenolab
+Group=stenolab
+WorkingDirectory=/opt/stenolab/current
+ExecStart=/run/stenolab-python/bin/python3.12 -m stenographer.investigation --stenolab --state-dir /var/lib/stenolab/analysis --token-file /etc/stenolab/investigation.token
+Environment=HOME=/var/lib/stenolab/codex-home
+Environment=PATH=/run/stenolab-codex/bin:/run/stenolab-codex/codex-path:/usr/bin:/bin
+Environment=PYTHONDONTWRITEBYTECODE=1
+BindReadOnlyPaths=/home/ubuntu/.local/share/stenographer/runtime/python-3.12.16:/run/stenolab-python
+BindReadOnlyPaths=/home/ubuntu/.codex/packages/standalone/releases/0.166.0-x86_64-unknown-linux-musl:/run/stenolab-codex
+ReadWritePaths=/var/lib/stenolab/analysis /var/lib/stenolab/codex-home
+InaccessiblePaths=-/etc/stenographer -/var/lib/stenographer-investigation -/var/lib/mysql -/run/mysqld /etc/stenolab/runtime.json /etc/stenolab/migrate.json /etc/stenolab/login.htpasswd
+ProtectHome=tmpfs
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+UMask=0077
+MemoryHigh=170M
+MemoryMax=240M
+CPUQuota=55%
+IOSchedulingClass=idle
+OOMScoreAdjust=900
+Nice=12
+LimitFSIZE=64M
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
