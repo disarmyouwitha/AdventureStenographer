@@ -16,7 +16,53 @@ main:has(> #explorer-view:not([hidden])) > .menu-toggle { align-self: flex-start
 #explorer-view input[type=search], #explorer-view select, #explorer-view input[type=number]{padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 #explorer-view input[type=search]{width:190px}
 #explorer-view .range{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mute);margin-left:auto}
-#explorer-view .range input[type=range]{width:110px;accent-color:var(--accent)}
+#explorer-view .range input[type=range] {
+  --slider-track: var(--line);
+  --slider-thumb: var(--accent);
+  width: 110px;
+  height: 28px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+#explorer-view .range input[type=range]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--slider-track);
+}
+#explorer-view .range input[type=range]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--slider-track);
+}
+#explorer-view .range input[type=range]::-moz-range-progress {
+  background: transparent;
+}
+#explorer-view .range input[type=range]::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--slider-thumb);
+}
+#explorer-view .range input[type=range]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--slider-thumb);
+}
+@media (forced-colors: active) {
+  #explorer-view .range input[type=range] {
+    forced-color-adjust: none;
+    --slider-track: GrayText;
+    --slider-thumb: Highlight;
+  }
+}
 #explorer-view .range b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:24px;display:inline-block;text-align:center}
 #explorer-view .btn{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:3px 10px;cursor:pointer}
 #explorer-view .btn:hover{border-color:var(--accent)}
