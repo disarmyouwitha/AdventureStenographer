@@ -104,8 +104,12 @@ def import_fixtures(library, fixtures):
                             "segment_ids": [s["id"] for s in canonical["segments"]],
                             "duration_ms": canonical["segments"][-1]["end_ms"]})
             print(f"Session {number} import: {result['status']}.", flush=True)
-    if {row["id"] for row in library.sessions()} != {row["id"] for row in records}:
+    catalog = {row["id"]: row for row in library.sessions()}
+    if catalog.keys() != {row["id"] for row in records}:
         raise ValueError("The lab contains sessions outside this fixture.")
+    for entry in records:
+        if catalog[entry["id"]]["title_override"] is None:
+            library.save_session_title({"session_id": entry["id"], "title": entry["title"]})
     return records
 
 
@@ -207,7 +211,7 @@ def reset(library, ddl, confirm):
         path = STATE / name
         if path.resolve() != path or os.path.ismount(path):
             raise ValueError(f"Refusing to reset the {name} path.")
-        for child in path.iterdir():
+        for child in path.rglob("*"):
             if child.is_symlink() or os.path.ismount(child):
                 raise ValueError(f"Refusing unexpected link or mount in {name}.")
     with closing(ddl.connect()) as db:

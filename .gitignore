@@ -45,3 +45,5 @@ models/
 *.sqlite*
 *.log
 .DS_Store
+
+/benchmarks/blackwater/runs/
