@@ -1,0 +1,27 @@
+{
+  "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+  "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+  "title": "Session 2 · The Drowned Archive",
+  "base_memory_version": "5e3bba053a32c6a03681bb2e0bcc3c38a72a8bb50da30eef6dad851adbebf762",
+  "source": "input/transcript.json",
+  "reading_copy": "input/transcript.txt",
+  "source_count": 3228,
+  "output_count": 3228,
+  "first_id": "9beb860a-7e70-517f-93ff-11a9d33b0717",
+  "last_id": "7db56ae3-d13b-5dc1-96bc-5783a0ea8d76",
+  "start_ms": 4617,
+  "end_ms": 11109976,
+  "omitted": 0,
+  "edited_segments": 11,
+  "operation_count": 47,
+  "methods": [
+    "Compared readable lines to canonical text in order. Indexed rare words, repeated phrases and names, reviewed surrounding exchanges and compared prior statements and relationship triples.",
+    "Retained repeated play and audible self-corrections. Edited quotation boundaries, a doubled article and Nobody. Changed lines retain original_text.",
+    "Speaker roles and character perspectives are contextual inferences from nearby named actions, responses or narrative rulings. Evidence IDs refer to this run. Readable names indicate perspective, including quoted portions in mixed narration."
+  ],
+  "limitations": [
+    "No voice labels or word timings. No physical player names established. Null means unknown or inapplicable. GM indicates function only.",
+    "Kinds are approximate, especially across sentence fragments. Gameplay includes ambiguous action declarations and table logistics. Turn breaks are tentative. No assumed identity from mere address.",
+    "Session recap citations use one-based transcript line numbers. Campaign operations are proposals for review."
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f",
+  "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+  "title": "Session 1 · The Silent Bell",
+  "source": "input/transcript.json",
+  "reading": "input/transcript.txt",
+  "base_memory_version": null,
+  "coverage": {
+    "source_segments": 3285,
+    "output_segments": 3285,
+    "first": "f050af3b-e8ee-5ea6-b048-9c79f95a0a37",
+    "last": "c7d3e1a9-57ed-5529-9c59-c93ce82378ba",
+    "start_ms": 3530,
+    "end_ms": 11331954,
+    "omitted": 0
+  },
+  "methods": [
+    "Compared every readable line with canonical timing, ID and wording. Indexed vocabulary, repeated phrases and scene-specific exchanges across the session.",
+    "Used introductions, questions and replies for inferred character speech. Evidence IDs refer to canonical segments. A question mark flags an inferred character in the readable copy. Dialogue spans restrict attribution in combined lines.",
+    "Kept repetition, false starts and uncertain wording. Edits retain original_text. The self-reference at line 301 is read as a request for distance from the speaker."
+  ],
+  "limitations": [
+    "No voice or player identification. Null means unknown or inapplicable. Character action descriptions alone do not identify the speaker.",
+    "Kinds are approximate, especially across fragment boundaries. Gameplay includes ambiguous coordination. No independent confirmation of NPC accounts."
+  ],
+  "edited_segments": [
+    "2139d595-5b2c-5eb0-8f28-c5eba0aea8b3",
+    "f31b473c-a977-5852-97a6-442898dbe912",
+    "1fbd3ac4-62a6-5f36-98f0-c91052387202",
+    "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+    "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+    "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+    "ba3f3698-765f-572a-9ce6-5a34acf0e89e",
+    "f42e8aa5-09dc-547f-8d48-14fe19dd41f9",
+    "4134e923-0399-51c7-9297-13c4705677ae",
+    "94d9d90f-c8b9-53d5-a6ee-bdd542c2a282",
+    "570a3072-12e0-5190-9991-cc1f9f284827",
+    "23a95303-ae16-5fcd-8bd0-8a86e8ad52ad",
+    "8f9c2f2c-49bf-55df-99bb-866226404f8d"
+  ],
+  "character_attributions": 25,
+  "operations": 73,
+  "kinds": {
+    "narration": 207,
+    "gameplay": 2888,
+    "table_chat": 145,
+    "dialogue": 34,
+    "mixed": 11
+  }
+}

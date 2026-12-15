@@ -1,0 +1,25 @@
+{
+  "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+  "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+  "title": "Session 3 · The Thirteenth Toll",
+  "base_memory_version": "b960deec411affa8340c4af6affbccbd794744d236b5e49a9cbdbfd4ee258d2a",
+  "source": "input/transcript.json",
+  "segments_source": 3353,
+  "segments_output": 3353,
+  "first_id": "e9410e9c-1c5f-5ba3-b148-9f8159ef91bc",
+  "last_id": "69f5f738-a107-584e-9fe7-af035d7e55f6",
+  "start_ms": 6322,
+  "end_ms": 11389368,
+  "edited": 24,
+  "operations": 31,
+  "methods": [
+    "Indexed the readable export by source order, checked repeated language and rare phrases, reviewed scene context and compared all lines with canonical text.",
+    "Compared existing relationships and historical statements before recording new events. Evidence IDs refer to canonical input.",
+    "Question marks in readable labels indicate inferred roles or portrayals. Character IDs on action declarations identify the apparent character being played. Null means unknown. Mixed parts share segment evidence."
+  ],
+  "limitations": [
+    "No audio, diarization, named physical players or word timings. GM and player are inferred functions only.",
+    "Recurring action templates and fragments make mode and turn boundaries uncertain. Conservative grammar and punctuation edits retain original_text. Repeated lines remain in place.",
+    "Scene order follows the recording even where descriptions overlap or anticipate later action."
+  ]
+}
