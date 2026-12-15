@@ -209,7 +209,7 @@ function showView(view) {
 function setView(view) {
   if (state.view === "archivist" && view !== "archivist") closeArchivistStream();
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "world", "world-timeline", "storybook", "archivist"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "world-timeline", "storybook", "archivist"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
 }
@@ -324,8 +324,6 @@ function navigate() {
     showArchivist(params.get("chat"));
   } else if (route === "world-timeline") {
     showTimeline();
-  } else if (route === "world" || route.startsWith("world&")) {
-    showWorld(state.operatorEnabled ? params.get("preview") : null);
   } else if (route === "queue" && state.operatorEnabled) {
     showView(route);
   } else if (route === "upload" && state.operatorEnabled) {
@@ -669,14 +667,6 @@ function findingSupport(support) {
   return label;
 }
 
-function worldPreviewLink(id) {
-  const link = document.createElement("a");
-  link.className = "secondary action";
-  link.href = "#world&" + new URLSearchParams({preview: id});
-  link.textContent = "Preview in World";
-  return link;
-}
-
 async function showReview(id) {
   showView("review");
   const sequence = sessionSequence;
@@ -710,7 +700,7 @@ async function showReview(id) {
     const count = empty("");
     if (!result.applied) {
       count.setAttribute("role", "status");
-      approvals.append(count, worldPreviewLink(id));
+      approvals.append(count);
       content.append(approvals);
     }
 
@@ -876,78 +866,13 @@ async function showReview(id) {
   }
 }
 
-let worldSnapshot = null;
-let worldSelected = null;
-let worldOverview = false;
-let worldSources = new Map();
-let worldMode = "records";
-let worldGraphPage = 0;
-const worldGraphPath = [];
-
-function renderWorldHistory(model, names) {
-  const wrapper = byId("world-history");
-  const content = byId("world-history-content");
-  content.replaceChildren();
-  wrapper.hidden = model.history.length === 0;
-  const groups = new Map();
-  for (const operation of model.history) {
-    const id = operation.evidence[0].session_id;
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(operation);
-  }
-  for (const [id, operations] of [...groups].reverse()) {
-    const session = state.sessions.find(row => row.id === id);
-    const group = document.createElement("details");
-    const heading = document.createElement("summary");
-    heading.textContent = (session ? sessionHeading(session, session.title) : "Session") + ` · ${operations.length} changes`;
-    const items = document.createElement("ul");
-    for (const operation of operations) {
-      const item = document.createElement("li");
-      item.append(operation.op.replaceAll("_", " ") + " · " + operationSummary(operation, names) + " ");
-      operation.evidence.forEach((cite, index) => item.append(sourceCitation(cite, `[${index + 1}]`), " "));
-      items.append(item);
-    }
-    group.append(heading, items);
-    content.append(group);
-  }
-}
-
-function worldReferences(statement) {
-  return [statement.subject_id, statement.object_id,
-    ...(statement.participants || []).map(participant => participant.entity_id)].filter(Boolean);
-}
-
-function worldIndex(model) {
-  const { entities, statements, preview } = model;
-  const names = new Map(entities.map(entity => [entity.id, entity.name]));
-  const linked = new Map();
-  for (const statement of statements) {
-    for (const id of new Set(worldReferences(statement))) {
-      if (!linked.has(id)) linked.set(id, []);
-      linked.get(id).push(statement);
-    }
-  }
-  const records = new Map();
-  for (const entity of [...entities].sort((left, right) => left.name.localeCompare(right.name))) {
-    const related = linked.get(entity.id) || [];
-    records.set(entity.id, { entry: entity, label: entity.name, related,
-      search: [entity.name, entity.type, ...entity.aliases, ...related.map(row => operationSummary(row, names))] });
-  }
-  for (const statement of statements) {
-    const label = operationSummary(statement, names);
-    records.set(statement.id, { entry: statement, label,
-      search: [label, statement.type, statement.support, ...worldReferences(statement).map(id => names.get(id))] });
-  }
-  return { records, names, changed: new Set(preview?.changed_ids) };
-}
-
-function worldEvidence(entry, parent, cache = worldSources) {
+function appendTimelineEvidence(entry, parent, cache) {
   const details = document.createElement("details");
   const heading = document.createElement("summary");
   const count = entry.evidence.length;
   heading.textContent = `Transcript evidence · ${count}`;
   const links = document.createElement("ol");
-  links.className = "world-evidence";
+  links.className = "timeline-evidence";
   const citations = entry.evidence.map((cite, index) => {
     const session = state.sessions.find(row => row.id === cite.session_id);
     const label = session?.session_number ? `Session ${session.session_number}` : `Source ${index + 1}`;
@@ -980,455 +905,6 @@ function worldEvidence(entry, parent, cache = worldSources) {
   parent.append(details);
 }
 
-function openWorldRecord(id, focusTarget) {
-  const list = byId("world-records");
-  const changedRecord = worldSelected !== id;
-  worldOverview = false;
-  if (changedRecord) worldGraphPage = 0;
-  if (![...list.children].some(node => node.dataset.recordId === id)) {
-    byId("world-search").value = "";
-    byId("world-category").value = "";
-    worldSelected = id;
-    renderWorld();
-  } else {
-    showWorldRecord(id);
-  }
-  if (focusTarget) byId(focusTarget).querySelector("h2").focus({preventScroll: focusTarget === "world-graph"});
-}
-
-function worldGraphNeighbors(record) {
-  const { entry, related } = record;
-  const neighbors = new Map();
-  function connect(target, label, direction = "", proposed = false) {
-    if (target === entry.id || !worldSnapshot.records.has(target)) return;
-    if (!neighbors.has(target)) neighbors.set(target, []);
-    neighbors.get(target).push({label, direction, proposed});
-  }
-  if (related) {
-    for (const relationship of related.filter(row => row.type === "relationship")) {
-      const outgoing = relationship.subject_id === entry.id;
-      connect(outgoing ? relationship.object_id : relationship.subject_id,
-        relationship.predicate.replaceAll("_", " "), outgoing ? "Outgoing" : "Incoming", worldSnapshot.changed.has(relationship.id));
-    }
-    for (const event of related.filter(row => row.type === "event")) {
-      const roles = event.participants.filter(participant => participant.entity_id === entry.id)
-        .map(participant => participant.role.replaceAll("_", " "));
-      connect(event.id, [...new Set(roles)].join(", "));
-    }
-  } else if (entry.type === "relationship") {
-    connect(entry.subject_id, "Subject", "←");
-    connect(entry.object_id, "Object", "→");
-  } else if (entry.type === "event") {
-    for (const participant of entry.participants) connect(participant.entity_id, participant.role.replaceAll("_", " "));
-  } else {
-    connect(entry.subject_id, "About");
-  }
-  return [...neighbors];
-}
-
-function renderWorldOverview(panel) {
-  const { records, changed } = worldSnapshot;
-  const adjacent = new Map();
-  const links = [];
-  function connect(from, to, link) {
-    if (!records.has(from) || !records.has(to)) return;
-    links.push({from, to, proposed: changed.has(from) || changed.has(to) || changed.has(link)});
-    if (!adjacent.has(from)) adjacent.set(from, new Set());
-    if (!adjacent.has(to)) adjacent.set(to, new Set());
-    adjacent.get(from).add(to);
-    adjacent.get(to).add(from);
-  }
-  for (const {entry} of records.values()) {
-    if (entry.type === "relationship") connect(entry.subject_id, entry.object_id, entry.id);
-    if (entry.type === "event") {
-      for (const participant of entry.participants) connect(entry.id, participant.entity_id, entry.id);
-    }
-  }
-  if (!links.length) {
-    panel.append(empty("No relationships or events connect these records yet."));
-    return;
-  }
-
-  const networkByNode = new Map();
-  const networks = [];
-  for (const id of [...adjacent.keys()].sort((left, right) => adjacent.get(right).size - adjacent.get(left).size)) {
-    if (networkByNode.has(id)) continue;
-    const nodes = [id];
-    const network = {nodes, links: []};
-    networkByNode.set(id, network);
-    for (const node of nodes) {
-      for (const target of adjacent.get(node)) {
-        if (networkByNode.has(target)) continue;
-        networkByNode.set(target, network);
-        nodes.push(target);
-      }
-    }
-    networks.push(network);
-  }
-  for (const link of links) networkByNode.get(link.from).links.push(link);
-  panel.append(empty(`${adjacent.size} connected records · ${links.length} connections`));
-  for (const {nodes, links: edges} of networks) {
-    const columns = Math.min(6, Math.ceil(Math.sqrt(nodes.length)));
-    const width = columns * 145;
-    const height = Math.ceil(nodes.length / columns) * 106;
-    const positions = new Map(nodes.map((id, index) => [id,
-      {x: (index % columns + .5) * 145, y: (Math.floor(index / columns) + .5) * 106}]));
-    const viewport = document.createElement("div");
-    viewport.className = "world-network-viewport";
-    const frame = document.createElement("div");
-    frame.className = "world-graph-frame world-network-frame";
-    frame.style.setProperty("--network-width", `${width}px`);
-    frame.style.setProperty("--network-height", `${height}px`);
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    svg.setAttribute("aria-hidden", "true");
-    frame.append(svg);
-    for (const {from, to, proposed} of edges) {
-      const start = positions.get(from);
-      const end = positions.get(to);
-      const edge = document.createElementNS(svg.namespaceURI, "path");
-      edge.setAttribute("d", from === to ?
-        `M ${start.x} ${start.y} c 76 -56, -76 -56, 0 0` :
-        `M ${start.x} ${start.y} L ${end.x} ${end.y}`);
-      if (proposed) edge.classList.add("proposed");
-      svg.append(edge);
-    }
-    for (const [id, {x, y}] of positions) {
-      const {entry, label} = records.get(id);
-      const node = document.createElement("button");
-      node.type = "button";
-      node.className = "world-graph-node secondary";
-      node.title = label;
-      node.style.setProperty("--node-x", `${x}px`);
-      node.style.setProperty("--node-y", `${y}px`);
-      const title = document.createElement("strong");
-      title.textContent = label;
-      node.append(title, empty(campaignCategories.get(entry.type) + (changed.has(id) ? " · Proposed" : "")));
-      node.addEventListener("click", () => openWorldRecord(id, "world-graph"));
-      frame.append(node);
-    }
-    viewport.append(frame);
-    panel.append(viewport);
-  }
-}
-
-function renderWorldGraph() {
-  const panel = byId("world-graph");
-  const record = worldSnapshot?.records.get(worldSelected);
-  panel.hidden = worldMode !== "connections" || !worldSnapshot ||
-    (!worldOverview && (!record || byId("world-detail").hidden));
-  if (panel.hidden) return;
-
-  const heading = document.createElement("h2");
-  heading.textContent = worldOverview ? "All connections" : `Connections for ${record.label}`;
-  heading.tabIndex = -1;
-  const bar = document.createElement("div");
-  bar.className = "toolbar world-graph-heading";
-  bar.append(heading);
-  if (worldGraphPath.length) {
-    bar.append(action("Back", () => openWorldRecord(worldGraphPath.pop(), "world-graph")));
-  }
-  panel.replaceChildren(bar);
-  if (worldOverview) {
-    renderWorldOverview(panel);
-    return;
-  }
-  bar.append(action("Clear selection", () => {
-    worldSelected = null;
-    worldOverview = true;
-    worldGraphPage = 0;
-    worldGraphPath.length = 0;
-    renderWorld();
-    panel.querySelector("h2").focus({preventScroll: true});
-  }));
-
-  const neighbors = worldGraphNeighbors(record);
-  if (!neighbors.length) {
-    panel.append(empty("No relationships or events connect this record yet."));
-    return;
-  }
-
-  const pageSize = 8;
-  const first = worldGraphPage * pageSize;
-  const visible = neighbors.slice(first, first + pageSize);
-  const frame = document.createElement("div");
-  frame.className = "world-graph-frame";
-  frame.dataset.rows = String(Math.ceil(visible.length / 2));
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 100 100");
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("aria-hidden", "true");
-  frame.append(svg);
-
-  const center = document.createElement("div");
-  center.className = "world-graph-node world-graph-center";
-  const centerTitle = document.createElement("strong");
-  centerTitle.textContent = record.label;
-  center.append(centerTitle, empty(campaignCategories.get(record.entry.type)));
-  frame.append(center);
-
-  visible.forEach(([id, links], index) => {
-    const right = index % 2;
-    const slots = right ? Math.floor(visible.length / 2) : Math.ceil(visible.length / 2);
-    const y = (Math.floor(index / 2) + .5) * 100 / slots;
-    const linked = worldSnapshot.records.get(id);
-    const proposed = worldSnapshot.changed.has(id) || links.some(link => link.proposed);
-    const edge = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    edge.setAttribute("d", right ? `M 64 50 C 68 50, 66 ${y}, 70 ${y}` : `M 36 50 C 32 50, 34 ${y}, 30 ${y}`);
-    if (proposed) edge.classList.add("proposed");
-    svg.append(edge);
-
-    const node = document.createElement("button");
-    node.type = "button";
-    node.className = "world-graph-node secondary";
-    node.style.setProperty("--node-x", right ? "84%" : "16%");
-    node.style.setProperty("--node-y", `${y}%`);
-    const title = document.createElement("strong");
-    title.textContent = linked.label;
-    const descriptions = links.map(({direction, label}) => [direction, label].filter(Boolean).join(" · "));
-    const description = links.length > 1 ? `${links.length} links` :
-      descriptions[0];
-    node.append(title, empty(description), empty(campaignCategories.get(linked.entry.type) + (proposed ? " · Proposed" : "")));
-    node.setAttribute("aria-label", [linked.label, ...descriptions, proposed ? "Proposed" : ""].filter(Boolean).join(", "));
-    node.addEventListener("click", () => {
-      worldGraphPath.push(worldSelected);
-      openWorldRecord(id, "world-graph");
-    });
-    frame.append(node);
-  });
-  panel.append(frame);
-  if (neighbors.length > pageSize) {
-    const navigation = document.createElement("div");
-    navigation.className = "toolbar world-graph-heading";
-    function pageButton(label, direction, disabled) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "secondary";
-      button.textContent = label;
-      button.disabled = disabled;
-      button.addEventListener("click", () => {
-        worldGraphPage += direction;
-        renderWorldGraph();
-        panel.querySelector("h2").focus({preventScroll: true});
-      });
-      return button;
-    }
-    navigation.append(empty(`Showing ${first + 1}–${first + visible.length} of ${neighbors.length} connections`),
-      pageButton("Previous", -1, first === 0), pageButton("Next", 1, first + visible.length === neighbors.length));
-    panel.append(navigation);
-  }
-}
-
-function showWorldRecord(id, focus = false) {
-  const { records, names, changed } = worldSnapshot;
-  const { entry, label, related } = records.get(id);
-  if (worldSelected !== id) worldGraphPage = 0;
-  worldOverview = false;
-  worldSelected = id;
-  const list = byId("world-records");
-  for (const button of list.children) {
-    const selected = button.dataset.recordId === id;
-    button.setAttribute("aria-pressed", String(selected));
-    if (!selected) continue;
-    const bounds = list.getBoundingClientRect();
-    const row = button.getBoundingClientRect();
-    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top - 4;
-    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom + 4;
-  }
-
-  const panel = byId("world-detail");
-  panel.hidden = false;
-  const heading = document.createElement("h2");
-  heading.tabIndex = -1;
-  heading.textContent = label;
-  const category = campaignCategories.get(entry.type);
-  panel.replaceChildren(empty(changed.has(id) ? category + " · Proposed" : category), heading);
-  if (entry.support) panel.append(findingSupport(entry.support));
-  if (entry.aliases?.length) panel.append(empty("Also known as " + entry.aliases.join(", ")));
-  worldEvidence(entry, panel);
-
-  function recordLink(target, text) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "secondary";
-    button.textContent = text;
-    button.addEventListener("click", () => openWorldRecord(target, "world-detail"));
-    return button;
-  }
-
-  const connections = document.createElement("div");
-  connections.className = "world-related";
-  if (related) {
-    for (const statement of related.filter(row => row.type === "relationship")) {
-      const outgoing = statement.subject_id === id;
-      const target = outgoing ? statement.object_id : statement.subject_id;
-      const row = document.createElement("div");
-      row.className = "world-connection";
-      const summary = document.createElement("div");
-      summary.className = "toolbar";
-      summary.append(outgoing ? "→" : "←", statement.predicate.replaceAll("_", " "),
-        recordLink(target, names.get(target)), findingSupport(statement.support));
-      if (changed.has(statement.id)) summary.append(empty("Proposed"));
-      row.append(summary, statement.text);
-      worldEvidence(statement, row);
-      connections.append(row);
-    }
-  } else {
-    for (const target of new Set(worldReferences(entry))) connections.append(recordLink(target, names.get(target)));
-  }
-  if (connections.childElementCount) {
-    const title = document.createElement("h3");
-    title.textContent = related ? "Connections" : "Related records";
-    panel.append(title, connections);
-  }
-  for (const [type, title] of [["claim", "Findings"], ["event", "Events"]]) {
-    const group = related?.filter(statement => statement.type === type);
-    if (!group?.length) continue;
-    const section = document.createElement("h3");
-    section.textContent = title;
-    const rows = document.createElement("div");
-    rows.className = "world-related";
-    for (const statement of group) {
-      const row = document.createElement("div");
-      row.className = "world-connection";
-      const summary = document.createElement("p");
-      summary.append(statement.text, " ", findingSupport(statement.support));
-      if (changed.has(statement.id)) summary.append(" Proposed");
-      row.append(summary);
-      worldEvidence(statement, row);
-      rows.append(row);
-    }
-    panel.append(section, rows);
-  }
-  renderWorldGraph();
-  if (focus) (worldMode === "connections" ? byId("world-graph").querySelector("h2") : heading).focus();
-}
-
-function renderWorld() {
-  if (!worldSnapshot) return;
-  const terms = byId("world-search").value.trim().toLowerCase();
-  const category = byId("world-category").value;
-  const { records, changed } = worldSnapshot;
-  const matches = [...records.values()].filter(({entry, search}) =>
-    (!category || entry.type === category) && search.join(" ").toLowerCase().includes(terms));
-  const count = byId("world-match-count");
-  count.textContent = matches.length ? `${matches.length} matching ${matches.length === 1 ? "record" : "records"}` : "No matching World records.";
-  const selected = matches.find(({entry}) => entry.id === worldSelected) ??
-    matches.find(({entry}) => entry.type === "character") ?? matches[0];
-  const list = byId("world-records");
-  list.replaceChildren(...matches.map(({entry, label}) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "secondary world-record";
-    button.dataset.recordId = entry.id;
-    button.append(label, empty([campaignCategories.get(entry.type), changed.has(entry.id) ? "Proposed" : entry.support]
-      .filter(Boolean).join(" · ")));
-    button.addEventListener("click", () => {
-      worldGraphPath.length = 0;
-      showWorldRecord(entry.id, window.matchMedia("(max-width: 650px)").matches);
-    });
-    return button;
-  }));
-  if (selected && !worldOverview) {
-    if (worldSelected !== selected.entry.id) worldGraphPath.length = 0;
-    showWorldRecord(selected.entry.id);
-  } else {
-    byId("world-detail").hidden = true;
-    renderWorldGraph();
-  }
-}
-
-async function loadWorld(preview = "") {
-  const sequence = sessionSequence;
-  const through = byId("world-through").value;
-  const banner = byId("world-preview");
-  banner.hidden = true;
-  byId("world-history-filter").hidden = Boolean(preview);
-  try {
-    const model = await api("/api/campaign/world?" + new URLSearchParams(preview ? {preview} : {through}));
-    if (state.view !== "world" || sequence !== sessionSequence || through !== byId("world-through").value) return;
-    worldSnapshot = worldIndex(model);
-    worldGraphPath.length = 0;
-    worldGraphPage = 0;
-    if (model.preview) {
-      banner.replaceChildren(`Session ${model.preview.session_number} proposal preview. Approval is pending. `,
-        reviewLink(model.preview.session_id, "Open Session Review"));
-      banner.hidden = false;
-    }
-    const category = byId("world-category");
-    const selected = category.value;
-    const counts = new Map();
-    for (const {entry} of worldSnapshot.records.values()) counts.set(entry.type, (counts.get(entry.type) || 0) + 1);
-    category.replaceChildren(new Option(`All records (${worldSnapshot.records.size})`, ""));
-    for (const [kind, label] of campaignCategories) {
-      if (counts.has(kind)) category.add(new Option(`${label} (${counts.get(kind)})`, kind));
-    }
-    category.value = counts.has(selected) ? selected : "";
-    renderWorldHistory(model, worldSnapshot.names);
-    const isEmpty = worldSnapshot.records.size === 0;
-    byId("world-explorer").hidden = isEmpty;
-    const emptyMessage = preview ? "This proposal has no World records." :
-      through ? "No campaign changes have been approved through this session." : "No campaign changes have been approved yet.";
-    byId("world-status").textContent = isEmpty ? emptyMessage : "";
-    renderWorld();
-  } catch (error) {
-    if (state.view === "world" && sequence === sessionSequence && through === byId("world-through").value) {
-      worldSnapshot = null;
-      byId("world-explorer").hidden = true;
-      byId("world-history").hidden = true;
-      byId("world-status").textContent = error.message;
-    }
-  }
-}
-
-async function showWorld(preview) {
-  showView("world");
-  const sequence = sessionSequence;
-  const sessions = [...new Set(state.sessions.map(session => session.session_number).filter(Boolean))];
-  byId("world-through").replaceChildren(new Option("Latest approved", ""),
-    ...sessions.map(number => new Option(`Session ${number}`, number)));
-  worldSnapshot = null;
-  worldSources = new Map();
-  const source = byId("world-source");
-  source.replaceChildren(new Option("Approved World", ""));
-  byId("world-source-controls").hidden = true;
-  byId("world-explorer").hidden = true;
-  byId("world-history").hidden = true;
-  byId("world-status").textContent = "Loading World…";
-  loadWorld(preview || "");
-  if (!state.operatorEnabled) return;
-  try {
-    const { reviews } = await api("/api/campaign/reviews");
-    if (sequence !== sessionSequence) return;
-    for (const review of reviews) source.add(new Option(`Session ${review.session_number} proposal`, review.id));
-    if (preview && !reviews.some(review => review.id === preview)) source.add(new Option("Unavailable proposal", preview));
-    source.value = preview || "";
-    byId("world-source-controls").hidden = !reviews.length && !preview;
-  } catch (error) {
-    if (sequence === sessionSequence) notice(error.message, true);
-  }
-}
-byId("world-source").addEventListener("change", event => {
-  const preview = event.target.value;
-  location.hash = preview ? "world&" + new URLSearchParams({preview}) : "world";
-});
-byId("world-through").addEventListener("change", () => loadWorld());
-byId("world-search").addEventListener("input", () => renderWorld());
-byId("world-category").addEventListener("change", () => renderWorld());
-const worldModeButtons = document.querySelectorAll("[data-world-mode]");
-for (const button of worldModeButtons) {
-  button.addEventListener("click", () => {
-    worldMode = button.dataset.worldMode;
-    for (const mode of worldModeButtons) mode.setAttribute("aria-pressed", String(mode === button));
-    if (worldMode === "records" && worldOverview) {
-      worldOverview = false;
-      renderWorld();
-    } else {
-      renderWorldGraph();
-    }
-  });
-}
-
 let timelineEvents = [];
 let timelineSources = new Map();
 let timelineMode = "session";
@@ -1449,7 +925,7 @@ function timelineEventCard({entry, number, people}) {
   description.textContent = entry.text;
   card.append(meta, description);
   if (people.length) card.append(empty(people.join(" · ")));
-  worldEvidence(entry, card, timelineSources);
+  appendTimelineEvidence(entry, card, timelineSources);
   return card;
 }
 

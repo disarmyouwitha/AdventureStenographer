@@ -18,10 +18,9 @@
       <a class="brand" href="/">Adventure Stenographer</a>
     </div>
     <nav id="site-menu" class="workspace-nav" aria-label="Menu">
-      <a href="/campaign-explorer">Campaign Explorer</a>
       <a href="#library">Sessions <span id="session-count"></span></a>
       <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
-      <a href="#world">World (old)</a>
+      <a href="/campaign-explorer">Campaign Explorer</a>
       <a id="archivist-link" href="#archivist" hidden>The Archivist</a>
       <a href="#storybook">Storybook</a>
       <a href="#storybook2">Storybook 2</a>
@@ -79,53 +78,9 @@
         <div class="page-heading"><h1 id="review-title">Review</h1></div>
         <div id="review-content" class="records"></div>
       </section>
-      <section id="world-view" aria-labelledby="world-title" hidden>
-        <div class="page-heading toolbar library-heading">
-          <h1 id="world-title">World</h1>
-          <a class="secondary action" href="#world-timeline">Campaign timeline</a>
-        </div>
-        <div id="world-source-controls" class="toolbar world-filters" hidden>
-          <label for="world-source">World view</label>
-          <select id="world-source"><option value="">Approved World</option></select>
-        </div>
-        <div id="world-preview" class="notice" hidden></div>
-        <div class="toolbar world-filters" id="world-history-filter">
-          <label for="world-through">Through session</label>
-          <select id="world-through"><option value="">Latest approved</option></select>
-        </div>
-        <p id="world-status" class="muted" role="status"></p>
-        <div id="world-explorer" hidden>
-          <div class="world-explorer-controls">
-            <label for="world-search">Find a record
-              <input id="world-search" type="search" placeholder="Search names and findings">
-            </label>
-            <label for="world-category">Category
-              <select id="world-category"><option value="">All records</option></select>
-            </label>
-          </div>
-          <div class="toolbar world-explorer-bar">
-            <p id="world-match-count" class="muted" role="status"></p>
-            <div class="toolbar world-view-modes" role="group" aria-label="Explorer view">
-              <button class="secondary" type="button" data-world-mode="records" aria-pressed="true">Records</button>
-              <button class="secondary" type="button" data-world-mode="connections" aria-pressed="false">Connections</button>
-            </div>
-          </div>
-          <div class="world-explorer-layout">
-            <div id="world-records" role="group" aria-label="Matching World records" tabindex="0"></div>
-            <div class="world-inspector">
-              <section id="world-graph" class="card" aria-label="Connection graph" hidden></section>
-              <section id="world-detail" class="card world-detail" aria-label="Selected World record" hidden></section>
-            </div>
-          </div>
-        </div>
-        <details id="world-history" class="card world-history" hidden>
-          <summary>Approved changes by session</summary>
-          <div id="world-history-content"></div>
-        </details>
-      </section>
       <section id="world-timeline-view" aria-labelledby="world-timeline-title" hidden>
         <div class="page-heading">
-          <a href="#world">World</a>
+          <a href="/campaign-explorer">Campaign Explorer</a>
           <h1 id="world-timeline-title">Campaign timeline</h1>
           <p>Approved events by the session that recorded them. Recaps and flashbacks appear where they were discussed.</p>
         </div>
@@ -136,7 +91,7 @@
           <label for="timeline-type">Event type
             <select id="timeline-type"><option value="">All event types</option></select>
           </label>
-          <div class="toolbar world-view-modes" role="group" aria-label="Timeline view">
+          <div class="toolbar timeline-view-modes" role="group" aria-label="Timeline view">
             <button class="secondary" type="button" data-timeline-mode="session" aria-pressed="true">By session</button>
             <button class="secondary" type="button" data-timeline-mode="type" aria-pressed="false">By event type</button>
           </div>

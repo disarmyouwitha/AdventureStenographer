@@ -47,7 +47,7 @@ The worker publishes the full reconstructed transcript in TXT and JSON, a readab
 
 When enabled, the worker can pick up eligible saved transcriptions after its activation cutoff and jobs requested explicitly. It processes one session at a time. **Queue** shows analysis progress even after the recording's upload row is dismissed. Active analysis displays elapsed time and the latest structured Codex activity. The queue identifies the review blocking a later session and links to proposals once they are ready for review. Pausing analysis leaves transcription and browsing available. See the [Gandi runbook](../deploy/gandi/README.md) for service controls.
 
-**Review** shows the current and proposed values side by side, with category filters, evidence links, and labels such as Observed, Inferred, and Unresolved. **World** supports category browsing, search, connections, and approved history through a selected session. Operators can preview a pending proposal in World using the approved snapshot that preceded the session. Previewing never applies the proposal or advances the worker's memory.
+**Review** shows the current and proposed values side by side, with category filters, evidence links, and labels such as Observed, Inferred, and Unresolved. **Campaign Explorer** browses, searches, and visualizes approved campaign records with links to transcript evidence.
 
 ## Next milestones
 
