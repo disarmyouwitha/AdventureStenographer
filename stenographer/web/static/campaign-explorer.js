@@ -106,13 +106,28 @@ async function startExplorer() {
   let act=new Map(); // entity activity in range
   const inR=s=>s>=st.from&&s<=st.to;
   function recompute(){act=new Map();ST.forEach(s=>{if(!inR(s.s))return;ids(s).forEach(i=>act.set(i,(act.get(i)||0)+1))})}
-  const qm=(...t)=>!st.q||t.join(' ').toLowerCase().includes(st.q.toLowerCase());
-  const entQ=e=>qm(e.n,e.a.join(' '));
+  let searchPattern = null;
+  const qm = (...fields) => !searchPattern || fields.some(field => searchPattern.test(field ?? ''));
+  const entQ = entity => qm(entity.n, ...entity.a);
+
+  function setSearch(query) {
+    const quoted = query.match(/^(?:"([^"]*)"|“([^”]*)”)$/);
+    const term = (quoted?.[1] ?? quoted?.[2] ?? query).trim();
+    st.q = term;
+    if (!term) {
+      searchPattern = null;
+      return;
+    }
+    const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const word = '[\\p{L}\\p{M}\\p{N}_]';
+    const pattern = quoted ? `(?<!${word})${literal}(?!${word})` : literal;
+    searchPattern = new RegExp(`(${pattern})`, 'iu');
+  }
+
   function hl(text) {
     const value = String(text ?? '');
-    if (!st.q) return esc(value);
-    const pattern = st.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return value.split(new RegExp(`(${pattern})`, 'gi')).map((part, index) =>
+    if (!searchPattern) return esc(value);
+    return value.split(searchPattern).map((part, index) =>
       index % 2 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
   }
   const chip=(id,extra='')=>{const e=ENT.get(id);return `<span class="chip" data-ent="${esc(id)}"><i class="dot" data-color="t-${e?.t || "other"}"></i>${esc(nm(id))}${extra}</span>`};
@@ -136,7 +151,7 @@ async function startExplorer() {
     timer=setInterval(()=>{if(st.to>=MAXS){stopPlay();return}st.to++;shell();rangeChanged()},900)};
   let rt=0;function rangeChanged(){recompute();clearTimeout(rt);rt=setTimeout(render,30)}
   $('#q').oninput = event => {
-    st.q = event.target.value.trim();
+    setSearch(event.target.value.trim());
     resultLimits.clear();
     clearTimeout(rt);
     rt = setTimeout(render, 120);
@@ -310,8 +325,8 @@ async function startExplorer() {
     <nav class="overview-categories" aria-label="Campaign categories">${[...OVERVIEW_CATEGORIES].map(([key, label]) =>
       `<button type="button" class="btn" data-category="${key}" aria-pressed="${overviewCategory === key}">${label}</button>`
     ).join('')}</nav>
-    ${filtered ? overviewResults(entities, TYPES.includes(overviewCategory) ? [] : [...inS].reverse()) : ''}
     <div class="card"><h3>${filtered ? 'Matching activity by session' : 'Knowledge recorded per session'} <span class="legend chart-legend plain-heading"><span><i class="dot" data-color="accent"></i> claims</span><span><i class="dot" data-color="t-item"></i> events</span><span><i class="dot" data-color="t-location"></i> relationships</span></span> <span class="plain-heading">— click a bar to focus that session</span></h3><svg viewBox="0 0 ${W} ${H}" width="100%">${bars}</svg></div>
+    ${filtered ? overviewResults(entities, TYPES.includes(overviewCategory) ? [] : [...inS].reverse()) : ''}
     ${filtered ? '' : `<div class="two">
      <div class="card"><h3>Most active entities in range</h3>${topE.map(([e,c])=>bar(`<span class="chip no-margin" data-ent="${esc(e.id)}"><i class="dot" data-color="t-${e.t}"></i>${esc(e.n)}</span>`,c,mxe,`t-${e.t}`)).join('')}</div>
      <div class="card"><h3>Event types</h3>${evTop.map(([t,c])=>bar(esc(t.replace(/_/g,' ')),c,mxv,'t-item')).join('')}</div>
@@ -347,7 +362,7 @@ async function startExplorer() {
     $('#et').onchange=e=>{st.evType=e.target.value;render()};$('#onlysel').onchange=e=>{st.onlySel=e.target.checked;render()};
     let h='';
     for(const n of SESS.filter(inR)){
-      const ev=ST.filter(s=>s.s===n&&s.k==='e'&&(!st.evType||s.et===st.evType)&&(!st.onlySel||!selE||ids(s).includes(selE))&&qm(s.x,s.pt.map(p=>nm(p[0])).join(' ')));
+      const ev=ST.filter(s=>s.s===n&&s.k==='e'&&(!st.evType||s.et===st.evType)&&(!st.onlySel||!selE||ids(s).includes(selE))&&qm(s.x,...s.pt.map(p=>nm(p[0]))));
       const born=DATA.entities.filter(e=>e.s===n&&e.t!=='other'&&e.t!=='player');
       if(!ev.length&&(st.evType||st.q||st.onlySel))continue;
       h+=`<section class="sess" id="s${n}"><h2>Session ${n}<small>${ev.length} events · ${born.length} new entities</small></h2>`;
@@ -503,7 +518,7 @@ async function startExplorer() {
     const types=[...new Set(ST.filter(s=>s.k==='e').map(s=>s.et))].sort();
     el.innerHTML=`<div class="bar"><label>Type <select id="et"><option value="">all</option>${types.map(t=>`<option ${st.evType===t?'selected':''} value="${esc(t)}">${esc(t.replace(/_/g,' '))}</option>`).join('')}</select></label><span class="muted" id="ecount"></span></div><div id="eb"></div>`;
     $('#et').onchange=e=>{st.evType=e.target.value;render()};
-    const L=ST.filter(s=>s.k==='e'&&inR(s.s)&&(!st.evType||s.et===st.evType)&&qm(s.x,s.et,s.pt.map(p=>nm(p[0])).join(' ')));
+    const L=ST.filter(s=>s.k==='e'&&inR(s.s)&&(!st.evType||s.et===st.evType)&&qm(s.x,s.et,...s.pt.map(p=>nm(p[0]))));
     $('#ecount').textContent=L.length+' events';
     $('#eb').innerHTML=L.slice(0,600).map(s=>`<div class="row ${st.sel?.id===s.i?'sel':''}" data-st="${esc(s.i)}"><div class="meta">S${s.s} · <b>${esc(s.et.replace(/_/g,' '))}</b> · <span class="sup-${s.su}">${s.su}</span></div>${hl(s.x)}<div>${s.pt.map(([i,r])=>chip(i,`<span class="muted">${esc(r)}</span>`)).join('')}</div></div>`).join('')+(L.length>600?`<div class="pad muted">Showing 600 of ${L.length}.</div>`:'');
   }
@@ -528,7 +543,7 @@ async function startExplorer() {
   function vItems(el){
     const by=new Map();
     ST.forEach(s=>{if(s.et==='item_transfer'&&inR(s.s))s.pt.filter(p=>p[1]==='item').forEach(([i])=>{(by.get(i)||by.set(i,[]).get(i)).push(s)})});
-    const L=[...by.entries()].filter(([i])=>qm(nm(i))||by.get(i).some(s=>qm(s.pt.map(p=>nm(p[0])).join(' ')))).sort((a,b)=>b[1].length-a[1].length);
+    const L=[...by.entries()].filter(([i])=>qm(nm(i))||by.get(i).some(s=>qm(...s.pt.map(p=>nm(p[0]))))).sort((a,b)=>b[1].length-a[1].length);
     el.innerHTML=`<div class="pad"><div class="muted space-below">Who held what, and when. Built from item-transfer events (${L.length} items with a recorded hand-off in this range).</div>${L.map(([i,ss])=>{ss.sort((a,b)=>a.s-b.s);
       const chain=ss.map(s=>({s:s.s,g:s.pt.find(p=>p[1]==='giver')?.[0],r:s.pt.find(p=>p[1]==='recipient')?.[0],id:s.i}));
       let h=`<div class="card space-below"><div class="gap-below">${chip(i)} <span class="muted">${ss.length} transfer${ss.length>1?'s':''}</span></div><div class="chain">`;

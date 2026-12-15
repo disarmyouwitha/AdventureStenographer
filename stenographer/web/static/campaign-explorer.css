@@ -92,7 +92,8 @@ mark{background:#ffe36e77;color:inherit;border-radius:2px}
 table{border-collapse:collapse;width:100%}
 
 [hidden]{display:none!important}
-.home-link,a{color:var(--accent)}
+a{color:var(--accent)}
+header nav[aria-label="Site"]{gap:10px}
 #detail{overflow-wrap:anywhere}
 #detail .chip{white-space:normal}
 #detail-close{float:right}
