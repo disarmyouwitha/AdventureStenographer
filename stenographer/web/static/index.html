@@ -6,7 +6,9 @@
   <meta name="color-scheme" content="light">
   <title>Adventure Stenographer</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/campaign-explorer.css">
   <script src="/app.js" defer></script>
+  <script src="/campaign-explorer.js" defer></script>
   <script src="/archivist.js" defer></script>
 </head>
 <body>
@@ -18,7 +20,7 @@
       <a class="brand" href="/">Adventure Stenographer</a>
     </div>
     <nav id="site-menu" class="workspace-nav" aria-label="Menu">
-      <a href="/campaign-explorer">Campaign Explorer</a>
+      <a href="#campaign-explorer">Campaign Explorer</a>
       <a id="archivist-link" href="#archivist" hidden>The Archivist</a>
       <a href="#library">Sessions <span id="session-count"></span></a>
       <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
@@ -78,9 +80,23 @@
         <div class="page-heading"><h1 id="review-title">Review</h1></div>
         <div id="review-content" class="records"></div>
       </section>
+      <section id="explorer-view" aria-labelledby="explorer-title" hidden>
+        <header>
+          <h1 id="explorer-title" tabindex="-1">Campaign Explorer</h1>
+          <nav id="tabs" aria-label="Explorer views" hidden></nav>
+          <input id="q" type="search" aria-label="Search campaign" title="Use double quotes for a whole word or phrase. Press / to focus search." hidden placeholder="Search names and findings…">
+          <div class="range" hidden>
+            Sessions <b id="rf"></b><input type="range" id="from" min="1" aria-label="First session"><input type="range" id="to" min="1" aria-label="Last session"><b id="rt"></b>
+            <button class="btn" id="play" title="Animate the campaign growing session by session">▶ Play</button>
+            <button class="btn" id="all" title="Reset to all sessions">All</button>
+          </div>
+        </header>
+        <div class="explorer-panes"><div id="stage"><p class="pad" role="status">Loading approved campaign records…</p></div><aside id="detail" aria-label="Record details"></aside></div>
+        <div id="tip"></div>
+      </section>
       <section id="world-timeline-view" aria-labelledby="world-timeline-title" hidden>
         <div class="page-heading">
-          <a href="/campaign-explorer">Campaign Explorer</a>
+          <a href="#campaign-explorer">Campaign Explorer</a>
           <h1 id="world-timeline-title">Campaign timeline</h1>
           <p>Approved events by the session that recorded them. Recaps and flashbacks appear where they were discussed.</p>
         </div>

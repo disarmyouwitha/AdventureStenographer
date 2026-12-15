@@ -1,5 +1,5 @@
-async function readJson(path) {
-  const response = await fetch(path);
+async function readJson(path, signal) {
+  const response = await fetch(path, {signal});
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
   return response.json();
 }
@@ -25,7 +25,7 @@ function campaignRecords(world) {
   };
 }
 
-function evidencePanel(citations, sessions, sources) {
+function evidencePanel(citations, sessions, sources, signal) {
   const details = document.createElement('details');
   details.className = 'evidence';
   const summary = document.createElement('summary');
@@ -39,7 +39,7 @@ function evidencePanel(citations, sessions, sources) {
       const session = sessions.get(cite.session_id);
       const label = session?.session_number ? `Session ${session.session_number}` : 'Transcript';
       if (!sources.has(cite.session_id)) {
-        const request = readJson('/api/sessions/' + encodeURIComponent(cite.session_id))
+        const request = readJson('/api/sessions/' + encodeURIComponent(cite.session_id), signal)
           .then(source => ({
             run: source.run_id, lines: new Map(source.segments.map(line => [line.id, line])),
           })).catch(() => {
@@ -74,20 +74,33 @@ function evidencePanel(citations, sessions, sources) {
   return details;
 }
 
-async function startExplorer() {
-  const [world, library] = await Promise.all([readJson('/api/campaign/world'), readJson('/api/library')]);
+async function startExplorer(root, catalog, signal) {
+  const $ = selector => root.querySelector(selector);
+  const controls = ['#tabs', '#q', '.range'].map($);
+  for (const control of controls) control.hidden = true;
+  const status = document.createElement('p');
+  status.className = 'pad';
+  status.setAttribute('role', 'status');
+  status.textContent = 'Loading approved campaign records…';
+  $('#stage').replaceChildren(status);
+  $('#detail').replaceChildren();
+  $('#detail').classList.remove('open');
+  $('#q').value = '';
+
+  const world = await readJson('/api/campaign/world', signal);
+  if (signal.aborted) return;
   const DATA = campaignRecords(world);
-  const sessions = new Map(library.sessions.map(session => [session.id, session]));
+  const sessions = new Map(catalog.map(session => [session.id, session]));
   const sources = new Map();
   if (!DATA.entities.length && !DATA.statements.length) {
-    document.querySelector('#stage p').textContent = 'Approved campaign records will appear here after review.';
+    status.textContent = 'Approved campaign records will appear here after review.';
     return;
   }
-  for (const selector of ['#tabs', '#q', '.range']) document.querySelector(selector).hidden = false;
+  for (const control of controls) control.hidden = false;
+
   /* ================= model ================= */
-  const $=s=>document.querySelector(s);
   const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const css=v=>getComputedStyle(root).getPropertyValue(v).trim();
   const TYPES=['player','character','creature','faction','location','item','other'];
   const SUPPORT=['observed','reported','inferred','unresolved','speculative'];
   const tcol=t=>css('--t-'+(TYPES.includes(t)?t:'other'));
@@ -156,16 +169,27 @@ async function startExplorer() {
     clearTimeout(rt);
     rt = setTimeout(render, 120);
   };
-  addEventListener('keydown',e=>{if(e.key==='Escape' && st.sel){st.sel=null;detail();return}if(e.key==='/'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();$('#q').focus()}});
-  document.addEventListener('click',e=>{if(e.target.closest('.evidence'))return;const c=e.target.closest('[data-ent]');if(c){select(c.dataset.ent)}const s=e.target.closest('[data-st]');if(s&&!e.target.closest('[data-ent]')){selectSt(s.dataset.st)}
-    const g=e.target.closest('[data-goto]');if(g){st.tab=g.dataset.goto;shell();render()}});
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && st.sel) {
+      st.sel = null;
+      detail();
+    }
+    if (event.key === '/' && !document.activeElement.matches('input, textarea, select, [contenteditable]')) {
+      event.preventDefault();
+      $('#q').focus();
+    }
+  }, {signal});
+  root.addEventListener('click', e=>{if(e.target.closest('.evidence'))return;const c=e.target.closest('[data-ent]');if(c){select(c.dataset.ent)}const s=e.target.closest('[data-st]');if(s&&!e.target.closest('[data-ent]')){selectSt(s.dataset.st)}
+    const g=e.target.closest('[data-goto]');if(g){st.tab=g.dataset.goto;shell();render()}}, {signal});
   const tip=$('#tip');
-  document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');if(t){tip.textContent=t.dataset.tip;tip.style.display='block';tip.style.left=Math.min(innerWidth-270,e.clientX+12)+'px';tip.style.top=(e.clientY+14)+'px'}else tip.style.display='none'});
+  root.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');if(t){tip.textContent=t.dataset.tip;tip.style.display='block';tip.style.left=Math.min(innerWidth-270,e.clientX+12)+'px';tip.style.top=(e.clientY+14)+'px'}else tip.style.display='none'}, {signal});
+  root.addEventListener('mouseleave', () => { tip.style.display = 'none'; }, {signal});
+
 
   function select(id,focusS=null){st.sel={k:'e',id};st.focusS=focusS;detail();
     if(st.tab==='graph'){if(!GS||!GS.has(id))render()} // selection on a visible node just restyles; no relayout
     else if(st.tab==='entities')render(true)}
-  function selectSt(id){if(!STBY.has(id))return;st.sel={k:'s',id};detail();document.querySelectorAll('.ev.sel,.row.sel').forEach(x=>x.classList.remove('sel'));document.querySelectorAll(`[data-st="${CSS.escape(id)}"]`).forEach(x=>x.classList.add('sel'))}
+  function selectSt(id){if(!STBY.has(id))return;st.sel={k:'s',id};detail();root.querySelectorAll('.ev.sel,.row.sel').forEach(x=>x.classList.remove('sel'));root.querySelectorAll(`[data-st="${CSS.escape(id)}"]`).forEach(x=>x.classList.add('sel'))}
 
   function render(keepScroll){
     stopGraph();
@@ -197,10 +221,10 @@ async function startExplorer() {
     });
     for (const container of panel.querySelectorAll('[data-evidence]')) {
       const citations = STBY.get(container.dataset.evidence)?.evidence;
-      if (citations?.length) container.append(evidencePanel(citations, sessions, sources));
+      if (citations?.length) container.append(evidencePanel(citations, sessions, sources, signal));
     }
     if (entry && !entry.k && entry.evidence.length) {
-      $('#entity-evidence').append(evidencePanel(entry.evidence, sessions, sources));
+      $('#entity-evidence').append(evidencePanel(entry.evidence, sessions, sources, signal));
     }
     if (replacement?.evidence.length) {
       const section = document.createElement('section');
@@ -208,7 +232,7 @@ async function startExplorer() {
       heading.textContent = replacement.op === 'retract' ? 'Retracted' : 'Corrected later';
       const explanation = document.createElement('p');
       explanation.textContent = replacement.text;
-      section.append(heading, explanation, evidencePanel(replacement.evidence, sessions, sources));
+      section.append(heading, explanation, evidencePanel(replacement.evidence, sessions, sources, signal));
       panel.append(section);
     }
   }
@@ -562,11 +586,19 @@ async function startExplorer() {
     $('#cb').innerHTML=L.slice(0,500).map(s=>`<div class="row ${st.sel?.id===s.i?'sel':''}" data-st="${esc(s.i)}"><div class="meta">S${s.s} · <span class="sup-${s.su}">${s.su}</span>${s.sp?' · correction':''}${s.sd?' · superseded':''} · ${chip(s.a)}</div>${hl(s.x)}</div>`).join('')+(L.length>500?`<div class="pad muted">Showing 500 of ${L.length}.</div>`:'')||'<div class="pad hint">No claims match.</div>';
   }
 
-  shell();recompute();render();
-  addEventListener('resize',()=>{if(st.tab==='graph')render()});
-}
+  shell();
+  recompute();
+  render();
 
-startExplorer().catch(() => {
-  document.querySelector('#stage').textContent =
-    'Campaign records could not be loaded. Reload the page or sign in again from World.';
-});
+  const resize = new ResizeObserver(() => {
+    if (!root.hidden && st.tab === 'graph') render(true);
+  });
+  resize.observe($('#stage'));
+  signal.addEventListener('abort', () => {
+    resize.disconnect();
+    clearTimeout(rt);
+    stopPlay();
+    stopGraph();
+    tip.style.display = 'none';
+  }, {once: true});
+}

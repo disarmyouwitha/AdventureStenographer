@@ -42,15 +42,23 @@ async function refreshLibrary() {
 
 const menuToggle = byId("menu-toggle");
 const sidebarHeader = menuToggle.parentElement;
-menuToggle.addEventListener("click", () => {
+let sidebarBeforeExplorer;
+let explorerController;
+
+function setSidebarCollapsed(collapsed) {
   const sidebar = byId("sidebar");
-  const collapsed = !sidebar.hidden;
+  if (sidebar.hidden === collapsed) return;
   const hadFocus = document.activeElement === menuToggle;
   const destination = collapsed ? byId("main") : sidebarHeader;
   sidebar.hidden = collapsed;
   destination.prepend(menuToggle);
   menuToggle.setAttribute("aria-expanded", String(!collapsed));
   if (hadFocus) menuToggle.focus({ preventScroll: true });
+}
+
+menuToggle.addEventListener("click", () => {
+  if (state.view === "explorer") sidebarBeforeExplorer = undefined;
+  setSidebarCollapsed(!byId("sidebar").hidden);
 });
 
 function sessionHeading(session, fallback) {
@@ -207,10 +215,32 @@ function showView(view) {
 }
 
 function setView(view) {
-  if (state.view === "archivist" && view !== "archivist") closeArchivistStream();
+  const previous = state.view;
+  if (previous === "archivist" && view !== "archivist") closeArchivistStream();
+  if (previous === "explorer" && view !== "explorer") {
+    explorerController.abort();
+    explorerController = null;
+    if (sidebarBeforeExplorer !== undefined) setSidebarCollapsed(sidebarBeforeExplorer);
+    sidebarBeforeExplorer = undefined;
+  }
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "world-timeline", "storybook", "archivist"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "storybook", "archivist"]) {
     byId(`${name}-view`).hidden = name !== view;
+  }
+  if (view === "explorer" && previous !== "explorer") {
+    sidebarBeforeExplorer = byId("sidebar").hidden;
+    setSidebarCollapsed(true);
+    byId("explorer-title").focus();
+    const controller = new AbortController();
+    explorerController = controller;
+    startExplorer(byId("explorer-view"), state.sessions, controller.signal).catch(() => {
+      if (!controller.signal.aborted) {
+        const error = empty("Campaign records could not be loaded. Reload the page to try again.");
+        error.classList.add("pad");
+        error.setAttribute("role", "status");
+        byId("stage").replaceChildren(error);
+      }
+    });
   }
 }
 
@@ -322,6 +352,8 @@ function navigate() {
     showStorybook(page, params.get("chapter"));
   } else if (state.archivistEnabled && (route === "archivist" || route.startsWith("archivist&"))) {
     showArchivist(params.get("chat"));
+  } else if (route === "campaign-explorer") {
+    showView("explorer");
   } else if (route === "world-timeline") {
     showTimeline();
   } else if (route === "queue" && state.operatorEnabled) {
