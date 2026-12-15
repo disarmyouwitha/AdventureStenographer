@@ -305,13 +305,9 @@ async function openSession(id, citation, analysisView, query) {
 
 function navigate() {
   const route = location.hash.slice(1);
-  if (!route) {
-    location.replace("/campaign-explorer");
-    return;
-  }
   const params = new URLSearchParams(route);
   const [page] = route.split("&", 1);
-  if (route === "library" || route.startsWith("library&")) {
+  if (!route || route === "library" || route.startsWith("library&")) {
     showLibrary(params.get("q") || "");
     return;
   }
@@ -1981,10 +1977,6 @@ byId("jump-form").addEventListener("submit", (event) => {
 
 window.addEventListener("hashchange", navigate);
 document.addEventListener("DOMContentLoaded", () => {
-  if (!location.hash) {
-    navigate();
-    return;
-  }
   refreshLibrary().then(() => { navigate(); renderJobs(); return refreshJobs(); }).catch((error) => notice(error.message, true));
 });
 setInterval(() => {
