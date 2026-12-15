@@ -1,0 +1,7 @@
+{
+  "status": "failed",
+  "attempts": 1,
+  "at": "2026-12-15T23:01:52.768218+00:00",
+  "validation_error": "An item transfer requires one item, one giver, and one recipient.",
+  "elapsed_seconds": 171.04
+}

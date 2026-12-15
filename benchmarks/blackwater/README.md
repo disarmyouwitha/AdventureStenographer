@@ -107,3 +107,8 @@ If a proposal fails validation, keep its raw output and retry with `run --resume
 and the original report path, fixture, revision, and gold digest. The harness
 verifies the worker configuration and approved snapshots, retains the rejected
 validation report, and starts at the first unfinished session.
+
+
+The completed [v2-full baseline](results/blackwater-v2-full-001/README.md)
+preserves the Ranna export, automatic evaluation, independent adjudications,
+and final report for regression comparisons.

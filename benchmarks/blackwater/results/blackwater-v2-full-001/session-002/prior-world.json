@@ -1,0 +1,3767 @@
+{
+  "version": "5e3bba053a32c6a03681bb2e0bcc3c38a72a8bb50da30eef6dad851adbebf762",
+  "entities": [
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "59ed38c3-a73b-56a5-865f-2b96e3d51a18",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "iona",
+      "name": "Iona",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f050af3b-e8ee-5ea6-b048-9c79f95a0a37",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "brann",
+      "name": "Brann",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "77eb2e02-2033-5ffa-a2b9-db5121f61aef",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sable",
+      "name": "Sable",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [
+        "Tamsin"
+      ],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "tamsin",
+      "name": "Tamsin Voss",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "orrin",
+      "name": "Orrin",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [
+        "Elric",
+        "Marr"
+      ],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "de26cbc4-d5e2-53ba-bb02-65c4f67bc9e8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "43ef762d-db73-54a7-a4e0-a8ac78b83fc6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "00c5ed1d-c034-5420-8bb2-43f27f92ec1a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "marr",
+      "name": "Councilor Elric Marr",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "766f2269-e0bf-58df-a4ae-b0e47f53a11d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "guard",
+      "name": "Gate guard",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "275b2982-9acf-5621-8106-693bfe863d01",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "edda",
+      "name": "Edda",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "harlan",
+      "name": "Harlan Reed",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fee3f78a-d3c0-58d7-b83f-a25710025398",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "nessa",
+      "name": "Nessa",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5a9a0c54-3457-5c01-8baa-cd51b0fa4333",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8f9c2f2c-49bf-55df-99bb-866226404f8d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "moth",
+      "name": "Moth",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "company",
+      "name": "Lantern Company",
+      "op": "add_entity",
+      "type": "faction"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "ash",
+      "name": "Ash Guild",
+      "op": "add_entity",
+      "type": "faction"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ed545ff2-cabf-5590-9b97-9e68d24c9b3d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "town",
+      "name": "Blackwater",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "15899ec8-baef-5e8d-9384-199eb0362ab2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "causeway",
+      "name": "Blackwater causeway",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ca88418e-eaa9-5c3b-b0c9-169179584ec2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "milk",
+      "name": "Milk Steps",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "quay",
+      "name": "East Quay",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "9fbc18fc-fa1d-5bae-9fa6-cbac05f4a183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "weighhouse",
+      "name": "Weighhouse",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "823524a0-20c6-58a7-a8d4-03f0735319d8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sink",
+      "name": "Sinkhouse",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7926d970-124d-5e93-8ad1-a0a69cdc7be9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sluice",
+      "name": "West sluice",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "820c0b11-44c2-55d2-b0fa-8eacf417724b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "gate",
+      "name": "Old stair gate",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "afa862d5-4e64-5976-903f-a2c5c41e172c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c644173f-99fc-587c-9847-dcdcb82704e9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "archive",
+      "name": "Archive",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fee3f78a-d3c0-58d7-b83f-a25710025398",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "inn",
+      "name": "Rope and Ladle",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c7d3e1a9-57ed-5529-9c59-c93ce82378ba",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "steps",
+      "name": "River steps",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "platform",
+      "name": "Moonbell platform",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f050af3b-e8ee-5ea6-b048-9c79f95a0a37",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "cart",
+      "name": "Company cart",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "833e3609-f390-5000-9e23-2bcff15b9a6d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "bell",
+      "name": "Moonbell",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "833e3609-f390-5000-9e23-2bcff15b9a6d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "clapper",
+      "name": "Bronze clapper",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f28209f0-db46-54e1-bf37-4e051c32b41d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "key",
+      "name": "Brass tide key",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8d27a3dc-64b8-5593-9522-097edb19ed96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7b4ea3e1-d68e-59a8-9611-6f23e6f25042",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "chart",
+      "name": "Old flood channel chart",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "77eb2e02-2033-5ffa-a2b9-db5121f61aef",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "14fab831-1454-5b04-aeda-6d30a01a6b33",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "note",
+      "name": "Folded note",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "275b2982-9acf-5621-8106-693bfe863d01",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "eaf45a4c-557b-531e-9e64-1b17a6cc3c72",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "pin",
+      "name": "Square-headed spare bell pin",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "37bb5787-e751-5eae-91c5-987763514bdc",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e8f51036-739c-58fa-83ad-33e3d6161726",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "509168d4-7974-5491-9b07-d77dc4c0018b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "tube",
+      "name": "Tamsin’s map tube",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6ed0170b-2164-51b5-8524-94d0b2f92687",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "small",
+      "name": "Small bell",
+      "op": "add_entity",
+      "type": "item"
+    }
+  ],
+  "statements": [
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "iona-member_of-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "member_of",
+      "subject_id": "iona",
+      "support": "inferred",
+      "text": "Iona appears to travel as a member of the Lantern Company.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "brann-member_of-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "member_of",
+      "subject_id": "brann",
+      "support": "inferred",
+      "text": "Brann appears to travel as a member of the Lantern Company.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sable-member_of-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "member_of",
+      "subject_id": "sable",
+      "support": "inferred",
+      "text": "Sable appears to travel as a member of the Lantern Company.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "cart-belongs_to-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "belongs_to",
+      "subject_id": "cart",
+      "support": "observed",
+      "text": "The company arrives with its cart.",
+      "type": "relationship"
+    },
+    {
+      "event_type": "travel",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f050af3b-e8ee-5ea6-b048-9c79f95a0a37",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "be7289b3-93ca-51e5-9b70-b32ff956eeee",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "adfcffa1-aa17-5fb8-8aa8-81eb34326377",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "arrival",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "company",
+          "role": "group"
+        },
+        {
+          "entity_id": "town",
+          "role": "destination"
+        },
+        {
+          "entity_id": "cart",
+          "role": "vehicle"
+        }
+      ],
+      "support": "observed",
+      "text": "After choosing the north road the company reaches Blackwater with a damaged cart. The expected bell is silent.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "15899ec8-baef-5e8d-9384-199eb0362ab2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "56e3efce-1563-581a-908f-9e0e31be158c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "causeway-located_in-town",
+      "object_id": "town",
+      "op": "add",
+      "predicate": "located_in",
+      "subject_id": "causeway",
+      "support": "observed",
+      "text": "The causeway leads to the gate at Blackwater.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "orrin-sibling_of-tamsin",
+      "object_id": "tamsin",
+      "op": "add",
+      "predicate": "sibling_of",
+      "subject_id": "orrin",
+      "support": "reported",
+      "text": "Tamsin identifies Orrin as her brother.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "177d53cb-e76c-55da-810a-270c177876e5",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "0605b08b-a457-5d25-ac5a-b20b25a4efe8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "missing",
+      "op": "add",
+      "subject_id": "orrin",
+      "support": "reported",
+      "text": "Tamsin says the cartographer left two nights earlier to measure old flood marks and never came home.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "afa862d5-4e64-5976-903f-a2c5c41e172c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e8f51036-739c-58fa-83ad-33e3d6161726",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "509168d4-7974-5491-9b07-d77dc4c0018b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "tube-belongs_to-tamsin",
+      "object_id": "tamsin",
+      "op": "add",
+      "predicate": "belongs_to",
+      "subject_id": "tube",
+      "support": "reported",
+      "text": "Tamsin identifies the tube as her own when asked about Orrin’s notes.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1299edd5-0252-54a0-b00f-d1cb4d57f00e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "clapper-part_of-bell",
+      "object_id": "bell",
+      "op": "add",
+      "predicate": "part_of",
+      "subject_id": "clapper",
+      "support": "reported",
+      "text": "The bronze clapper belongs to the Moonbell but has been removed.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1299edd5-0252-54a0-b00f-d1cb4d57f00e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "bell-located_in-platform",
+      "object_id": "platform",
+      "op": "add",
+      "predicate": "located_in",
+      "subject_id": "bell",
+      "support": "observed",
+      "text": "The Moonbell is still in its frame on the platform.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6ed0170b-2164-51b5-8524-94d0b2f92687",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5ed54333-45e3-5235-8c47-b5de1cbe74fa",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "distinct",
+      "op": "add",
+      "subject_id": "small",
+      "support": "observed",
+      "text": "The smaller bell is distinct from the silent Moonbell.",
+      "type": "claim"
+    },
+    {
+      "event_type": "reward_offer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "43ef762d-db73-54a7-a4e0-a8ac78b83fc6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "833e3609-f390-5000-9e23-2bcff15b9a6d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "aecab00b-b67f-5117-bebb-1c081c66aca2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5daf88a3-d9f8-54bf-9a8d-b52817739294",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "reward",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "marr",
+          "role": "offerer"
+        },
+        {
+          "entity_id": "company",
+          "role": "beneficiary"
+        },
+        {
+          "entity_id": "clapper",
+          "role": "target"
+        }
+      ],
+      "support": "observed",
+      "text": "Marr offers to authorize fifty gold for returning the clapper. No payment has been made.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c4900bf4-3ad2-5ed7-b262-590b6d8078e3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "766f2269-e0bf-58df-a4ae-b0e47f53a11d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "rumor",
+      "op": "add",
+      "subject_id": "guard",
+      "support": "reported",
+      "text": "The guard suspects the Ash Guild on a cousin’s word and explicitly denies seeing them at the bell.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1299edd5-0252-54a0-b00f-d1cb4d57f00e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c4900bf4-3ad2-5ed7-b262-590b6d8078e3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "766f2269-e0bf-58df-a4ae-b0e47f53a11d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "culprit",
+      "op": "add",
+      "subject_id": "ash",
+      "support": "unresolved",
+      "text": "The guild’s involvement in the removal is unverified.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "edda-former_apprentice_of-harlan",
+      "object_id": "harlan",
+      "op": "add",
+      "predicate": "former_apprentice_of",
+      "subject_id": "edda",
+      "support": "reported",
+      "text": "Tamsin says Edda apprenticed under Harlan Reed.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "0c4f462d-e244-5c8b-82a5-ef9156fce050",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "harlan-keeper_of-bell",
+      "object_id": "bell",
+      "op": "add",
+      "predicate": "keeper_of",
+      "subject_id": "harlan",
+      "support": "reported",
+      "text": "Tamsin identifies Harlan as the bell keeper and suggests both know the tower construction.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ca88418e-eaa9-5c3b-b0c9-169179584ec2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "milk-located_in-quay",
+      "object_id": "quay",
+      "op": "add",
+      "predicate": "located_in",
+      "subject_id": "milk",
+      "support": "reported",
+      "text": "East Quay begins at the Milk Steps.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ca88418e-eaa9-5c3b-b0c9-169179584ec2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "9fbc18fc-fa1d-5bae-9fa6-cbac05f4a183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "weighhouse-above-milk",
+      "object_id": "milk",
+      "op": "add",
+      "predicate": "above",
+      "subject_id": "weighhouse",
+      "support": "reported",
+      "text": "The weighhouse is directly above the stairs. The gate placement on the sketch is discarded.",
+      "type": "relationship"
+    },
+    {
+      "event_type": "sluice_closure",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "823524a0-20c6-58a7-a8d4-03f0735319d8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7926d970-124d-5e93-8ad1-a0a69cdc7be9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "closure",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "brann",
+          "role": "witness"
+        },
+        {
+          "entity_id": "sink",
+          "role": "vantage"
+        },
+        {
+          "entity_id": "sluice",
+          "role": "site"
+        }
+      ],
+      "support": "observed",
+      "text": "From the sinkhouse window Brann sees workers lower an iron plate until the flow stops.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7441c88a-6dc7-5f92-ac71-55a7c4efdb2c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "98515755-3335-553c-b554-5ec9a62ec15b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "discretion",
+      "op": "add",
+      "subject_id": "tamsin",
+      "support": "observed",
+      "text": "She asks for lowered voices when Orrin is named. Someone nearby is sorting receipts.",
+      "type": "claim"
+    },
+    {
+      "event_type": "item_transfer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "509168d4-7974-5491-9b07-d77dc4c0018b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f28209f0-db46-54e1-bf37-4e051c32b41d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "transfer-key",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "key",
+          "role": "item"
+        },
+        {
+          "entity_id": "tamsin",
+          "role": "giver"
+        },
+        {
+          "entity_id": "iona",
+          "role": "recipient"
+        }
+      ],
+      "support": "observed",
+      "text": "Tamsin gives Iona the key. Iona pockets it separately from party supplies.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "820c0b11-44c2-55d2-b0fa-8eacf417724b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "key-fits-gate",
+      "object_id": "gate",
+      "op": "add",
+      "predicate": "fits",
+      "subject_id": "key",
+      "support": "reported",
+      "text": "Tamsin says the key fits the old stair gate and asks that it be removed from the lock.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "be38b923-5d5e-5198-93cd-2fca3a911b1f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "93eb6559-e024-5dbd-a728-aeced33eb6a0",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "wax",
+      "op": "add",
+      "subject_id": "key",
+      "support": "observed",
+      "text": "Iona leaves the blue wax tab caught in the bow.",
+      "type": "claim"
+    },
+    {
+      "event_type": "item_transfer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c644173f-99fc-587c-9847-dcdcb82704e9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8d27a3dc-64b8-5593-9522-097edb19ed96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7b4ea3e1-d68e-59a8-9611-6f23e6f25042",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "79b50602-e977-517a-8ccc-c92e02052f55",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "transfer-chart",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "chart",
+          "role": "item"
+        },
+        {
+          "entity_id": null,
+          "role": "giver"
+        },
+        {
+          "entity_id": "brann",
+          "role": "recipient"
+        }
+      ],
+      "support": "observed",
+      "text": "Brann takes the old chart from the archive and folds it inward inside his coat against the rain.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c644173f-99fc-587c-9847-dcdcb82704e9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8d27a3dc-64b8-5593-9522-097edb19ed96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "db5407a6-d600-5a06-a237-8fc616cc273d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "maps",
+      "op": "add",
+      "subject_id": "archive",
+      "support": "observed",
+      "text": "The faded flood chart and the newer street map behind glass are separate maps.",
+      "type": "claim"
+    },
+    {
+      "event_type": "discovery",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "be4cd391-4e78-5bd8-96fc-3d6a068a4a99",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "77eb2e02-2033-5ffa-a2b9-db5121f61aef",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "14fab831-1454-5b04-aeda-6d30a01a6b33",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "23a01325-a14a-5ea7-8741-3e65bd6bb7b3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "discovery",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "sable",
+          "role": "finder"
+        },
+        {
+          "entity_id": "note",
+          "role": "item"
+        }
+      ],
+      "support": "observed",
+      "text": "Sable spots a folded note in the map frame. The ink has only recently dried.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "14fab831-1454-5b04-aeda-6d30a01a6b33",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "23a01325-a14a-5ea7-8741-3e65bd6bb7b3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d9cde77a-0b76-5d7b-a0d7-f5dddc363b96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "inscription",
+      "op": "add",
+      "subject_id": "note",
+      "support": "observed",
+      "text": "“Meet below at low water. M.” Only the initial follows the message.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "00c5ed1d-c034-5420-8bb2-43f27f92ec1a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3bb4886d-5411-509a-9dc9-3b3b58a31d11",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "97d4e9eb-b6f6-5b55-a5ae-3db6a9640ae5",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e1717975-637a-5799-b6b8-a13786bddfcf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "writer",
+      "op": "add",
+      "subject_id": "note",
+      "support": "unresolved",
+      "text": "M remains unidentified. Marr and Moth are guesses, and “M for Mum” prompts a request to roll.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fee3f78a-d3c0-58d7-b83f-a25710025398",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d0fdf6e5-8b0f-5c17-9c6c-0357232c5e40",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "nessa-innkeeper_of-inn",
+      "object_id": "inn",
+      "op": "add",
+      "predicate": "innkeeper_of",
+      "subject_id": "nessa",
+      "support": "observed",
+      "text": "Nessa keeps the Rope and Ladle.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "00da5639-c8e9-5605-97e3-4263a25c3ee7",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ebe9cb61-b737-58b9-85b1-6ab51a388513",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "73627228-c90f-59db-8f99-0ac58e154c0c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "33fb9426-ce75-5dd0-b0bf-47bbdcb271fe",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "garlic",
+      "op": "add",
+      "subject_id": "nessa",
+      "support": "observed",
+      "text": "She refuses a garlic wreath. The vampire suggestion is explicitly a joke.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "9a4f5b8b-a2a5-5bc8-83db-9571fd50d7e6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fbd2a70d-1639-5218-8779-031804662612",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6ed0170b-2164-51b5-8524-94d0b2f92687",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "rope",
+      "op": "add",
+      "subject_id": "small",
+      "support": "observed",
+      "text": "The child describes a rope for calling the watch and has not seen a bell.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "dd053491-730c-5aa6-9530-ed1be9b7b3f2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5bc5535e-423f-50bc-9200-381fa14c33c0",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "38d7ab5a-7512-52a4-be82-fc24bfec5b18",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f362da5c-482c-5b8a-b804-15e39921c01c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "noise",
+      "op": "add",
+      "subject_id": "steps",
+      "support": "unresolved",
+      "text": "A sound near the river stairs stops as everyone listens. Its source is uncertain and rain on Brann’s hood mimics knocking.",
+      "type": "claim"
+    },
+    {
+      "event_type": "encounter",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5a9a0c54-3457-5c01-8baa-cd51b0fa4333",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8f9c2f2c-49bf-55df-99bb-866226404f8d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "66de9d9d-02f3-59c9-a79b-fc5c06fd25fd",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6dd10f16-bad1-591b-be03-48b3aa55432e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "60ad306f-55ab-53be-b56b-82ed47b0deac",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "contact",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "moth",
+          "role": "courier"
+        },
+        {
+          "entity_id": "company",
+          "role": "group"
+        }
+      ],
+      "support": "observed",
+      "text": "Under the eaves a hooded courier with a sewn moth on their face covering gives the name Moth, declines to see Tamsin today and slips away.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8f9c2f2c-49bf-55df-99bb-866226404f8d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "shouting",
+      "op": "add",
+      "subject_id": "moth",
+      "support": "reported",
+      "text": "Moth claims Orrin is alive and says they heard him shouting below the river steps yesterday.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c7d3e1a9-57ed-5529-9c59-c93ce82378ba",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "orrin-last_reported_near-steps",
+      "object_id": "steps",
+      "op": "add",
+      "predicate": "last_reported_near",
+      "subject_id": "orrin",
+      "support": "reported",
+      "text": "Moth places Orrin below the steps yesterday. His present whereabouts remain unknown.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6dd10f16-bad1-591b-be03-48b3aa55432e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "60ad306f-55ab-53be-b56b-82ed47b0deac",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "warning",
+      "op": "add",
+      "subject_id": "moth",
+      "support": "reported",
+      "text": "Moth suggests asking who paid anyone recommending trust in the bell keeper. No payment or wrongdoing is established.",
+      "type": "claim"
+    },
+    {
+      "event_type": "item_transfer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "275b2982-9acf-5621-8106-693bfe863d01",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "0af8b987-03ea-549a-ad59-e129c2fe0bc9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "eaf45a4c-557b-531e-9e64-1b17a6cc3c72",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "transfer-pin",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "pin",
+          "role": "item"
+        },
+        {
+          "entity_id": "edda",
+          "role": "giver"
+        },
+        {
+          "entity_id": "brann",
+          "role": "recipient"
+        }
+      ],
+      "support": "observed",
+      "text": "Edda lends Brann the spare pin in the alley and wants it back once the clapper is hung.",
+      "type": "event"
+    },
+    {
+      "event_type": "pursuit",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "89c6e9f8-5dc9-5e52-b8f2-699ac4955960",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "deb3e86d-f777-51a8-81fd-a8823c4d3427",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fe80dfa5-9d90-57f1-a90e-23fac2bb2e20",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ffa0c2b0-26c4-589f-9033-35333cbdacfd",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "trail",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "iona",
+          "role": "pursuer"
+        },
+        {
+          "entity_id": "company",
+          "role": "group"
+        }
+      ],
+      "support": "observed",
+      "text": "Iona is already down the street as the group considers following. Footprints can be traced about ten yards before ruts and water obscure them.",
+      "type": "event"
+    }
+  ],
+  "history": [
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "59ed38c3-a73b-56a5-865f-2b96e3d51a18",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "iona",
+      "name": "Iona",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f050af3b-e8ee-5ea6-b048-9c79f95a0a37",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "brann",
+      "name": "Brann",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "77eb2e02-2033-5ffa-a2b9-db5121f61aef",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sable",
+      "name": "Sable",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [
+        "Tamsin"
+      ],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "tamsin",
+      "name": "Tamsin Voss",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "orrin",
+      "name": "Orrin",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [
+        "Elric",
+        "Marr"
+      ],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "de26cbc4-d5e2-53ba-bb02-65c4f67bc9e8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "43ef762d-db73-54a7-a4e0-a8ac78b83fc6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "00c5ed1d-c034-5420-8bb2-43f27f92ec1a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "marr",
+      "name": "Councilor Elric Marr",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "766f2269-e0bf-58df-a4ae-b0e47f53a11d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "guard",
+      "name": "Gate guard",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "275b2982-9acf-5621-8106-693bfe863d01",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "edda",
+      "name": "Edda",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "harlan",
+      "name": "Harlan Reed",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fee3f78a-d3c0-58d7-b83f-a25710025398",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "nessa",
+      "name": "Nessa",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5a9a0c54-3457-5c01-8baa-cd51b0fa4333",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8f9c2f2c-49bf-55df-99bb-866226404f8d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "moth",
+      "name": "Moth",
+      "op": "add_entity",
+      "type": "character"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "company",
+      "name": "Lantern Company",
+      "op": "add_entity",
+      "type": "faction"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "ash",
+      "name": "Ash Guild",
+      "op": "add_entity",
+      "type": "faction"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ed545ff2-cabf-5590-9b97-9e68d24c9b3d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "town",
+      "name": "Blackwater",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "15899ec8-baef-5e8d-9384-199eb0362ab2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "causeway",
+      "name": "Blackwater causeway",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ca88418e-eaa9-5c3b-b0c9-169179584ec2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "milk",
+      "name": "Milk Steps",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "quay",
+      "name": "East Quay",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "9fbc18fc-fa1d-5bae-9fa6-cbac05f4a183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "weighhouse",
+      "name": "Weighhouse",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "823524a0-20c6-58a7-a8d4-03f0735319d8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sink",
+      "name": "Sinkhouse",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7926d970-124d-5e93-8ad1-a0a69cdc7be9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sluice",
+      "name": "West sluice",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "820c0b11-44c2-55d2-b0fa-8eacf417724b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "gate",
+      "name": "Old stair gate",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "afa862d5-4e64-5976-903f-a2c5c41e172c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c644173f-99fc-587c-9847-dcdcb82704e9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "archive",
+      "name": "Archive",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fee3f78a-d3c0-58d7-b83f-a25710025398",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "inn",
+      "name": "Rope and Ladle",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c7d3e1a9-57ed-5529-9c59-c93ce82378ba",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "steps",
+      "name": "River steps",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "platform",
+      "name": "Moonbell platform",
+      "op": "add_entity",
+      "type": "location"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f050af3b-e8ee-5ea6-b048-9c79f95a0a37",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "cart",
+      "name": "Company cart",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "833e3609-f390-5000-9e23-2bcff15b9a6d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "bell",
+      "name": "Moonbell",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "833e3609-f390-5000-9e23-2bcff15b9a6d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "clapper",
+      "name": "Bronze clapper",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f28209f0-db46-54e1-bf37-4e051c32b41d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "key",
+      "name": "Brass tide key",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8d27a3dc-64b8-5593-9522-097edb19ed96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7b4ea3e1-d68e-59a8-9611-6f23e6f25042",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "chart",
+      "name": "Old flood channel chart",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "77eb2e02-2033-5ffa-a2b9-db5121f61aef",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "14fab831-1454-5b04-aeda-6d30a01a6b33",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "note",
+      "name": "Folded note",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "275b2982-9acf-5621-8106-693bfe863d01",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "eaf45a4c-557b-531e-9e64-1b17a6cc3c72",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "pin",
+      "name": "Square-headed spare bell pin",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "37bb5787-e751-5eae-91c5-987763514bdc",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e8f51036-739c-58fa-83ad-33e3d6161726",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "509168d4-7974-5491-9b07-d77dc4c0018b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "tube",
+      "name": "Tamsin’s map tube",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "aliases": [],
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6ed0170b-2164-51b5-8524-94d0b2f92687",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "small",
+      "name": "Small bell",
+      "op": "add_entity",
+      "type": "item"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "iona-member_of-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "member_of",
+      "subject_id": "iona",
+      "support": "inferred",
+      "text": "Iona appears to travel as a member of the Lantern Company.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "brann-member_of-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "member_of",
+      "subject_id": "brann",
+      "support": "inferred",
+      "text": "Brann appears to travel as a member of the Lantern Company.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "58d70ba0-0c2a-5d7f-a553-36b98dd9aacf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3a5f122e-50cd-5192-b815-0778c9869d59",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "sable-member_of-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "member_of",
+      "subject_id": "sable",
+      "support": "inferred",
+      "text": "Sable appears to travel as a member of the Lantern Company.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "cart-belongs_to-company",
+      "object_id": "company",
+      "op": "add",
+      "predicate": "belongs_to",
+      "subject_id": "cart",
+      "support": "observed",
+      "text": "The company arrives with its cart.",
+      "type": "relationship"
+    },
+    {
+      "event_type": "travel",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f050af3b-e8ee-5ea6-b048-9c79f95a0a37",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "be7289b3-93ca-51e5-9b70-b32ff956eeee",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "adfcffa1-aa17-5fb8-8aa8-81eb34326377",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "arrival",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "company",
+          "role": "group"
+        },
+        {
+          "entity_id": "town",
+          "role": "destination"
+        },
+        {
+          "entity_id": "cart",
+          "role": "vehicle"
+        }
+      ],
+      "support": "observed",
+      "text": "After choosing the north road the company reaches Blackwater with a damaged cart. The expected bell is silent.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "15899ec8-baef-5e8d-9384-199eb0362ab2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "2dd523e5-c420-5cb6-8fea-86eb0b3e0dc8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "56e3efce-1563-581a-908f-9e0e31be158c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "causeway-located_in-town",
+      "object_id": "town",
+      "op": "add",
+      "predicate": "located_in",
+      "subject_id": "causeway",
+      "support": "observed",
+      "text": "The causeway leads to the gate at Blackwater.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "orrin-sibling_of-tamsin",
+      "object_id": "tamsin",
+      "op": "add",
+      "predicate": "sibling_of",
+      "subject_id": "orrin",
+      "support": "reported",
+      "text": "Tamsin identifies Orrin as her brother.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e4f8c417-14c5-5d4d-b4c4-5641f1941518",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "177d53cb-e76c-55da-810a-270c177876e5",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "0605b08b-a457-5d25-ac5a-b20b25a4efe8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "missing",
+      "op": "add",
+      "subject_id": "orrin",
+      "support": "reported",
+      "text": "Tamsin says the cartographer left two nights earlier to measure old flood marks and never came home.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "afa862d5-4e64-5976-903f-a2c5c41e172c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e8f51036-739c-58fa-83ad-33e3d6161726",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "509168d4-7974-5491-9b07-d77dc4c0018b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "tube-belongs_to-tamsin",
+      "object_id": "tamsin",
+      "op": "add",
+      "predicate": "belongs_to",
+      "subject_id": "tube",
+      "support": "reported",
+      "text": "Tamsin identifies the tube as her own when asked about Orrin’s notes.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1299edd5-0252-54a0-b00f-d1cb4d57f00e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "clapper-part_of-bell",
+      "object_id": "bell",
+      "op": "add",
+      "predicate": "part_of",
+      "subject_id": "clapper",
+      "support": "reported",
+      "text": "The bronze clapper belongs to the Moonbell but has been removed.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1299edd5-0252-54a0-b00f-d1cb4d57f00e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "bell-located_in-platform",
+      "object_id": "platform",
+      "op": "add",
+      "predicate": "located_in",
+      "subject_id": "bell",
+      "support": "observed",
+      "text": "The Moonbell is still in its frame on the platform.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6ed0170b-2164-51b5-8524-94d0b2f92687",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5ed54333-45e3-5235-8c47-b5de1cbe74fa",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d25f17c4-c68e-5db4-8078-d65dd600c641",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "distinct",
+      "op": "add",
+      "subject_id": "small",
+      "support": "observed",
+      "text": "The smaller bell is distinct from the silent Moonbell.",
+      "type": "claim"
+    },
+    {
+      "event_type": "reward_offer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "43ef762d-db73-54a7-a4e0-a8ac78b83fc6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "833e3609-f390-5000-9e23-2bcff15b9a6d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "aecab00b-b67f-5117-bebb-1c081c66aca2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "556c76b3-3659-5ddc-8ae1-53253c7a7af1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5daf88a3-d9f8-54bf-9a8d-b52817739294",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "reward",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "marr",
+          "role": "offerer"
+        },
+        {
+          "entity_id": "company",
+          "role": "beneficiary"
+        },
+        {
+          "entity_id": "clapper",
+          "role": "target"
+        }
+      ],
+      "support": "observed",
+      "text": "Marr offers to authorize fifty gold for returning the clapper. No payment has been made.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c4900bf4-3ad2-5ed7-b262-590b6d8078e3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "766f2269-e0bf-58df-a4ae-b0e47f53a11d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "rumor",
+      "op": "add",
+      "subject_id": "guard",
+      "support": "reported",
+      "text": "The guard suspects the Ash Guild on a cousin’s word and explicitly denies seeing them at the bell.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1299edd5-0252-54a0-b00f-d1cb4d57f00e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "4c4468ec-2fa7-5749-84c1-6c7abd14d2a6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c4900bf4-3ad2-5ed7-b262-590b6d8078e3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "766f2269-e0bf-58df-a4ae-b0e47f53a11d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "culprit",
+      "op": "add",
+      "subject_id": "ash",
+      "support": "unresolved",
+      "text": "The guild’s involvement in the removal is unverified.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "edda-former_apprentice_of-harlan",
+      "object_id": "harlan",
+      "op": "add",
+      "predicate": "former_apprentice_of",
+      "subject_id": "edda",
+      "support": "reported",
+      "text": "Tamsin says Edda apprenticed under Harlan Reed.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "1ad96472-0021-575a-8869-be1e6f1ee95e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "0c4f462d-e244-5c8b-82a5-ef9156fce050",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "harlan-keeper_of-bell",
+      "object_id": "bell",
+      "op": "add",
+      "predicate": "keeper_of",
+      "subject_id": "harlan",
+      "support": "reported",
+      "text": "Tamsin identifies Harlan as the bell keeper and suggests both know the tower construction.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ca88418e-eaa9-5c3b-b0c9-169179584ec2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "milk-located_in-quay",
+      "object_id": "quay",
+      "op": "add",
+      "predicate": "located_in",
+      "subject_id": "milk",
+      "support": "reported",
+      "text": "East Quay begins at the Milk Steps.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ca88418e-eaa9-5c3b-b0c9-169179584ec2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "b31469ef-e369-53b0-b784-35bd061bf10a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "9fbc18fc-fa1d-5bae-9fa6-cbac05f4a183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "weighhouse-above-milk",
+      "object_id": "milk",
+      "op": "add",
+      "predicate": "above",
+      "subject_id": "weighhouse",
+      "support": "reported",
+      "text": "The weighhouse is directly above the stairs. The gate placement on the sketch is discarded.",
+      "type": "relationship"
+    },
+    {
+      "event_type": "sluice_closure",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "823524a0-20c6-58a7-a8d4-03f0735319d8",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7926d970-124d-5e93-8ad1-a0a69cdc7be9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "closure",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "brann",
+          "role": "witness"
+        },
+        {
+          "entity_id": "sink",
+          "role": "vantage"
+        },
+        {
+          "entity_id": "sluice",
+          "role": "site"
+        }
+      ],
+      "support": "observed",
+      "text": "From the sinkhouse window Brann sees workers lower an iron plate until the flow stops.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7441c88a-6dc7-5f92-ac71-55a7c4efdb2c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "98515755-3335-553c-b554-5ec9a62ec15b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "discretion",
+      "op": "add",
+      "subject_id": "tamsin",
+      "support": "observed",
+      "text": "She asks for lowered voices when Orrin is named. Someone nearby is sorting receipts.",
+      "type": "claim"
+    },
+    {
+      "event_type": "item_transfer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "509168d4-7974-5491-9b07-d77dc4c0018b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f28209f0-db46-54e1-bf37-4e051c32b41d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "transfer-key",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "key",
+          "role": "item"
+        },
+        {
+          "entity_id": "tamsin",
+          "role": "giver"
+        },
+        {
+          "entity_id": "iona",
+          "role": "recipient"
+        }
+      ],
+      "support": "observed",
+      "text": "Tamsin gives Iona the key. Iona pockets it separately from party supplies.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3e731e44-e2e4-5cab-973b-266d135bf3e1",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "820c0b11-44c2-55d2-b0fa-8eacf417724b",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "key-fits-gate",
+      "object_id": "gate",
+      "op": "add",
+      "predicate": "fits",
+      "subject_id": "key",
+      "support": "reported",
+      "text": "Tamsin says the key fits the old stair gate and asks that it be removed from the lock.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "be38b923-5d5e-5198-93cd-2fca3a911b1f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "93eb6559-e024-5dbd-a728-aeced33eb6a0",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "wax",
+      "op": "add",
+      "subject_id": "key",
+      "support": "observed",
+      "text": "Iona leaves the blue wax tab caught in the bow.",
+      "type": "claim"
+    },
+    {
+      "event_type": "item_transfer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c644173f-99fc-587c-9847-dcdcb82704e9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8d27a3dc-64b8-5593-9522-097edb19ed96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "7b4ea3e1-d68e-59a8-9611-6f23e6f25042",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "79b50602-e977-517a-8ccc-c92e02052f55",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "transfer-chart",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "chart",
+          "role": "item"
+        },
+        {
+          "entity_id": null,
+          "role": "giver"
+        },
+        {
+          "entity_id": "brann",
+          "role": "recipient"
+        }
+      ],
+      "support": "observed",
+      "text": "Brann takes the old chart from the archive and folds it inward inside his coat against the rain.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c644173f-99fc-587c-9847-dcdcb82704e9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8d27a3dc-64b8-5593-9522-097edb19ed96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "db5407a6-d600-5a06-a237-8fc616cc273d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "maps",
+      "op": "add",
+      "subject_id": "archive",
+      "support": "observed",
+      "text": "The faded flood chart and the newer street map behind glass are separate maps.",
+      "type": "claim"
+    },
+    {
+      "event_type": "discovery",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "be4cd391-4e78-5bd8-96fc-3d6a068a4a99",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "77eb2e02-2033-5ffa-a2b9-db5121f61aef",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "14fab831-1454-5b04-aeda-6d30a01a6b33",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "23a01325-a14a-5ea7-8741-3e65bd6bb7b3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "discovery",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "sable",
+          "role": "finder"
+        },
+        {
+          "entity_id": "note",
+          "role": "item"
+        }
+      ],
+      "support": "observed",
+      "text": "Sable spots a folded note in the map frame. The ink has only recently dried.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "14fab831-1454-5b04-aeda-6d30a01a6b33",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "23a01325-a14a-5ea7-8741-3e65bd6bb7b3",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d9cde77a-0b76-5d7b-a0d7-f5dddc363b96",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "inscription",
+      "op": "add",
+      "subject_id": "note",
+      "support": "observed",
+      "text": "“Meet below at low water. M.” Only the initial follows the message.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "00c5ed1d-c034-5420-8bb2-43f27f92ec1a",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "3bb4886d-5411-509a-9dc9-3b3b58a31d11",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "97d4e9eb-b6f6-5b55-a5ae-3db6a9640ae5",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e1717975-637a-5799-b6b8-a13786bddfcf",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "writer",
+      "op": "add",
+      "subject_id": "note",
+      "support": "unresolved",
+      "text": "M remains unidentified. Marr and Moth are guesses, and “M for Mum” prompts a request to roll.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fee3f78a-d3c0-58d7-b83f-a25710025398",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "d0fdf6e5-8b0f-5c17-9c6c-0357232c5e40",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "nessa-innkeeper_of-inn",
+      "object_id": "inn",
+      "op": "add",
+      "predicate": "innkeeper_of",
+      "subject_id": "nessa",
+      "support": "observed",
+      "text": "Nessa keeps the Rope and Ladle.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "00da5639-c8e9-5605-97e3-4263a25c3ee7",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ebe9cb61-b737-58b9-85b1-6ab51a388513",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "73627228-c90f-59db-8f99-0ac58e154c0c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "33fb9426-ce75-5dd0-b0bf-47bbdcb271fe",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "garlic",
+      "op": "add",
+      "subject_id": "nessa",
+      "support": "observed",
+      "text": "She refuses a garlic wreath. The vampire suggestion is explicitly a joke.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "9a4f5b8b-a2a5-5bc8-83db-9571fd50d7e6",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fbd2a70d-1639-5218-8779-031804662612",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6ed0170b-2164-51b5-8524-94d0b2f92687",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "rope",
+      "op": "add",
+      "subject_id": "small",
+      "support": "observed",
+      "text": "The child describes a rope for calling the watch and has not seen a bell.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "dd053491-730c-5aa6-9530-ed1be9b7b3f2",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5bc5535e-423f-50bc-9200-381fa14c33c0",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "38d7ab5a-7512-52a4-be82-fc24bfec5b18",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "f362da5c-482c-5b8a-b804-15e39921c01c",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "noise",
+      "op": "add",
+      "subject_id": "steps",
+      "support": "unresolved",
+      "text": "A sound near the river stairs stops as everyone listens. Its source is uncertain and rain on Brann’s hood mimics knocking.",
+      "type": "claim"
+    },
+    {
+      "event_type": "encounter",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "5a9a0c54-3457-5c01-8baa-cd51b0fa4333",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8f9c2f2c-49bf-55df-99bb-866226404f8d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "66de9d9d-02f3-59c9-a79b-fc5c06fd25fd",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6dd10f16-bad1-591b-be03-48b3aa55432e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "60ad306f-55ab-53be-b56b-82ed47b0deac",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "contact",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "moth",
+          "role": "courier"
+        },
+        {
+          "entity_id": "company",
+          "role": "group"
+        }
+      ],
+      "support": "observed",
+      "text": "Under the eaves a hooded courier with a sewn moth on their face covering gives the name Moth, declines to see Tamsin today and slips away.",
+      "type": "event"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "8f9c2f2c-49bf-55df-99bb-866226404f8d",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "shouting",
+      "op": "add",
+      "subject_id": "moth",
+      "support": "reported",
+      "text": "Moth claims Orrin is alive and says they heard him shouting below the river steps yesterday.",
+      "type": "claim"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "84cf2c6f-72be-5c9e-8a56-32eb39628183",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "c7d3e1a9-57ed-5529-9c59-c93ce82378ba",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "orrin-last_reported_near-steps",
+      "object_id": "steps",
+      "op": "add",
+      "predicate": "last_reported_near",
+      "subject_id": "orrin",
+      "support": "reported",
+      "text": "Moth places Orrin below the steps yesterday. His present whereabouts remain unknown.",
+      "type": "relationship"
+    },
+    {
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "e3f67a2f-e9f8-52d7-91e6-0d7f35c7b55f",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "6dd10f16-bad1-591b-be03-48b3aa55432e",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "60ad306f-55ab-53be-b56b-82ed47b0deac",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "warning",
+      "op": "add",
+      "subject_id": "moth",
+      "support": "reported",
+      "text": "Moth suggests asking who paid anyone recommending trust in the bell keeper. No payment or wrongdoing is established.",
+      "type": "claim"
+    },
+    {
+      "event_type": "item_transfer",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "275b2982-9acf-5621-8106-693bfe863d01",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "0af8b987-03ea-549a-ad59-e129c2fe0bc9",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "eaf45a4c-557b-531e-9e64-1b17a6cc3c72",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "transfer-pin",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "pin",
+          "role": "item"
+        },
+        {
+          "entity_id": "edda",
+          "role": "giver"
+        },
+        {
+          "entity_id": "brann",
+          "role": "recipient"
+        }
+      ],
+      "support": "observed",
+      "text": "Edda lends Brann the spare pin in the alley and wants it back once the clapper is hung.",
+      "type": "event"
+    },
+    {
+      "event_type": "pursuit",
+      "evidence": [
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "89c6e9f8-5dc9-5e52-b8f2-699ac4955960",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "deb3e86d-f777-51a8-81fd-a8823c4d3427",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "fe80dfa5-9d90-57f1-a90e-23fac2bb2e20",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        },
+        {
+          "run_id": "848f3573-80ad-5d68-b7c6-c139b4086812",
+          "segment_id": "ffa0c2b0-26c4-589f-9033-35333cbdacfd",
+          "session_id": "11a95e1b-8333-55d0-ac41-b23c253ff45f"
+        }
+      ],
+      "id": "trail",
+      "op": "add",
+      "participants": [
+        {
+          "entity_id": "iona",
+          "role": "pursuer"
+        },
+        {
+          "entity_id": "company",
+          "role": "group"
+        }
+      ],
+      "support": "observed",
+      "text": "Iona is already down the street as the group considers following. Footprints can be traced about ten yards before ruts and water obscure them.",
+      "type": "event"
+    }
+  ],
+  "provenance": {
+    "iona": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "brann": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "sable": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "tamsin": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "orrin": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "marr": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "guard": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "edda": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "harlan": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "nessa": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "moth": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "company": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "ash": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "town": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "causeway": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "milk": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "quay": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "weighhouse": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "sink": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "sluice": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "gate": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "archive": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "inn": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "steps": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "platform": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "cart": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "bell": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "clapper": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "key": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "chart": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "note": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "pin": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "tube": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "small": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "iona-member_of-company": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "brann-member_of-company": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "sable-member_of-company": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "cart-belongs_to-company": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "arrival": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "causeway-located_in-town": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "orrin-sibling_of-tamsin": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "missing": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "tube-belongs_to-tamsin": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "clapper-part_of-bell": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "bell-located_in-platform": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "distinct": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "reward": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "rumor": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "culprit": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "edda-former_apprentice_of-harlan": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "harlan-keeper_of-bell": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "milk-located_in-quay": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "weighhouse-above-milk": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "closure": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "discretion": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "transfer-key": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "key-fits-gate": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "wax": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "transfer-chart": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "maps": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "discovery": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "inscription": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "writer": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "nessa-innkeeper_of-inn": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "garlic": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "rope": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "noise": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "contact": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "shouting": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "orrin-last_reported_near-steps": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "warning": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "transfer-pin": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    },
+    "trail": {
+      "introduced_in_session": 1,
+      "approved_at": "2026-12-15T22:56:09.213143+00:00"
+    }
+  }
+}

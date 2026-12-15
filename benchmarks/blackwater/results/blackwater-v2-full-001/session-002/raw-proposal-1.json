@@ -1,0 +1,1262 @@
+{
+  "schema_version": 1,
+  "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+  "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+  "base_memory_version": "5e3bba053a32c6a03681bb2e0bcc3c38a72a8bb50da30eef6dad851adbebf762",
+  "operations": [
+    {
+      "op": "add_entity",
+      "id": "pell",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "38682f4f-f4e2-50ac-bebf-024fe191d88f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "90e0a534-f5fc-5d65-aee7-fe04c6bd52a1"
+        }
+      ],
+      "type": "character",
+      "name": "Archivist Pell",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "roan",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "366fd687-942f-55da-9819-eeb4febdcb7f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "3926f35a-5574-5fe4-91f7-ea93d33cf3bd"
+        }
+      ],
+      "type": "character",
+      "name": "Roan",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "ledger",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "38682f4f-f4e2-50ac-bebf-024fe191d88f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "0fbf8248-9723-5521-8561-874ea467dcb0"
+        }
+      ],
+      "type": "item",
+      "name": "Tide Ledger",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "vault",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "32fc4911-c82a-5f1d-9891-6327f7a77a41"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "7c8bf9b9-5c7c-510d-99d5-a24edd37d58b"
+        }
+      ],
+      "type": "location",
+      "name": "Glass Vault",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "embankment",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "7c8bf9b9-5c7c-510d-99d5-a24edd37d58b"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "985bbd01-331a-5d46-9b79-9b3705107ea9"
+        }
+      ],
+      "type": "location",
+      "name": "West embankment",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "ferryman",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4c1b123d-2044-5c64-b2d4-f00cd2ca8489"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "3ee07639-c0e3-5e18-aa2f-029aafb5b6a5"
+        }
+      ],
+      "type": "character",
+      "name": "Ferryman",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "washerwoman",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "f5e53c6b-e8bf-5fd4-b6c7-74715681282f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "0ea36148-01d4-578d-b478-85cbe717b5af"
+        }
+      ],
+      "type": "character",
+      "name": "Washerwoman",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "north-stairs",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "65dea6ed-e9a0-5b9d-ae24-a8d83df55ab1"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "0ea36148-01d4-578d-b478-85cbe717b5af"
+        }
+      ],
+      "type": "location",
+      "name": "North stairs",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "gauge",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "fc06751c-2423-51f8-8e2d-bee806726b93"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "ff7b5358-88c6-5949-8385-9c2bb38a8ae7"
+        }
+      ],
+      "type": "location",
+      "name": "Flood gauge",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "lock-room",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "fc06751c-2423-51f8-8e2d-bee806726b93"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4372eb86-9d37-5761-86c9-cb728d50463a"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "ff7b5358-88c6-5949-8385-9c2bb38a8ae7"
+        }
+      ],
+      "type": "location",
+      "name": "Lock Room",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "compass",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "acfd5b8a-4513-5be4-87fa-007675442ad1"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "91de459e-352f-5bc7-91fe-ca053eeb62c3"
+        }
+      ],
+      "type": "item",
+      "name": "Silver compass",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "footbridge",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "d578d104-5207-56bf-b741-86cea200a49f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "28902286-187c-58aa-95c4-98950ce56949"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "5d971444-c79d-503b-924c-e674f5ca4756"
+        }
+      ],
+      "type": "location",
+      "name": "Wooden footbridge",
+      "aliases": []
+    },
+    {
+      "op": "add_entity",
+      "id": "stone-road",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "28902286-187c-58aa-95c4-98950ce56949"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "35351a79-67a8-50e8-b304-ae7a1259229f"
+        }
+      ],
+      "type": "location",
+      "name": "Stone road",
+      "aliases": []
+    },
+    {
+      "op": "add_alias",
+      "id": "alias-mara-voss",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "5ed3219f-7a3e-5baa-8e8f-ee76be47f691"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "d5a8c095-c3eb-5726-8a8c-1dbca67599fe"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "da4d9cbd-38da-5c85-8639-12c38aa986ee"
+        }
+      ],
+      "entity_id": "moth",
+      "alias": "Mara Voss"
+    },
+    {
+      "op": "add_alias",
+      "id": "alias-mara",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "5ed3219f-7a3e-5baa-8e8f-ee76be47f691"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "da4d9cbd-38da-5c85-8639-12c38aa986ee"
+        }
+      ],
+      "entity_id": "moth",
+      "alias": "Mara"
+    },
+    {
+      "op": "add_alias",
+      "id": "alias-orrin-voss",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "180827d7-6d3c-55c4-a4d3-086febaaeddd"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "61b7d6b6-74fe-5e18-821b-864d28d93c59"
+        }
+      ],
+      "entity_id": "orrin",
+      "alias": "Orrin Voss"
+    },
+    {
+      "op": "add_alias",
+      "id": "alias-pell",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "38682f4f-f4e2-50ac-bebf-024fe191d88f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "7e67b72b-6739-5f0b-aaa9-ba7ffb4fc3d4"
+        }
+      ],
+      "entity_id": "pell",
+      "alias": "Pell"
+    },
+    {
+      "op": "add_alias",
+      "id": "alias-little-door",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4372eb86-9d37-5761-86c9-cb728d50463a"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "ff7b5358-88c6-5949-8385-9c2bb38a8ae7"
+        }
+      ],
+      "entity_id": "lock-room",
+      "alias": "little door"
+    },
+    {
+      "op": "add",
+      "id": "s2-river",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "2b28b764-cc68-596a-94ee-c8218b0d7f9e"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "05f8f48f-acbd-5989-b39d-855d1b87516a"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "steps",
+      "support": "observed",
+      "text": "Falling water exposes another river step."
+    },
+    {
+      "op": "add",
+      "id": "s2-key",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4ea4f94e-bb68-5daf-b7d2-5a7ffe9b9660"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "0723a718-bb49-5900-9c1f-36b8bbe12ac5"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "e9c84364-4131-5fe4-8e05-05104cf335fc"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "59f35b78-8b6c-57aa-99e2-6d6b61fb11cc"
+        }
+      ],
+      "type": "event",
+      "event_type": "item_transfer",
+      "text": "Iona hands the brass tide key to Sable at the gate. The earlier claim for Brann was a chart mix-up.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "item",
+          "entity_id": "key"
+        },
+        {
+          "role": "giver",
+          "entity_id": "iona"
+        },
+        {
+          "role": "recipient",
+          "entity_id": "sable"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-entry",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "7c21d87e-83a7-507e-8496-30f234775e92"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "a95b4836-91cb-5dd1-9495-e7e5708520c3"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "59f35b78-8b6c-57aa-99e2-6d6b61fb11cc"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "ade05f01-1aec-5f9c-85dc-fc411eef19b7"
+        }
+      ],
+      "type": "event",
+      "event_type": "unlocking",
+      "text": "Sable unlocks the old gate and secures the key in a zipped pocket.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "actor",
+          "entity_id": "sable"
+        },
+        {
+          "role": "item",
+          "entity_id": "key"
+        },
+        {
+          "role": "gate",
+          "entity_id": "gate"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-pipes",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "dff59589-ef57-56ce-b1a3-cede4014691e"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "60a7f870-6d9d-5404-a096-06d851587318"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "sable",
+      "support": "observed",
+      "text": "Sable hears pipes ticking beneath the floor in the dry area. The voice came from elsewhere."
+    },
+    {
+      "op": "add",
+      "id": "s2-book",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "20303fc4-2565-5216-8c1e-cbdbfbe01392"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "38682f4f-f4e2-50ac-bebf-024fe191d88f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "0fbf8248-9723-5521-8561-874ea467dcb0"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "ledger",
+      "support": "observed",
+      "text": "Pell has the warped blue Tide Ledger under candlelight in a room beneath the steps."
+    },
+    {
+      "op": "add",
+      "id": "s2-order",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "0fbf8248-9723-5521-8561-874ea467dcb0"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "32fc4911-c82a-5f1d-9891-6327f7a77a41"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "c1566737-2633-5fe0-bce5-a07a2e590338"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "ledger",
+      "support": "observed",
+      "text": "The entry reads “Transfer the clapper to the Glass Vault by order of Councilor Elric Marr.”"
+    },
+    {
+      "op": "add",
+      "id": "s2-signature",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "b5e15a48-73df-5d8d-81c7-16b3a1207a9c"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "f339b017-fcd1-5d1d-82a4-46b19b724514"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "6f4c6920-e118-5214-95de-b0cbbdf43281"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4cf4249a-ef18-541d-97c2-46c68b232505"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "marr",
+      "support": "unresolved",
+      "text": "The signature resembles Marr’s. Pell was absent and will attest only to the wording. Neither authorization nor completed delivery is established."
+    },
+    {
+      "op": "add",
+      "id": "s2-vault-beneath-embankment",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "81cb58fe-2c5e-5562-ae1e-cd804f32ecfb"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "7c8bf9b9-5c7c-510d-99d5-a24edd37d58b"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "f8fad755-f9d5-5464-af4b-a80f3fcd999c"
+        }
+      ],
+      "type": "relationship",
+      "subject_id": "vault",
+      "predicate": "beneath",
+      "object_id": "embankment",
+      "support": "observed",
+      "text": "The plan Brann sees marks a small hatch below the west embankment as the vault entrance."
+    },
+    {
+      "op": "add",
+      "id": "s2-coat",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "3ee07639-c0e3-5e18-aa2f-029aafb5b6a5"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "65dea6ed-e9a0-5b9d-ae24-a8d83df55ab1"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "ferryman",
+      "support": "reported",
+      "text": "A gray coat carried a wrapped bronze object toward the north stairs, according to the ferryman."
+    },
+    {
+      "op": "add",
+      "id": "s2-watch",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "0ea36148-01d4-578d-b478-85cbe717b5af"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "425983f6-ec4e-509a-a0d1-12d436a23b0e"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "washerwoman",
+      "support": "reported",
+      "text": "The washerwoman says she watched the north stairs that night and nobody carrying anything descended."
+    },
+    {
+      "op": "add",
+      "id": "s2-fog",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "3ee07639-c0e3-5e18-aa2f-029aafb5b6a5"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "425983f6-ec4e-509a-a0d1-12d436a23b0e"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "40a1ed00-5032-59e0-a5e3-cd7754c66d46"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "6a791cd1-2b3c-5ceb-9ae3-e90f2bb9a87a"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "ae929203-2ed0-5fe9-a3c1-a876a3a485cd"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "north-stairs",
+      "support": "unresolved",
+      "text": "Brann asks about vantage points. Fog prevents resolving the accounts. Approaching need not mean descending, and the object remains unidentified."
+    },
+    {
+      "op": "add",
+      "id": "s2-reveal",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "f2d6c719-9c6e-5f9e-8754-e0864d2f2019"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "5ed3219f-7a3e-5baa-8e8f-ee76be47f691"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "d5a8c095-c3eb-5726-8a8c-1dbca67599fe"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "da4d9cbd-38da-5c85-8639-12c38aa986ee"
+        }
+      ],
+      "type": "event",
+      "event_type": "identity_reveal",
+      "text": "The masked courier reveals herself as Mara Voss. She chose Moth to shield her family.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "courier",
+          "entity_id": "moth"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-moth-sibling_of-orrin",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "5ed3219f-7a3e-5baa-8e8f-ee76be47f691"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "49d4c0fe-8981-59c4-a610-9f5ee98de4b8"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "da4d9cbd-38da-5c85-8639-12c38aa986ee"
+        }
+      ],
+      "type": "relationship",
+      "subject_id": "moth",
+      "predicate": "sibling_of",
+      "object_id": "orrin",
+      "support": "reported",
+      "text": "Mara identifies Orrin as her sibling."
+    },
+    {
+      "op": "add",
+      "id": "s2-moth-sibling_of-tamsin",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "5ed3219f-7a3e-5baa-8e8f-ee76be47f691"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "49d4c0fe-8981-59c4-a610-9f5ee98de4b8"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "da4d9cbd-38da-5c85-8639-12c38aa986ee"
+        }
+      ],
+      "type": "relationship",
+      "subject_id": "moth",
+      "predicate": "sibling_of",
+      "object_id": "tamsin",
+      "support": "reported",
+      "text": "Mara identifies Tamsin as her sibling."
+    },
+    {
+      "op": "add",
+      "id": "s2-initial",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "b6ac64a7-7d48-5022-97e4-d75425a9628c"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "da4d9cbd-38da-5c85-8639-12c38aa986ee"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "a2dd2375-07fe-592e-bfba-8d73af968da8"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "eb38f0fb-5519-551e-8c4c-b97926bcaa69"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "note",
+      "support": "unresolved",
+      "text": "Mara declines to guess who signed M. Her unmasking does not settle authorship."
+    },
+    {
+      "op": "add",
+      "id": "s2-roan-son_of-pell",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "366fd687-942f-55da-9819-eeb4febdcb7f"
+        }
+      ],
+      "type": "relationship",
+      "subject_id": "roan",
+      "predicate": "son_of",
+      "object_id": "pell",
+      "support": "reported",
+      "text": "Pell identifies Roan as his son."
+    },
+    {
+      "op": "add",
+      "id": "s2-estrangement",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "366fd687-942f-55da-9819-eeb4febdcb7f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "3926f35a-5574-5fe4-91f7-ea93d33cf3bd"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "roan",
+      "support": "reported",
+      "text": "They have not spoken in years and Pell cannot vouch for Roan’s present location."
+    },
+    {
+      "op": "add",
+      "id": "s2-lock-room-below-gauge",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "fc06751c-2423-51f8-8e2d-bee806726b93"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4372eb86-9d37-5761-86c9-cb728d50463a"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "ff7b5358-88c6-5949-8385-9c2bb38a8ae7"
+        }
+      ],
+      "type": "relationship",
+      "subject_id": "lock-room",
+      "predicate": "below",
+      "object_id": "gauge",
+      "support": "observed",
+      "text": "The locked side room is identified by the fallen Lock Room sign beneath the gauge."
+    },
+    {
+      "op": "add",
+      "id": "s2-hammer",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "194f47ad-6ae5-56e0-9490-04917defc5d3"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "33d66bdb-a7f1-5386-85ea-e609a141aacf"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "b134de8b-3e9b-5fa2-a6f1-0815f36fa5a7"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "gauge",
+      "support": "observed",
+      "text": "Hammering stops at Orrin’s name and resumes with one louder blow. The sound alone does not identify him."
+    },
+    {
+      "op": "add",
+      "id": "s2-key-opens-lock-room",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4372eb86-9d37-5761-86c9-cb728d50463a"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "fa737883-6d50-50bd-a895-e5ebede97f2e"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "61b7d6b6-74fe-5e18-821b-864d28d93c59"
+        }
+      ],
+      "type": "relationship",
+      "subject_id": "key",
+      "predicate": "opens",
+      "object_id": "lock-room",
+      "support": "observed",
+      "text": "Sable uses the tide key on the side gate during the Lock Room rescue."
+    },
+    {
+      "op": "add",
+      "id": "s2-rescue",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "4372eb86-9d37-5761-86c9-cb728d50463a"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "fa737883-6d50-50bd-a895-e5ebede97f2e"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "794f7049-4cbf-50d8-9b3a-e85fac442a51"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "180827d7-6d3c-55c4-a4d3-086febaaeddd"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "61b7d6b6-74fe-5e18-821b-864d28d93c59"
+        }
+      ],
+      "type": "event",
+      "event_type": "rescue",
+      "text": "Sable opens the gate, Iona pulls the jammed beam aside and Brann catches the slipping man. He identifies himself as Orrin Voss, alive and shaken.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "rescued",
+          "entity_id": "orrin"
+        },
+        {
+          "role": "location",
+          "entity_id": "lock-room"
+        },
+        {
+          "role": "gate_opener",
+          "entity_id": "sable"
+        },
+        {
+          "role": "beam_mover",
+          "entity_id": "iona"
+        },
+        {
+          "role": "catcher",
+          "entity_id": "brann"
+        },
+        {
+          "role": "tool",
+          "entity_id": "key"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-splint",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "3e741b21-2f8b-5d4f-8ad7-f05b738f57cb"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "cd348d07-83b4-5e63-b2a8-8caf811c84c6"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "36e41a8a-3249-52e7-9bb5-0b62623829ec"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "464a0651-9d81-567d-8f2c-f3f211ad97e5"
+        }
+      ],
+      "type": "event",
+      "event_type": "first_aid",
+      "text": "Iona splints Orrin’s injured leg with a broken chair slat on the landing. Sable brings a cup that Orrin sets down because his hand shakes.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "patient",
+          "entity_id": "orrin"
+        },
+        {
+          "role": "caregiver",
+          "entity_id": "iona"
+        },
+        {
+          "role": "helper",
+          "entity_id": "sable"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-heirloom",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "acfd5b8a-4513-5be4-87fa-007675442ad1"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "97fc87cc-8532-5037-9598-8c553ee1f079"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "compass",
+      "support": "reported",
+      "text": "Orrin says the compass belonged to his father."
+    },
+    {
+      "op": "add",
+      "id": "s2-gift",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "acfd5b8a-4513-5be4-87fa-007675442ad1"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "97fc87cc-8532-5037-9598-8c553ee1f079"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "91de459e-352f-5bc7-91fe-ca053eeb62c3"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "2e3cd4ba-8c38-5070-a2db-3dc45ba8d6d3"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "431f216d-2140-52fd-9052-82ab1a4cb186"
+        }
+      ],
+      "type": "event",
+      "event_type": "item_transfer",
+      "text": "Orrin gives Sable his silver compass as personal thanks. Sable keeps it beside the key.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "item",
+          "entity_id": "compass"
+        },
+        {
+          "role": "giver",
+          "entity_id": "orrin"
+        },
+        {
+          "role": "recipient",
+          "entity_id": "sable"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-outstanding",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "b8f59610-354a-5d44-856c-53124dd0ca2b"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "554f7715-2da1-5c30-b6c1-7aab69e79e63"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "431f216d-2140-52fd-9052-82ab1a4cb186"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "51a67d76-8e76-5210-ad37-671cf61ad4c9"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "clapper",
+      "support": "observed",
+      "text": "At the compass handoff the clapper remains unreturned and the council reward unpaid."
+    },
+    {
+      "op": "add",
+      "id": "s2-collapse",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "d578d104-5207-56bf-b741-86cea200a49f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "28902286-187c-58aa-95c4-98950ce56949"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "b633e396-ce16-5676-b49e-c4491b1c4800"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "5d971444-c79d-503b-924c-e674f5ca4756"
+        }
+      ],
+      "type": "event",
+      "event_type": "destruction",
+      "text": "The wooden footbridge at the causeway splits and washes downstream after Brann reaches stone. That crossing is lost.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "structure",
+          "entity_id": "footbridge"
+        },
+        {
+          "role": "site",
+          "entity_id": "causeway"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-detour",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "28902286-187c-58aa-95c4-98950ce56949"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "35351a79-67a8-50e8-b304-ae7a1259229f"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "8395ec05-b6ac-5b0d-b75c-36986c9c40c0"
+        }
+      ],
+      "type": "claim",
+      "subject_id": "stone-road",
+      "support": "observed",
+      "text": "The stone road remains usable but requires climbing back up with the gear."
+    },
+    {
+      "op": "add",
+      "id": "s2-lock",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "d35f3be6-d1fa-5a92-bb23-7e8871120d30"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "8aba4dae-bcc3-59c1-9da1-1716e583f623"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "8bf81e76-c779-538d-884d-aaa68220d85d"
+        }
+      ],
+      "type": "event",
+      "event_type": "locking",
+      "text": "Sable sees Edda lock the west sluice from this bank with a bar. Its plate was already shut before the meeting with Pell.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "actor",
+          "entity_id": "edda"
+        },
+        {
+          "role": "witness",
+          "entity_id": "sable"
+        },
+        {
+          "role": "target",
+          "entity_id": "sluice"
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "id": "s2-needle",
+      "evidence": [
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "8acc3411-dad1-5303-833c-d6fedcfb2150"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "985bbd01-331a-5d46-9b79-9b3705107ea9"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "7bb5cd27-ba8d-5747-898d-1f72c4390010"
+        },
+        {
+          "session_id": "2ff07fc5-a137-519f-94e3-7b126c29fea8",
+          "run_id": "e2b47957-93a0-59d9-9ffe-fe1a0f2b0cfe",
+          "segment_id": "d2a01d30-4548-522a-bd5e-215fab70317b"
+        }
+      ],
+      "type": "event",
+      "event_type": "observation",
+      "text": "At Iona’s request Sable checks the compass. It points away from north toward the glass door beneath the embankment and returns to the vault bearing after drying.",
+      "support": "observed",
+      "participants": [
+        {
+          "role": "observer",
+          "entity_id": "sable"
+        },
+        {
+          "role": "requester",
+          "entity_id": "iona"
+        },
+        {
+          "role": "instrument",
+          "entity_id": "compass"
+        },
+        {
+          "role": "direction",
+          "entity_id": "vault"
+        }
+      ]
+    }
+  ]
+}

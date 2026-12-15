@@ -1,0 +1,1079 @@
+{
+  "schema_version": 1,
+  "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+  "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+  "base_memory_version": "b960deec411affa8340c4af6affbccbd794744d236b5e49a9cbdbfd4ee258d2a",
+  "operations": [
+    {
+      "id": "fen",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "06735545-fbeb-5a11-9327-a01d0b8be933"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "bb097c2b-2d7c-5efd-9af5-8f23fff63ed6"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "3377cdbf-032f-5510-aa0f-23fd64774a4f"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "c73487cd-31fd-5fe9-bc9e-0c175e6dbd05"
+        }
+      ],
+      "op": "add_entity",
+      "type": "character",
+      "name": "Captain Jory Fen",
+      "aliases": [
+        "Jory",
+        "Captain Fen",
+        "Fen"
+      ]
+    },
+    {
+      "id": "town-watch",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "3377cdbf-032f-5510-aa0f-23fd64774a4f"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "06735545-fbeb-5a11-9327-a01d0b8be933"
+        }
+      ],
+      "op": "add_entity",
+      "type": "faction",
+      "name": "Blackwater town watch",
+      "aliases": []
+    },
+    {
+      "id": "treasurer",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "50542c97-203f-55db-928b-8a087e331aa5"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "e1d8a2d8-5cbb-5697-92fe-b211af0c2f19"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "6c8263ad-11f1-5d55-a815-c119e9e9080b"
+        }
+      ],
+      "op": "add_entity",
+      "type": "character",
+      "name": "Treasurer at the gate",
+      "aliases": []
+    },
+    {
+      "id": "reward-gold",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "e7e87174-a1de-50e7-92dc-4d426a436503"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d79cfa64-819f-5bf8-a2bb-ab51872865e0"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "6c8263ad-11f1-5d55-a815-c119e9e9080b"
+        }
+      ],
+      "op": "add_entity",
+      "type": "item",
+      "name": "Lantern Company reward gold",
+      "aliases": []
+    },
+    {
+      "id": "debt-cloth",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "5bdba554-4df6-5f7d-bfd1-dc136b1f1569"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "fd69c022-d9e9-5a6d-aa4c-dbbf36a1b784"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "f8a2f07c-40af-5fcc-a1e8-141d74eebb27"
+        }
+      ],
+      "op": "add_entity",
+      "type": "item",
+      "name": "Folded cloth with the debt inscription",
+      "aliases": []
+    },
+    {
+      "id": "oak-chock",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "35ed504f-8cde-5e62-84cd-da3ef9ac4585"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "8c8cf3f3-d79c-55d1-8bdb-da1659665463"
+        }
+      ],
+      "op": "add_entity",
+      "type": "item",
+      "name": "Oak chock from the cart",
+      "aliases": []
+    },
+    {
+      "id": "s3-captain",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "3377cdbf-032f-5510-aa0f-23fd64774a4f"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "06735545-fbeb-5a11-9327-a01d0b8be933"
+        }
+      ],
+      "op": "add",
+      "type": "relationship",
+      "subject_id": "fen",
+      "predicate": "captain_of",
+      "object_id": "town-watch",
+      "text": "An officer identifies Fen as captain of the Blackwater town watch.",
+      "support": "reported"
+    },
+    {
+      "id": "s3-first-meeting",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "82febcc9-f979-51b7-b204-35b940341b4f"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "40c45a03-bef5-53b7-96eb-41b6ece3f353"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "bb097c2b-2d7c-5efd-9af5-8f23fff63ed6"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "fen",
+      "text": "This is the company’s first meeting with Fen. The earlier guard is a different person.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-open",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "12681451-331b-5fc7-af77-c15ae3087447"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d3c7409b-dc5d-50b0-8cc4-39efd86c372f"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ea4f1f53-3201-5f17-88c1-0c92b7f7df29"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "9e14292e-661c-58e5-9bdd-229b291f35f6"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "c13ca991-7461-53bf-8d63-2dd9720ce36d"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "unlock",
+      "participants": [
+        {
+          "role": "actor",
+          "entity_id": "sable"
+        },
+        {
+          "role": "instrument",
+          "entity_id": "compass"
+        },
+        {
+          "role": "location",
+          "entity_id": "vault"
+        }
+      ],
+      "text": "Sable turns the silver compass in the circular recess until it points down. The vault opens and stays open when Sable removes it.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-wedge",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "35ed504f-8cde-5e62-84cd-da3ef9ac4585"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "8c8cf3f3-d79c-55d1-8bdb-da1659665463"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "door_braced",
+      "participants": [
+        {
+          "role": "actor",
+          "entity_id": "brann"
+        },
+        {
+          "role": "instrument",
+          "entity_id": "oak-chock"
+        },
+        {
+          "role": "location",
+          "entity_id": "vault"
+        },
+        {
+          "role": "source",
+          "entity_id": "cart"
+        }
+      ],
+      "text": "Brann wedges the vault door against a shift of the tide.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-recover",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "17eb6840-85e9-5615-995c-ffc5848f2604"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d895aac5-fb2f-5237-ae6f-8997f91a33c2"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ce0cd301-6887-500d-a553-4d7294fcfa43"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "cc407af4-57a5-5ca4-b828-a9b66ab342e0"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "item_transfer",
+      "participants": [
+        {
+          "role": "item",
+          "entity_id": "clapper"
+        },
+        {
+          "role": "giver",
+          "entity_id": null
+        },
+        {
+          "role": "recipient",
+          "entity_id": "iona"
+        }
+      ],
+      "text": "Iona lifts the clapper from the vault shelf and wraps it in an old blanket. She asks Brann to take it outside.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-reunion",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "0e9c93bb-f6a4-5ac4-9fb8-2314b9f11df9"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "01af105a-06a3-54d0-b260-b459644892d3"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "reunion",
+      "participants": [
+        {
+          "role": "son",
+          "entity_id": "roan"
+        },
+        {
+          "role": "father",
+          "entity_id": "pell"
+        }
+      ],
+      "text": "Roan appears behind Nessa, calls Pell Dad on the landing and embraces him. Pell holds on with both arms.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-removal",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "b35c8ea1-4311-5ca8-8432-d5564621aefb"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "9c7cf519-2cc7-501f-a933-8581f8fae0c0"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "04be496f-7de3-578e-9b2c-b706dde9551f"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "theft",
+      "participants": [
+        {
+          "role": "actor",
+          "entity_id": "nessa"
+        },
+        {
+          "role": "item",
+          "entity_id": "clapper"
+        },
+        {
+          "role": "source",
+          "entity_id": "bell"
+        }
+      ],
+      "text": "Nessa admits taking the clapper from the Moonbell. Marr confirms commissioning the removal.",
+      "support": "reported"
+    },
+    {
+      "id": "s3-commission",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "b35c8ea1-4311-5ca8-8432-d5564621aefb"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "9c7cf519-2cc7-501f-a933-8581f8fae0c0"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "04be496f-7de3-578e-9b2c-b706dde9551f"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "e1fc0515-11c8-55df-b2f6-13ee4beba354"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "payment",
+      "participants": [
+        {
+          "role": "payer",
+          "entity_id": "marr"
+        },
+        {
+          "role": "payee",
+          "entity_id": "nessa"
+        }
+      ],
+      "text": "Both acknowledge Marr paid Nessa to remove the clapper.",
+      "support": "reported"
+    },
+    {
+      "id": "s3-motive",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "04be496f-7de3-578e-9b2c-b706dde9551f"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d0e6abea-fc0b-5b02-8109-0f464ea69ed8"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ca1589a8-a5de-54e7-944f-3c8d8b81a3d6"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ed3ba8e6-d7bc-5027-be6a-185727b7c20a"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "marr",
+      "text": "Marr claims he intended to protect the town. Nessa understood the arrangement as flood insurance. Neither establishes his actual purpose.",
+      "support": "reported"
+    },
+    {
+      "id": "s3-funds",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "24274fca-a58f-53c8-b0c0-20094c12c262"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "e1fc0515-11c8-55df-b2f6-13ee4beba354"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "3b07e3b5-b84e-540f-8fc6-2267e9126137"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "0c9ab7b3-23cc-5620-b396-8ec283cb0690"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "nessa",
+      "text": "The amount, denomination and source of her payment are unknown. No link to the public reward is established.",
+      "support": "unresolved"
+    },
+    {
+      "id": "s3-guild",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "b35c8ea1-4311-5ca8-8432-d5564621aefb"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "110eb28d-f60e-506b-a540-b9a4d7e56505"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "6fde8c32-c3f6-5da1-94fd-883dbb38d4ac"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "ash",
+      "text": "The table now favors Nessa’s confession over the cousin’s story. Any further Guild involvement remains unproven.",
+      "support": "inferred"
+    },
+    {
+      "id": "s3-arrest",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "06735545-fbeb-5a11-9327-a01d0b8be933"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "739e0c08-faa0-5df3-8d70-30ac16ef3bb6"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "778586fc-df01-5a0f-8cf8-4865acfc9854"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "arrest",
+      "participants": [
+        {
+          "role": "officer",
+          "entity_id": "fen"
+        },
+        {
+          "role": "detainee",
+          "entity_id": "marr"
+        }
+      ],
+      "text": "Fen arrives with two others, arrests Elric Marr, binds his wrists and leads him upstairs.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-pin",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "0538e4e7-a018-52f4-884c-082aae7cbd8a"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "9f187521-bcbc-56af-97f5-5602ee384c64"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "318d6e9b-b23e-5be4-896d-62dabf87fc2e"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "repair",
+      "participants": [
+        {
+          "role": "actor",
+          "entity_id": "brann"
+        },
+        {
+          "role": "item",
+          "entity_id": "pin"
+        },
+        {
+          "role": "fixture",
+          "entity_id": "bell"
+        }
+      ],
+      "text": "Brann fits Edda’s square-headed spare through the bracket for the clapper. The original pin was bent.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-handoff",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "0c3d5ad6-a7e1-5d84-8e6e-67b110ae1629"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "f4ab47c5-72bf-51f0-aaff-459f6237527a"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "item_transfer",
+      "participants": [
+        {
+          "role": "item",
+          "entity_id": "clapper"
+        },
+        {
+          "role": "giver",
+          "entity_id": "iona"
+        },
+        {
+          "role": "recipient",
+          "entity_id": "brann"
+        }
+      ],
+      "text": "Brann takes the wrapped clapper from Iona and climbs the platform.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-restore",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "9f187521-bcbc-56af-97f5-5602ee384c64"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "f4ab47c5-72bf-51f0-aaff-459f6237527a"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "47479b5c-dd93-5cf9-879a-675869d65410"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "19cd21da-92fd-57a7-ac14-f163b9429b9b"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "5f994589-3d19-57f2-90ce-8e5777890a2e"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "installation",
+      "participants": [
+        {
+          "role": "actor",
+          "entity_id": "brann"
+        },
+        {
+          "role": "item",
+          "entity_id": "clapper"
+        },
+        {
+          "role": "fixture",
+          "entity_id": "bell"
+        },
+        {
+          "role": "instrument",
+          "entity_id": "pin"
+        },
+        {
+          "role": "location",
+          "entity_id": "platform"
+        }
+      ],
+      "text": "Brann hangs the recovered clapper in the Moonbell using the spare pin. It remains installed at close.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-tolls",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "19cd21da-92fd-57a7-ac14-f163b9429b9b"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "5b1753a1-33d5-52b8-86b7-f903f6e07803"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ae1f4531-83b8-593d-9037-6fd972d6b0a0"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "ringing",
+      "participants": [
+        {
+          "role": "source",
+          "entity_id": "bell"
+        },
+        {
+          "role": "witness",
+          "entity_id": "sable"
+        }
+      ],
+      "text": "The Moonbell rings thirteen times at completion. Sable counts all thirteen, then silence.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-recession",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "c4b21705-398f-5a21-96f4-2d1a0e309e5d"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "cbbb22a1-9a5a-5591-983f-4eaa0463f420"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "570f788d-820c-5db5-b808-d6f95e369c25"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "a01516d5-ebe4-59a5-b64f-2ec42af6bd47"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "7e1d4b40-ea05-52c5-a808-95d2017f39d2"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "b2873adf-9e2b-52f9-80b5-547ae8f680d9"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "water_recedes",
+      "participants": [
+        {
+          "role": "location",
+          "entity_id": "platform"
+        },
+        {
+          "role": "witness",
+          "entity_id": "iona"
+        },
+        {
+          "role": "witness",
+          "entity_id": "brann"
+        },
+        {
+          "role": "site",
+          "entity_id": "sluice"
+        }
+      ],
+      "text": "Water drops visibly after the tolls, exposing the second step and the lower marking on the white marker. Iona finds the west sluice still locked, its bar unmoved.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-cause",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "19cd21da-92fd-57a7-ac14-f163b9429b9b"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "c4b21705-398f-5a21-96f4-2d1a0e309e5d"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "a01516d5-ebe4-59a5-b64f-2ec42af6bd47"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "bell",
+      "text": "The sequence suggests a connection between the tolls and the falling water, but the mechanism is unknown.",
+      "support": "inferred"
+    },
+    {
+      "id": "s3-jam",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "23806444-eae0-5be4-9303-3d33867a04a3"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "01e447ae-7249-5313-a633-4bb705f2d732"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "e856c9ad-346e-5e59-8439-b148a38763d0"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "7229d20a-6e15-57cc-9357-351ec89a4d70"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "8dae644d-730d-5bde-bd79-006d0f0e921a"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "987658ba-206f-5414-abd3-2d08a24ab8d2"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "rescue_attempt",
+      "participants": [
+        {
+          "role": "helper",
+          "entity_id": "iona"
+        }
+      ],
+      "text": "Iona speaks through the gap under a jammed door. A flour sack is dragged clear before another attempt. The outcome is unclear.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-reward",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "e7e87174-a1de-50e7-92dc-4d426a436503"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d79cfa64-819f-5bf8-a2bb-ab51872865e0"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "6c8263ad-11f1-5d55-a815-c119e9e9080b"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ce63eda3-b725-5c9f-b102-13bc5c64d3b5"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "a006997a-bddc-5ab5-947d-f473986e067d"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "item_transfer",
+      "participants": [
+        {
+          "role": "item",
+          "entity_id": "reward-gold"
+        },
+        {
+          "role": "giver",
+          "entity_id": "treasurer"
+        },
+        {
+          "role": "recipient",
+          "entity_id": "company"
+        }
+      ],
+      "text": "The treasurer pays the single reward authorized by Marr to the Lantern Company through Iona, once for the whole party.",
+      "support": "observed",
+      "quantity": {
+        "amount": 50,
+        "unit": "gold"
+      }
+    },
+    {
+      "id": "s3-return",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "41445aef-9b61-5be3-a4b8-63946b6e8f3b"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "1b969fce-3445-50ec-8a45-8e4ed907a981"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d8469e36-a150-5707-843b-20e4b6946c50"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "58774c66-b6b7-5b81-b0ce-64387fd67422"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "item_transfer",
+      "participants": [
+        {
+          "role": "item",
+          "entity_id": "key"
+        },
+        {
+          "role": "giver",
+          "entity_id": "sable"
+        },
+        {
+          "role": "recipient",
+          "entity_id": "tamsin"
+        }
+      ],
+      "text": "Sable puts the brass tide key directly into Tamsin’s hand in the yard.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-keep",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "9debfe4b-b08f-5d78-bbb0-f8fda4ffbf80"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "cec56e5f-473d-5625-bc17-ba51cb69ff82"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "49691aaf-1536-5863-8b80-f1c3886ab343"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "58774c66-b6b7-5b81-b0ce-64387fd67422"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "compass",
+      "text": "Sable keeps the compass in a pouch. Tamsin relays Orrin’s wish for it to travel beyond his desk.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-chart",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "1edcbc83-b841-56ea-afc3-df6c63876828"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "fc9618fc-97c6-5179-95ea-be9874a459b5"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "9f8719e3-1331-51bd-aa8f-1385690c2a0c"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "chart",
+      "text": "Brann still carries the archive chart in his coat and intends to keep it dry for the next trip.",
+      "support": "observed"
+    },
+    {
+      "id": "s3-inscription",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "5bdba554-4df6-5f7d-bfd1-dc136b1f1569"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "fd69c022-d9e9-5a6d-aa4c-dbbf36a1b784"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "f8a2f07c-40af-5fcc-a1e8-141d74eebb27"
+        }
+      ],
+      "op": "add",
+      "type": "event",
+      "event_type": "discovery",
+      "participants": [
+        {
+          "role": "presenter",
+          "entity_id": "pell"
+        },
+        {
+          "role": "item",
+          "entity_id": "debt-cloth"
+        }
+      ],
+      "text": "Pell brings a folded strip of cloth. Inside is the line “A debt remains when the thirteenth toll is spent.”",
+      "support": "observed"
+    },
+    {
+      "id": "s3-debt",
+      "evidence": [
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "f8a2f07c-40af-5fcc-a1e8-141d74eebb27"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d9b6e8f4-a8ef-5821-afe3-e62aff72faf9"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "d39cb140-61e9-5e7c-b405-815ab203bfc4"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ecfb0631-2d65-5ae3-ac43-d628709ad8ab"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "06fe8afe-c7d4-58ca-9f44-3fb2b91ded85"
+        },
+        {
+          "session_id": "2365df52-72d5-5b30-bf2d-25eed99cd762",
+          "run_id": "3363bd6c-aafb-547c-9ff3-4b623f8cb8a2",
+          "segment_id": "ef7f69a3-d729-527f-9e26-ba4defd85472"
+        }
+      ],
+      "op": "add",
+      "type": "claim",
+      "subject_id": "debt-cloth",
+      "text": "Neither debtor nor payment is identified. The vampire tithe is a joke. The earlier M note supplies no answer and its author remains unknown.",
+      "support": "unresolved"
+    }
+  ]
+}

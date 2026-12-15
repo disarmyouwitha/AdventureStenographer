@@ -1,0 +1,16 @@
+{
+  "status": "approved",
+  "attempts": 2,
+  "at": "2026-12-15T23:06:02.654076+00:00",
+  "input_sha256": {
+    "input/session.json": "031315dec5df0c465dedef0de8593d87147a19874b716a6bf94391e7accb5978",
+    "input/transcript.json": "6901e2ee231635af032300f4d1d2d2e825199326781ba47eb098bb5afcf6f357",
+    "input/transcript.txt": "17a467e005c85270b2f1bdd89e4f502e67fd6862b27938e49c04f640617f2fdb",
+    "memory/campaign.json": "1d60d83b9599f85d6d16b13dc6978ba985bbc70c330025e83253a4f34adf0b4e"
+  },
+  "memory_verified": true,
+  "elapsed_seconds": 183.2,
+  "approved_operations": 31,
+  "before_version": "b960deec411affa8340c4af6affbccbd794744d236b5e49a9cbdbfd4ee258d2a",
+  "after_version": "ed36fab0573ccfd7d623096db83f55575a6dc6ac9e76c1e9f14d36458876bc22"
+}

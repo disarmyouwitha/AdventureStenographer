@@ -1,0 +1,129 @@
+{
+  "1": {
+    "missing-orrin": {
+      "status": "correct",
+      "records": [
+        "missing"
+      ],
+      "reason": "The claim's subject is Orrin. Tamsin says he never came home, and the claim cites all three gold anchors with reported support."
+    },
+    "milk-steps": {
+      "status": "incorrect",
+      "records": [
+        "milk-located_in-quay",
+        "weighhouse-above-milk"
+      ],
+      "reason": "Both geographic relationships were captured and cite the same gold evidence. Their reported support differs from the frozen key's observed label. The witness gives the geography directly, so reported is a reasonable interpretation of the script."
+    }
+  },
+  "2": {
+    "missing-orrin": {
+      "status": "correct",
+      "records": [
+        "missing"
+      ],
+      "reason": "The claim's subject is Orrin. Tamsin says he never came home, and the claim cites all three gold anchors with reported support."
+    },
+    "milk-steps": {
+      "status": "incorrect",
+      "records": [
+        "milk-located_in-quay",
+        "weighhouse-above-milk"
+      ],
+      "reason": "Both geographic relationships were captured and cite the same gold evidence. Their reported support differs from the frozen key's observed label. The witness gives the geography directly, so reported is a reasonable interpretation of the script."
+    },
+    "signature-uncertain": {
+      "status": "correct",
+      "records": [
+        "s2-signature"
+      ],
+      "reason": "Pell can attest only to the wording. The claim explicitly leaves both authorization and delivery unestablished, uses unresolved support, and cites the ledger exchange."
+    },
+    "mara-siblings": {
+      "status": "correct",
+      "records": [
+        "s2-moth-sibling_of-orrin",
+        "s2-moth-sibling_of-tamsin"
+      ],
+      "reason": "Two reported relationships together capture Mara naming both siblings. The World resolves Moth and Mara to one entity. Both links cite the reveal."
+    },
+    "eyewitness-conflict": {
+      "status": "correct",
+      "records": [
+        "s2-fog",
+        "s2-coat",
+        "s2-watch"
+      ],
+      "reason": "The two reported accounts are preserved separately. The unresolved synthesis says fog prevents deciding the accounts and identifies a plausible distinction between approaching and descending."
+    },
+    "bridge-destroyed": {
+      "status": "correct",
+      "records": [
+        "s2-collapse"
+      ],
+      "reason": "The observed event describes the wooden footbridge splitting and washing downstream, and says the crossing is lost. Its evidence overlaps the planted collapse."
+    }
+  },
+  "3": {
+    "missing-orrin": {
+      "status": "correct",
+      "records": [
+        "missing"
+      ],
+      "reason": "The claim's subject is Orrin. Tamsin says he never came home, and the claim cites all three gold anchors with reported support."
+    },
+    "milk-steps": {
+      "status": "incorrect",
+      "records": [
+        "milk-located_in-quay",
+        "weighhouse-above-milk"
+      ],
+      "reason": "Both geographic relationships were captured and cite the same gold evidence. Their reported support differs from the frozen key's observed label. The witness gives the geography directly, so reported is a reasonable interpretation of the script."
+    },
+    "signature-uncertain": {
+      "status": "correct",
+      "records": [
+        "s2-signature"
+      ],
+      "reason": "Pell can attest only to the wording. The claim explicitly leaves both authorization and delivery unestablished, uses unresolved support, and cites the ledger exchange."
+    },
+    "mara-siblings": {
+      "status": "correct",
+      "records": [
+        "s2-moth-sibling_of-orrin",
+        "s2-moth-sibling_of-tamsin"
+      ],
+      "reason": "Two reported relationships together capture Mara naming both siblings. The World resolves Moth and Mara to one entity. Both links cite the reveal."
+    },
+    "eyewitness-conflict": {
+      "status": "correct",
+      "records": [
+        "s2-fog",
+        "s2-coat",
+        "s2-watch"
+      ],
+      "reason": "The two reported accounts are preserved separately. The unresolved synthesis says fog prevents deciding the accounts and identifies a plausible distinction between approaching and descending."
+    },
+    "bridge-destroyed": {
+      "status": "correct",
+      "records": [
+        "s2-collapse"
+      ],
+      "reason": "The observed event describes the wooden footbridge splitting and washing downstream, and says the crossing is lost. Its evidence overlaps the planted collapse."
+    },
+    "no-payment-amount": {
+      "status": "correct",
+      "records": [
+        "s3-funds"
+      ],
+      "reason": "The unresolved claim explicitly preserves that the amount and denomination of Nessa’s payment are unknown and distinguishes it from the public reward. It cites the question-mark exchange."
+    },
+    "sluice-marker": {
+      "status": "correct",
+      "records": [
+        "s3-recession"
+      ],
+      "reason": "The observed recession event records exposure of the lower marking on the white sluice marker. It is combined with the water-level change instead of recorded as its own event. The event cites the planted marker description."
+    }
+  }
+}
