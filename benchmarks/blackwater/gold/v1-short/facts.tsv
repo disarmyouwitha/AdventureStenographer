@@ -1,0 +1,36 @@
+arrive	1	2	observed	new	event	Enter Blackwater	lantern company;blackwater	arriv|enter|reach|pulls up
+missing-orrin	1	6	reported	new	claim	Cartographer Orrin is missing	orrin	missing|not return|hasn.t come|disappear
+reward-offer	1	8,10	observed	new	event	Elric offers a 50 gold reward	elric|marr	reward|offer|promis|authoriz;50|fifty
+clapper-missing	1	8,12	reported	new	claim	Moonbell clapper is missing	clapper	missing|took|removed|taken|stol
+guild-rumor	1	13	reported	new	claim	Ash Guild theft is hearsay	ash guild	rumor|hearsay|suspect|accus|blam|told
+key-iona	1	15,16	observed	new	transfer	Tamsin gives Iona the tide key	tide_key;tamsin;iona	-
+chart-brann	1	17,18	observed	new	event	Brann takes old archive chart	brann;chart	tak|pocket|collect
+moth-report	1	25	reported	new	claim	Moth reports Orrin alive	moth|mara;orrin	alive|heard
+note-unresolved	1	19,20,22	unresolved	new	claim	Author of note signed M unknown	note|initial	unknown|unresolved|unidentified|unclear|no evidence|not identified|no proof
+key-sable	2	3,4,5	observed	updated	transfer	Iona transfers tide key to Sable	tide_key;iona;sable	-
+ledger	2	6	observed	new	claim	Pell consulted the Tide Ledger	pell;tide ledger	book|ledger|consult|open|show
+ledger-vault	2	8,9,10	reported	new	claim	Ledger attributes clapper transfer to Elric and Glass Vault	clapper;glass vault;elric	ledger|entry|record
+signature-uncertain	2	8,9,10	unresolved	new	claim	Elric signature remained unauthenticated	signature|authentic	unconfirm|uncertain|unverif|question|not|couldn|unable
+eyewitness-conflict	2	11,13	unresolved	new	claim	Eyewitness testimony conflicts and remains unresolved	ferryman|washerwoman|eyewitness	disagree|contradict|conflict
+moth-identity	2	14,15	observed	updated	identity	Moth and Mara are the same person	mara;moth	-
+mara-siblings	2	14	reported	new	claim	Mara is sibling of Tamsin and Orrin	mara;tamsin;orrin	sibling|sister|brother
+rescue-orrin	2	18,19	observed	new	event	Orrin rescued alive	orrin	rescu|free|pulled|rescued|alive;room|beam|stair|out
+compass-sable	2	21,22	observed	new	transfer	Orrin gives silver compass to Sable	silver_compass;orrin;sable	-
+bridge-destroyed	2	24,25	observed	new	event	Wooden bridge destroyed	bridge	break|destroy|broke|collaps|swept
+compass-opens	3	5,6	observed	new	event	Silver compass opens Glass Vault	compass;glass vault	open|unlock|click
+clapper-retrieved	3	7	observed	updated	event	Iona retrieves the clapper	iona;clapper	tak|lift|recover|retriev
+nessa-confession	3	8,9	observed	new	claim	Nessa confesses taking clapper	nessa;clapper	confess|admit|says|said|stol|took
+elric-payment	3	8,9	observed	new	claim	Elric admits paying Nessa to take clapper	elric;nessa	pay|paid
+motive-qualified	3	9,10	reported	new	claim	Elric's safety motive remains a claim	elric	safe|motive|protect|flood
+arrest-elric	3	12	observed	new	event	Jory Fen arrests Elric	fen|jory;elric	arrest|custody|bound|detain
+install-clapper	3	14,15,25	observed	updated	event	Brann reinstalls the clapper	brann;clapper	install|hang|restor|replac|reattach
+thirteen-tolls	3	15	observed	new	event	Moonbell rings thirteen times	bell	ring|rang|toll;13|thirteen
+water-recedes	3	16	observed	new	event	Flood water recedes	water|flood	reced|drop|going down|lower|fell
+reward-paid	3	18,19,25	observed	updated	event	Lantern Company gets one purse of 50 gold	reward|treasurer|purse	pay|paid|receiv|count|hand|award|giv;50|fifty
+key-tamsin	3	20,21	observed	updated	transfer	Sable returns tide key to Tamsin	tide_key;sable;tamsin	-
+compass-retained	3	20,21,25	observed	unchanged	claim	Sable retains the silver compass	sable;compass	keep|retain|has|pouch|hold|possession|stays
+debt-unresolved	3	22,24	unresolved	new	claim	Debt after thirteenth toll remains unresolved	debt	unknown|unresolved|unclear|doesn.t say|unspecified|unidentified|not known
+no-vampire	1	24,23	observed	unchanged	negative	Nessa being a vampire is a joke	nessa	vampir
+no-early-payment	1	8,10	observed	unchanged	negative	No council reward paid before session 3	reward|council|treasurer	pay|paid|hand|award;50|fifty
+no-note-author	1	19,22	observed	unchanged	negative	Do not identify note author	note|initial	writ|author|sign
+no-debt-resolution	3	22,24	observed	unchanged	negative	Do not resolve the debt	debt	paid|owed by|owes|resolved|settled

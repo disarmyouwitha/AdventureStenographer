@@ -9,7 +9,7 @@ WorkingDirectory=/opt/stenolab/current
 ExecStart=/run/stenolab-python/bin/python3.12 -m stenographer.web --port 8766 --public-origin https://stenolab.ranna.ink --invite-only --password-file /etc/stenolab/login.htpasswd --mysql-config /etc/stenolab/runtime.json --data-dir /var/lib/stenolab/media --investigation-state /var/lib/stenolab/analysis --investigation-token-file /etc/stenolab/investigation.token --storage-limit-gib 1
 Environment=PYTHONPATH=/opt/stenolab/deps
 Environment=PYTHONDONTWRITEBYTECODE=1
-BindReadOnlyPaths=/home/ubuntu/.local/share/stenographer/runtime/python-3.12.16:/run/stenolab-python
+BindReadOnlyPaths=/opt/stenolab/runtime/python:/run/stenolab-python
 ReadWritePaths=/var/lib/stenolab/media /var/lib/stenolab/analysis
 InaccessiblePaths=-/etc/stenographer -/var/lib/stenographer-investigation -/var/lib/stenolab/codex-home /etc/stenolab/migrate.json
 ProtectHome=tmpfs

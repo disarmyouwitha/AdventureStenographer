@@ -11,8 +11,8 @@ ExecStart=/run/stenolab-python/bin/python3.12 -m stenographer.investigation --st
 Environment=HOME=/var/lib/stenolab/codex-home
 Environment=PATH=/run/stenolab-codex/bin:/run/stenolab-codex/codex-path:/usr/bin:/bin
 Environment=PYTHONDONTWRITEBYTECODE=1
-BindReadOnlyPaths=/home/ubuntu/.local/share/stenographer/runtime/python-3.12.16:/run/stenolab-python
-BindReadOnlyPaths=/home/ubuntu/.codex/packages/standalone/releases/0.166.0-x86_64-unknown-linux-musl:/run/stenolab-codex
+BindReadOnlyPaths=/opt/stenolab/runtime/python:/run/stenolab-python
+BindReadOnlyPaths=/opt/stenolab/runtime/codex:/run/stenolab-codex
 ReadWritePaths=/var/lib/stenolab/analysis /var/lib/stenolab/codex-home
 InaccessiblePaths=-/etc/stenographer -/var/lib/stenographer-investigation -/var/lib/mysql -/run/mysqld /etc/stenolab/runtime.json /etc/stenolab/migrate.json /etc/stenolab/login.htpasswd
 ProtectHome=tmpfs
