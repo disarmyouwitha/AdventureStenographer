@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Campaign Explorer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/campaign-explorer.css">
+<script src="/campaign-explorer.js" defer></script>
+
+</head>
+<body>
+<header>
+  <a class="home-link" href="/#world">← World</a>
+  <h1>Campaign Explorer</h1>
+  <nav id="tabs" aria-label="Explorer views" hidden></nav>
+  <input id="q" type="search" aria-label="Search campaign" hidden placeholder="Search names, text…  ( / )">
+  <div class="range" hidden>
+    Sessions <b id="rf"></b><input type="range" id="from" min="1" aria-label="First session"><input type="range" id="to" min="1" aria-label="Last session"><b id="rt"></b>
+    <button class="btn" id="play" title="Animate the campaign growing session by session">▶ Play</button>
+    <button class="btn" id="all" title="Reset to all sessions">All</button>
+  </div>
+</header>
+<main><div id="stage"><p class="pad" role="status">Loading approved campaign records…</p></div><aside id="detail" aria-label="Record details"></aside></main>
+<div id="tip"></div>
+</body>
+</html>

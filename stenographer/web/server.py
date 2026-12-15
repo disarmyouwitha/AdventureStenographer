@@ -43,6 +43,9 @@ FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/archivist.js": ("archivist.js", "text/javascript; charset=utf-8"),
+    "/campaign-explorer": ("campaign-explorer.html", "text/html; charset=utf-8"),
+    "/campaign-explorer.css": ("campaign-explorer.css", "text/css; charset=utf-8"),
+    "/campaign-explorer.js": ("campaign-explorer.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -145,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
         if not valid_username(actor):
             if signin and self.command == "GET" and self.path in ("/", "/login"):
                 self.send_data(HTTPStatus.OK, (APP / "static/signin.html").read_bytes(), "text/html; charset=utf-8")
+            elif signin and self.command == "GET" and self.path == "/campaign-explorer":
+                self.send_data(HTTPStatus.SEE_OTHER, b"", "text/plain; charset=utf-8", redirect="/")
             else:
                 self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
             return None

@@ -53,6 +53,8 @@ class AccessTests(unittest.TestCase):
         self.assertIn(b'autocomplete="current-password"', page)
         self.assertEqual(request("GET", "/api/library", **{"X-Stenographer-User": "operator"})[0], 401)
         self.assertEqual(request("GET", "/api/transcript-search?q=bridge")[0], 401)
+        self.assertEqual(request("GET", "/campaign-explorer")[0], 303)
+        self.assertEqual(request("GET", "/campaign-explorer.js")[0], 401)
         form = {"Content-Type": "application/x-www-form-urlencoded"}
         credentials = urlencode({"username": "operator", "password": "test-signin-password"})
         self.assertEqual(request("POST", "/login", credentials, **(form | {"Origin": "https://elsewhere.invalid"}))[0], 403)
@@ -64,6 +66,7 @@ class AccessTests(unittest.TestCase):
         token = {"Cookie": cookie.split(";", 1)[0]}
         self.assertEqual(request("GET", "/api/jobs", **token)[0], 200)
         self.assertEqual(request("GET", "/api/transcript-search?q=bridge", **token)[0], 200)
+        self.assertEqual(request("GET", "/campaign-explorer", **token)[0], 200)
         membership.revoke("operator")
         self.assertEqual(request("GET", "/api/jobs", **token)[0], 403)
         membership.grant("operator", "admin")
@@ -125,7 +128,8 @@ class AccessTests(unittest.TestCase):
             try:
                 for actor, status in ((None, 401), ("public", 403), ("unknown", 403), ("MEMBER", 403)):
                     for path in ("/", "/api/library", f"/api/sessions/{ident}", audio_url, "/api/world",
-                                 "/api/storybook", "/api/storybook2"):
+                                 "/api/storybook", "/api/storybook2", "/campaign-explorer",
+                                 "/campaign-explorer.js", "/campaign-explorer.css"):
                         code, body = request("GET", path, actor)
                         self.assertEqual(code, status)
                         self.assertNotIn(b"Synthetic private excerpt", body)
@@ -142,6 +146,8 @@ class AccessTests(unittest.TestCase):
                 self.assertFalse(data["operator_enabled"])
                 self.assertEqual(request("GET", "/api/jobs", "member")[0], 403)
                 self.assertEqual(request("GET", "/api/campaign/world", "member")[0], 200)
+                for path in ("/campaign-explorer", "/campaign-explorer.js", "/campaign-explorer.css"):
+                    self.assertEqual(request("GET", path, "member")[0], 200)
                 preview = f"/api/campaign/world?preview={ident}"
                 self.assertEqual(request("GET", preview, "member")[0], 403)
                 self.assertEqual(request("GET", preview, "game-master")[0], 404)
