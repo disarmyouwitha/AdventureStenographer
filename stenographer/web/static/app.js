@@ -42,23 +42,17 @@ async function refreshLibrary() {
 
 const menuToggle = byId("menu-toggle");
 const sidebarHeader = menuToggle.parentElement;
-let sidebarBeforeExplorer;
 let explorerController;
 
-function setSidebarCollapsed(collapsed) {
+menuToggle.addEventListener("click", () => {
   const sidebar = byId("sidebar");
-  if (sidebar.hidden === collapsed) return;
+  const collapsed = !sidebar.hidden;
   const hadFocus = document.activeElement === menuToggle;
   const destination = collapsed ? byId("main") : sidebarHeader;
   sidebar.hidden = collapsed;
   destination.prepend(menuToggle);
   menuToggle.setAttribute("aria-expanded", String(!collapsed));
   if (hadFocus) menuToggle.focus({ preventScroll: true });
-}
-
-menuToggle.addEventListener("click", () => {
-  if (state.view === "explorer") sidebarBeforeExplorer = undefined;
-  setSidebarCollapsed(!byId("sidebar").hidden);
 });
 
 function sessionHeading(session, fallback) {
@@ -220,17 +214,12 @@ function setView(view) {
   if (previous === "explorer" && view !== "explorer") {
     explorerController.abort();
     explorerController = null;
-    if (sidebarBeforeExplorer !== undefined) setSidebarCollapsed(sidebarBeforeExplorer);
-    sidebarBeforeExplorer = undefined;
   }
   state.view = view;
   for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "storybook", "archivist"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
   if (view === "explorer" && previous !== "explorer") {
-    sidebarBeforeExplorer = byId("sidebar").hidden;
-    setSidebarCollapsed(true);
-    byId("explorer-title").focus();
     const controller = new AbortController();
     explorerController = controller;
     startExplorer(byId("explorer-view"), state.sessions, controller.signal).catch(() => {
@@ -335,9 +324,13 @@ async function openSession(id, citation, analysisView, query) {
 
 function navigate() {
   const route = location.hash.slice(1);
+  if (!route || route === "campaign-explorer") {
+    showView("explorer");
+    return;
+  }
   const params = new URLSearchParams(route);
   const [page] = route.split("&", 1);
-  if (!route || route === "library" || route.startsWith("library&")) {
+  if (route === "library" || route.startsWith("library&")) {
     showLibrary(params.get("q") || "");
     return;
   }
@@ -352,8 +345,6 @@ function navigate() {
     showStorybook(page, params.get("chapter"));
   } else if (state.archivistEnabled && (route === "archivist" || route.startsWith("archivist&"))) {
     showArchivist(params.get("chat"));
-  } else if (route === "campaign-explorer") {
-    showView("explorer");
   } else if (route === "world-timeline") {
     showTimeline();
   } else if (route === "queue" && state.operatorEnabled) {

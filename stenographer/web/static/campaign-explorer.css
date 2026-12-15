@@ -8,7 +8,6 @@
 main:has(> #explorer-view:not([hidden])) { display: flex; flex-direction: column; max-width: none; margin: 0; height: 100dvh; padding: 12px 14px 0; }
 main:has(> #explorer-view:not([hidden])) > .menu-toggle { align-self: flex-start; margin-bottom: 8px; }
 #explorer-view header{background:var(--panel);border-bottom:1px solid var(--line);padding:6px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-#explorer-view h1{font-size:15px;margin:0}
 #explorer-view nav{display:flex;gap:2px;flex-wrap:wrap}
 #explorer-view nav button{border:0;background:none;color:var(--mute);padding:6px 11px;border-radius:7px;cursor:pointer;font:inherit}
 #explorer-view nav button:hover{background:var(--soft)}
