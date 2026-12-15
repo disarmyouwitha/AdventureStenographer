@@ -135,7 +135,12 @@ async function startExplorer() {
     st.from=MINS;st.to=MINS;$('#play').textContent='⏸ Pause';shell();rangeChanged();
     timer=setInterval(()=>{if(st.to>=MAXS){stopPlay();return}st.to++;shell();rangeChanged()},900)};
   let rt=0;function rangeChanged(){recompute();clearTimeout(rt);rt=setTimeout(render,30)}
-  $('#q').oninput=e=>{st.q=e.target.value.trim();clearTimeout(rt);rt=setTimeout(render,120)};
+  $('#q').oninput = event => {
+    st.q = event.target.value.trim();
+    resultLimits.clear();
+    clearTimeout(rt);
+    rt = setTimeout(render, 120);
+  };
   addEventListener('keydown',e=>{if(e.key==='Escape' && st.sel){st.sel=null;detail();return}if(e.key==='/'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();$('#q').focus()}});
   document.addEventListener('click',e=>{if(e.target.closest('.evidence'))return;const c=e.target.closest('[data-ent]');if(c){select(c.dataset.ent)}const s=e.target.closest('[data-st]');if(s&&!e.target.closest('[data-ent]')){selectSt(s.dataset.st)}
     const g=e.target.closest('[data-goto]');if(g){st.tab=g.dataset.goto;shell();render()}});
@@ -226,12 +231,72 @@ async function startExplorer() {
   function wireTypes(el,cb){el.querySelectorAll('.legend label[data-t]').forEach(l=>l.onclick=()=>{const t=l.dataset.t;st.types.has(t)?st.types.delete(t):st.types.add(t);cb()})}
 
   /* ================= overview ================= */
+  const OVERVIEW_CATEGORIES = new Map([
+    ['all', 'All'], ['character', 'Characters'], ['item', 'Items'], ['location', 'Locations'],
+    ['faction', 'Factions'], ['creature', 'Creatures'], ['player', 'Players'], ['other', 'Other'],
+    ['e', 'Events'], ['r', 'Relationships'], ['c', 'Claims'],
+  ]);
+  const RESULT_PAGE_SIZE = 15;
+  let overviewCategory = 'all';
+  const resultLimits = new Map();
+
+  function overviewMatches() {
+    const entityType = TYPES.includes(overviewCategory);
+    const statementType = !entityType && overviewCategory !== 'all';
+    const entities = statementType ? [] : DATA.entities.filter(entity =>
+      (!entityType || entity.t === overviewCategory) &&
+      (inR(entity.s) || act.has(entity.id)) &&
+      entQ(entity)
+    ).sort((a, b) => a.n.localeCompare(b.n));
+    const entityIds = new Set(entities.map(entity => entity.id));
+    const statements = ST.filter(statement => {
+      if (statementType && statement.k !== overviewCategory) return false;
+      const participants = [...new Set(ids(statement))].map(id => ENT.get(id));
+      if (entityType) return participants.some(entity => entityIds.has(entity.id));
+      return qm(statement.x, statement.et?.replaceAll('_', ' '), statement.p?.replaceAll('_', ' '),
+        ...participants.flatMap(entity => [entity.n, ...entity.a]));
+    });
+    return {entities, statements};
+  }
+
+  function overviewResults(entities, statements) {
+    const count = entities.length + statements.length;
+    const group = (id, title, records, row) => {
+      if (!records.length) return '';
+      const limit = resultLimits.get(id) ?? RESULT_PAGE_SIZE;
+      const items = records.slice(0, limit).map(row).join('');
+      return `<section aria-labelledby="overview-${id}-title">
+        <h3 id="overview-${id}-title">${title}</h3>
+        <div class="overview-result-list" data-result-list="${id}">${items}</div>
+        ${records.length > limit ? `<button type="button" class="btn" data-more-results="${id}">Show more ${title.toLowerCase()}</button>` : ''}
+      </section>`;
+    };
+    return `<div class="card overview-results">
+      <p class="muted" role="status">${count ? `${count.toLocaleString()} ${count === 1 ? 'result' : 'results'}` : 'No matches in the selected session range.'}</p>
+      ${group('entities', 'Entities', entities, entity => `<button type="button" class="overview-result" data-ent="${esc(entity.id)}">
+        <span class="muted">${esc(entity.t)} · Introduced in Session ${entity.s}</span>
+        <strong>${hl(entity.n)}</strong>
+        ${entity.a.length ? `<span class="muted">Also known as ${hl(entity.a.join(', '))}</span>` : ''}
+      </button>`)}
+      ${group('findings', 'Findings', statements, statement => {
+        const participants = [...new Set(ids(statement))].map(nm).join(', ');
+        return `<button type="button" class="overview-result" data-st="${esc(statement.i)}">
+          <span class="muted">Session ${statement.s} · ${kind(statement)} · ${esc(statement.su)}</span>
+          <span>${hl(statement.x)}</span>
+          ${participants ? `<span class="muted">${hl(participants)}</span>` : ''}
+        </button>`;
+      })}
+    </div>`;
+  }
+
   function vOverview(el){
-    const inS=ST.filter(s=>inR(s.s));
-    const newE=DATA.entities.filter(e=>inR(e.s));
+    const filtered = Boolean(st.q || overviewCategory !== 'all');
+    const {entities, statements} = filtered ? overviewMatches() : {entities: DATA.entities, statements: ST};
+    const inS = statements.filter(statement => inR(statement.s));
+    const newE = entities.filter(entity => inR(entity.s));
     const sup={};inS.forEach(s=>sup[s.su]=(sup[s.su]||0)+1);
     const byT={};newE.forEach(e=>byT[e.t]=(byT[e.t]||0)+1);
-    const per={};SESS.forEach(n=>per[n]={c:0,e:0,r:0,n:0});ST.forEach(s=>per[s.s] && per[s.s][s.k]++);DATA.entities.forEach(e=>{if(per[e.s])per[e.s].n++});
+    const per={};SESS.forEach(n=>per[n]={c:0,e:0,r:0,n:0});statements.forEach(s=>per[s.s] && per[s.s][s.k]++);entities.forEach(e=>{if(per[e.s])per[e.s].n++});
     const mx=Math.max(1,...SESS.map(n=>per[n].c+per[n].e+per[n].r)),W=900,H=190,bw=W/(MAXS-MINS+1);
     const col={c:'var(--accent)',e:'var(--t-item)',r:'var(--t-location)'};
     const bars=SESS.map(n=>{let y=H-22,o='';const x=(n-MINS)*bw;for(const k of['c','e','r']){const h=per[n][k]/mx*(H-34);y-=h;o+=`<rect x="${x+1}" y="${y}" width="${bw-2}" height="${h}" fill="${col[k]}" opacity="${inR(n)?1:.25}"/>`}
@@ -242,14 +307,34 @@ async function startExplorer() {
     const evTop=Object.entries(evT).sort((a,b)=>b[1]-a[1]).slice(0,12),mxv=evTop[0]?.[1]||1;
     const bar=(label,v,m,color)=>`<div class="meter-row"><span class="meter-label">${label}</span><progress max="${Math.max(m, 1)}" value="${v}" aria-label="Count" data-color="${color}"></progress><span class="muted align-right">${v}</span></div>`;
     el.innerHTML=`<div class="pad">
-    <div class="tiles"><div class="tile"><b>${inS.length.toLocaleString()}</b><span>statements in range</span></div><div class="tile"><b>${inS.filter(s=>s.k==='e').length}</b><span>events</span></div><div class="tile"><b>${inS.filter(s=>s.k==='r').length}</b><span>relationships</span></div><div class="tile"><b>${newE.length}</b><span>entities introduced</span></div><div class="tile"><b>${st.to-st.from+1}</b><span>sessions selected</span></div></div>
-    <div class="card"><h3>Knowledge recorded per session <span class="legend chart-legend plain-heading"><span><i class="dot" data-color="accent"></i> claims</span><span><i class="dot" data-color="t-item"></i> events</span><span><i class="dot" data-color="t-location"></i> relationships</span></span> <span class="plain-heading">— click a bar to focus that session</span></h3><svg viewBox="0 0 ${W} ${H}" width="100%">${bars}</svg></div>
-    <div class="two">
+    <nav class="overview-categories" aria-label="Campaign categories">${[...OVERVIEW_CATEGORIES].map(([key, label]) =>
+      `<button type="button" class="btn" data-category="${key}" aria-pressed="${overviewCategory === key}">${label}</button>`
+    ).join('')}</nav>
+    ${filtered ? overviewResults(entities, TYPES.includes(overviewCategory) ? [] : [...inS].reverse()) : ''}
+    <div class="card"><h3>${filtered ? 'Matching activity by session' : 'Knowledge recorded per session'} <span class="legend chart-legend plain-heading"><span><i class="dot" data-color="accent"></i> claims</span><span><i class="dot" data-color="t-item"></i> events</span><span><i class="dot" data-color="t-location"></i> relationships</span></span> <span class="plain-heading">— click a bar to focus that session</span></h3><svg viewBox="0 0 ${W} ${H}" width="100%">${bars}</svg></div>
+    ${filtered ? '' : `<div class="two">
      <div class="card"><h3>Most active entities in range</h3>${topE.map(([e,c])=>bar(`<span class="chip no-margin" data-ent="${esc(e.id)}"><i class="dot" data-color="t-${e.t}"></i>${esc(e.n)}</span>`,c,mxe,`t-${e.t}`)).join('')}</div>
      <div class="card"><h3>Event types</h3>${evTop.map(([t,c])=>bar(esc(t.replace(/_/g,' ')),c,mxv,'t-item')).join('')}</div>
      <div class="card"><h3>How well-supported is it?</h3>${SUPPORT.map(k=>bar(`<span class="sup-${k}">${k}</span>`,sup[k]||0,Math.max(...Object.values(sup),1),`s-${k}`)).join('')}<div class="muted support-legend"><b>observed</b> seen/heard directly · <b>reported</b> told by someone · <b>inferred</b> deduced · <b>unresolved/speculative</b> open questions.</div></div>
      <div class="card"><h3>New entities by type</h3>${TYPES.filter(t=>byT[t]).map(t=>bar(t,byT[t],Math.max(...Object.values(byT)),`t-${t}`)).join('')}</div>
-    </div></div>`;
+    </div>`}</div>`;
+    el.querySelector('.overview-categories').addEventListener('click', event => {
+      const category = event.target.closest('button')?.dataset.category;
+      if (!category || category === overviewCategory) return;
+      overviewCategory = category;
+      resultLimits.clear();
+      render();
+      el.querySelector(`[data-category="${category}"]`).focus();
+    });
+    el.querySelectorAll('[data-more-results]').forEach(button => {
+      button.addEventListener('click', () => {
+        const group = button.dataset.moreResults;
+        const limit = resultLimits.get(group) ?? RESULT_PAGE_SIZE;
+        resultLimits.set(group, limit + RESULT_PAGE_SIZE);
+        render(true);
+        el.querySelector(`[data-result-list="${group}"]`).children[limit]?.focus();
+      });
+    });
     el.querySelectorAll('.sb').forEach(r=>r.onclick=()=>{st.from=st.to=+r.dataset.n;shell();rangeChanged()});
   }
 
