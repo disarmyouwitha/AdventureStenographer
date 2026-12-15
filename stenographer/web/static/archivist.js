@@ -247,10 +247,20 @@ function watchArchivist(chat) {
     renderArchivist(update);
     if (!["running", "stopping"].includes(update.messages.at(-1)?.status)) closeArchivistStream();
   };
-  source.onerror = () => {
-    if (archivistStream === source && source.readyState === EventSource.CLOSED) {
-      byId("archivist-status").textContent = "Live connection closed. Reopen the conversation to refresh.";
+  source.onerror = async () => {
+    if (archivistStream !== source || source.readyState !== EventSource.CLOSED) return;
+    try {
+      const latest = await api(`/api/archivist/${encodeURIComponent(chat.id)}`);
+      if (archivistStream !== source) return;
+      renderArchivist(latest);
+      if (!["running", "stopping"].includes(latest.messages.at(-1)?.status)) {
+        closeArchivistStream();
+        return;
+      }
+    } catch (error) {
+      if (archivistStream !== source) return;
     }
+    byId("archivist-status").textContent = "Live updates disconnected. Reopen this conversation to check its progress.";
   };
 }
 

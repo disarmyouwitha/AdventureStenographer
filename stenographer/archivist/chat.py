@@ -5,13 +5,13 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
 from uuid import UUID, uuid4
 
 from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing
-from .research import export_research, research, write_json
+from .corpus import refresh_corpus, write_json
+from .research import ResearchLoginRequired, research
 
 LIVE = {"running", "stopping"}
 ANSWER_LIMIT = 48_000
@@ -84,7 +84,7 @@ class Archivist:
             else:
                 path.parent.mkdir(mode=0o700, exist_ok=True)
                 data = {"id": ident, "title": " ".join(prompt.split())[:80], "thread_id": None, "messages": []}
-            response = {"role": "assistant", "mode": "agentic", "text": "", "status": "running", "activity": []}
+            response = {"role": "assistant", "text": "", "status": "running", "activity": []}
             data["messages"].extend([{"role": "user", "text": prompt, "status": "completed"}, response])
             data["updated_at"] = updated
             self._save(path, data)
@@ -116,18 +116,23 @@ class Archivist:
 
         status, error = "failed", None
         try:
-            with TemporaryDirectory(prefix="research-", dir=self.directory) as directory:
-                workspace = Path(directory)
-                export_research(workspace, self.library, self.campaign, self.analysis)
-                status = asyncio.run(research(workspace, self.codex_home, data["thread_id"], prompt,
-                                              stopped, save_thread, emit, model=self.model))
-                if status not in {"completed", "stopped"}:
-                    error = "Codex could not complete this turn. Check the subscription session and retry."
-                elif status == "completed" and not response["text"]:
-                    status, error = "failed", "Codex finished without returning an answer."
-        except TimeoutError:
-            error = "This turn reached its research time limit."
-        except PermissionError:
+            corpus, version = refresh_corpus(self.directory / "corpus", self.library, self.campaign, self.analysis)
+            if stopped.is_set():
+                return
+            workbench = path.with_suffix(".workbench")
+            workbench.mkdir(mode=0o700, exist_ok=True)
+            if workbench.resolve() != workbench:
+                raise RuntimeError("The research workbench path changed.")
+            with self.lock:
+                response["campaign_version"] = version
+                self._save(path, data)
+            status = asyncio.run(research(workbench, corpus, self.codex_home, data["thread_id"], prompt,
+                                          stopped, save_thread, emit, model=self.model))
+            if status not in {"completed", "stopped"}:
+                status, error = "failed", "Codex could not complete this turn. Try again from the conversation."
+            elif status == "completed" and not response["text"]:
+                status, error = "failed", "Codex finished without returning an answer."
+        except ResearchLoginRequired:
             error = "The Archivist requires a signed-in ChatGPT Codex account."
         except Exception as failure:
             print(f"Archivist research failed ({type(failure).__name__}).", flush=True)

@@ -1,0 +1,112 @@
+"""Refresh the shared Archivist corpus between research turns."""
+
+from hashlib import sha256
+from os import link
+from pathlib import Path
+from shutil import rmtree
+from tempfile import mkdtemp
+import json
+
+from ..investigation.changes import CHANGE_FILE
+from ..web.transcript_text import transcript_text
+
+ARTIFACTS = ("session.md", CHANGE_FILE)
+FORMAT_VERSION = 1
+
+
+def json_text(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False) + "\n"
+
+
+def write_json(path, value):
+    path.write_text(json_text(value), encoding="utf-8")
+
+
+def world_index(world):
+    for item in world["entities"] + world["statements"]:
+        yield json_text(item | {"provenance": world.get("provenance", {}).get(item["id"])})
+
+
+def saved_corpus(pointer):
+    try:
+        directory = pointer.resolve(strict=True)
+        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None, {}
+    return directory, manifest
+
+
+def refresh_corpus(root, library, campaign, analysis):
+    """Publish a complete view using cached files from the previous generation."""
+    root = root.resolve()
+    root.mkdir(mode=0o700, exist_ok=True)
+    pointer = root / "current"
+    previous, old = saved_corpus(pointer)
+    world = campaign.world()
+    sessions = library.sessions(include_transcript_version=True)
+    catalog = [{key: value for key, value in session.items() if key != "transcript_sha256"}
+               for session in sessions]
+    versions = {
+        "campaign.json": world["version"],
+        "world-records.jsonl": world["version"],
+        "sessions.json": sha256(json_text(catalog).encode()).hexdigest(),
+    }
+    for session in sessions:
+        ident = session["id"]
+        versions[f"transcripts/{ident}.txt"] = [session["run_id"], session["transcript_sha256"], session["title"]]
+        if analysis is not None:
+            for name in ARTIFACTS:
+                version = analysis.output_version(session, name)
+                if version is not None:
+                    versions[f"analysis/{ident}-{name}"] = list(version)
+    manifest = {"format": FORMAT_VERSION, "campaign_version": world["version"], "files": versions}
+    if manifest == old and all((previous / name).is_file() for name in versions):
+        return previous, manifest["campaign_version"]
+
+    generation = Path(mkdtemp(prefix="generation-", dir=root))
+    replacement = generation.with_suffix(".link")
+    try:
+        (generation / "transcripts").mkdir()
+        (generation / "analysis").mkdir()
+        unchanged = set()
+        if old.get("format") == FORMAT_VERSION:
+            for name, version in versions.items():
+                if name in old["files"] and old["files"][name] == version and (previous / name).is_file():
+                    link(previous / name, generation / name)
+                    unchanged.add(name)
+
+        if "campaign.json" not in unchanged:
+            write_json(generation / "campaign.json", world)
+        if "world-records.jsonl" not in unchanged:
+            with (generation / "world-records.jsonl").open("w", encoding="utf-8") as index:
+                index.writelines(world_index(world))
+        if "sessions.json" not in unchanged:
+            write_json(generation / "sessions.json", catalog)
+        for session in sessions:
+            ident = session["id"]
+            name = f"transcripts/{ident}.txt"
+            if name not in unchanged:
+                document = library.transcript(ident)
+                if document is None or document["run_id"] != session["run_id"] or document["title"] != session["title"]:
+                    raise RuntimeError("The transcript catalog changed during refresh.")
+                (generation / name).write_bytes(transcript_text(document))
+            for artifact in ARTIFACTS:
+                name = f"analysis/{ident}-{artifact}"
+                if name in versions and name not in unchanged:
+                    data = analysis.output(session, artifact)
+                    version = analysis.output_version(session, artifact)
+                    if data is None or version is None or list(version) != versions[name]:
+                        raise RuntimeError("A session analysis changed during refresh.")
+                    (generation / name).write_bytes(data)
+        write_json(generation / "manifest.json", manifest)
+        replacement.symlink_to(generation.name, target_is_directory=True)
+        replacement.replace(pointer)
+    except BaseException:
+        replacement.unlink(missing_ok=True)
+        rmtree(generation)
+        raise
+    # The Archivist permits one turn at a time. No running turn uses the old generation.
+    for obsolete in root.glob("generation-*"):
+        if obsolete != generation and obsolete.is_dir() and not obsolete.is_symlink():
+            rmtree(obsolete)
+    return generation, manifest["campaign_version"]

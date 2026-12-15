@@ -48,10 +48,11 @@ class Library:
         return {"session_number": number, "session_title": title_override or title, "recorded_on": recorded_on,
                 "title_override": title_override, "catalog_title": title}
 
-    def sessions(self):
+    def sessions(self, *, include_transcript_version=False):
+        transcript_version = ",s.transcript_sha256" if include_transcript_version else ""
         with closing(self.connect()) as db:
             rows = [dict(row) for row in db.execute(
-                """SELECT s.id,s.run_id,s.title,s.imported_at,s.segment_count,t.title AS title_override
+                f"""SELECT s.id,s.run_id,s.title,s.imported_at,s.segment_count,t.title AS title_override{transcript_version}
                    FROM sessions s LEFT JOIN session_titles t ON t.session_id=s.id ORDER BY s.imported_at DESC,s.id"""
             )]
         for row in rows:

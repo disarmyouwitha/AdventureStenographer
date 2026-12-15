@@ -10,27 +10,67 @@ import unittest
 from unittest.mock import patch
 
 from .chat import Archivist, update_response
-from .research import export_research
+from .corpus import refresh_corpus
+from .research import research
 from ..web.library import Missing
 from ..web.server import LocalServer
 
 
 class ArchivistTests(unittest.TestCase):
-    def test_export_only_research_material(self):
-        session = {"id": "session-1", "run_id": "run-1", "title": "Session 1"}
-        transcript = session | {"segments": [{"id": "line-1", "start_ms": 1000, "text": "Sample dialogue"}]}
+    def test_corpus_reuses_exports_and_publishes_only_complete_refreshes(self):
+        session = {"id": "session-1", "run_id": "run-1", "title": "Session 1", "transcript_sha256": "old"}
+        second = session | {"id": "session-2"}
+        sessions = [session, second]
+        reads = []
+        artifact = {"version": ("recap", 1), "data": b"# Recap"}
         snapshot = {"version": "approved", "entities": [{"id": "person"}], "statements": [],
                     "history": [], "provenance": {"person": {"introduced_in_session": 1}}}
-        library = SimpleNamespace(sessions=lambda: [session], transcript=lambda _id: transcript)
+
+        def transcript(ident):
+            reads.append(ident)
+            record = next(row for row in sessions if row["id"] == ident)
+            return record | {"segments": [{"id": "line-1", "start_ms": 1000, "text": record["transcript_sha256"]}]}
+
+        library = SimpleNamespace(sessions=lambda **_: sessions, transcript=transcript)
         campaign = SimpleNamespace(world=lambda: snapshot)
-        analysis = SimpleNamespace(output=lambda _session, name: b"# Reviewed recap" if name == "session.md" else None)
+        analysis = SimpleNamespace(
+            output_version=lambda row, name: artifact["version"] if (row["id"], name) == ("session-1", "session.md") else None,
+            output=lambda _row, _name: artifact["data"],
+        )
         with TemporaryDirectory() as root:
-            workspace = Path(root)
-            self.assertEqual(export_research(workspace, library, campaign, analysis), "approved")
-            self.assertEqual(json.loads((workspace / "campaign.json").read_text()), snapshot)
-            self.assertIn("person", (workspace / "world-records.jsonl").read_text())
-            self.assertIn("[00:00:01.000] [line-1]", (workspace / "transcripts/session-1.txt").read_text())
-            self.assertEqual(list((workspace / "analysis").iterdir())[0].name, "session-1-session.md")
+            directory = Path(root) / "corpus"
+            generation, version = refresh_corpus(directory, library, campaign, analysis)
+            self.assertEqual(version, "approved")
+            self.assertEqual(json.loads((generation / "campaign.json").read_text()), snapshot)
+            self.assertIn("[00:00:01.000] [line-1]", (generation / "transcripts/session-1.txt").read_text())
+            self.assertEqual(reads, ["session-1", "session-2"])
+            self.assertEqual(refresh_corpus(directory, library, campaign, analysis), (generation, version))
+            self.assertEqual(reads, ["session-1", "session-2"])
+            preserved_inode = (generation / "transcripts/session-2.txt").stat().st_ino
+
+            session.update(run_id="run-2", transcript_sha256="new")
+            snapshot["version"] = "approved-again"
+            artifact.update(version=("recap", 2), data=None)
+            with self.assertRaises(RuntimeError):
+                refresh_corpus(directory, library, campaign, analysis)
+            self.assertEqual((directory / "current").resolve(), generation)
+            self.assertIn("old", (generation / "transcripts/session-1.txt").read_text())
+
+            reads.clear()
+            artifact["data"] = b"# Updated recap"
+            current, version = refresh_corpus(directory, library, campaign, analysis)
+            self.assertEqual(version, "approved-again")
+            self.assertEqual(reads, ["session-1"])
+            self.assertIn("new", (current / "transcripts/session-1.txt").read_text())
+            self.assertEqual((current / "transcripts/session-2.txt").stat().st_ino, preserved_inode)
+            self.assertEqual((current / "analysis/session-1-session.md").read_bytes(), b"# Updated recap")
+            self.assertFalse(generation.exists())
+
+            sessions.remove(second)
+            artifact["version"] = None
+            current, _ = refresh_corpus(directory, library, campaign, analysis)
+            self.assertFalse((current / "transcripts/session-2.txt").exists())
+            self.assertFalse((current / "analysis/session-1-session.md").exists())
 
     def test_history_is_private_and_reload_resumes_thread(self):
         with TemporaryDirectory() as root:
@@ -39,10 +79,15 @@ class ArchivistTests(unittest.TestCase):
             started = Event()
             finished = Event()
 
-            async def run(_work, _home, thread, question, stopped, save, emit, **_options):
-                requests.append((thread, question))
+            async def run(workbench, _corpus, _home, thread, question, stopped, save, emit, **_options):
+                requests.append((thread, question, workbench))
+                note = workbench / "notes.json"
                 if thread is None:
+                    self.assertFalse(note.exists())
+                    note.write_text('{"source": "synthetic"}')
                     save("sdk-thread")
+                else:
+                    self.assertEqual(json.loads(note.read_text()), {"source": "synthetic"})
                 emit("item/agentMessage/delta", {"delta": "Answer"})
                 if question == "First question":
                     started.set()
@@ -54,7 +99,8 @@ class ArchivistTests(unittest.TestCase):
             def make_archivist():
                 return Archivist(directory, Path(root) / "codex", None, None, None)
 
-            with patch("stenographer.archivist.chat.export_research"), patch("stenographer.archivist.chat.research", run):
+            with (patch("stenographer.archivist.chat.refresh_corpus", return_value=(Path(root) / "corpus", "v1")),
+                  patch("stenographer.archivist.chat.research", run)):
                 archivist = make_archivist()
                 ident = archivist.send("dm", {"message": "First question"})["id"]
                 self.assertTrue(started.wait(2))
@@ -75,12 +121,19 @@ class ArchivistTests(unittest.TestCase):
                     self.assertEqual(reloaded.list("dm")[0]["id"], ident)
                     self.assertNotIn("thread_id", json.loads(reloaded.get("dm", ident)))
                     finished.clear()
-                    reloaded.send("dm", {"id": ident, "message": "Follow-up", "mode": "instant"})
+                    reloaded.send("dm", {"id": ident, "message": "Follow-up"})
                     self.assertTrue(finished.wait(2))
-                    self.assertEqual(requests, [(None, "First question"), ("sdk-thread", "Follow-up")])
+                    workbench = reloaded._path("dm", ident).with_suffix(".workbench")
+                    self.assertEqual(requests, [(None, "First question", workbench), ("sdk-thread", "Follow-up", workbench)])
                     last_reply = json.loads(reloaded.get("dm", ident))["messages"][-1]
                     self.assertEqual(last_reply["status"], "completed")
-                    self.assertEqual(last_reply["mode"], "agentic")
+                    self.assertEqual(last_reply["campaign_version"], "v1")
+                    finished.clear()
+                    other = reloaded.send("dm", {"message": "Separate conversation"})["id"]
+                    self.assertTrue(finished.wait(2))
+                    self.assertNotEqual(requests[-1][2], workbench)
+                    self.assertEqual(requests[-1][0], None)
+                    self.assertEqual(workbench.stat().st_mode & 0o777, 0o700)
 
     def test_stream_is_read_only_and_requires_operator(self):
         with TemporaryDirectory() as root:
@@ -115,9 +168,122 @@ class ArchivistTests(unittest.TestCase):
                     server.shutdown()
                     thread.join()
 
+    def test_reconnected_stream_receives_current_research_progress(self):
+        with TemporaryDirectory() as root:
+            directory = Path(root)
+            with LocalServer(0, SimpleNamespace(), data_dir=directory) as server:
+                archivist = Archivist(directory / "chats", directory / "codex", None, None, None)
+                server.archivist = archivist
+                ident = "f" * 32
+                path = archivist._path("Local editor", ident)
+                stopped = Event()
+                reply = {"role": "assistant", "status": "running", "text": "", "activity": []}
+                archivist.active = (path, {"id": ident, "messages": [reply]}, stopped)
+                worker = Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+                worker.start()
+
+                def first_snapshot():
+                    with closing(HTTPConnection(*server.server_address, timeout=3)) as connection:
+                        connection.request("GET", f"/api/archivist/{ident}/events")
+                        with connection.getresponse() as response:
+                            self.assertEqual(response.status, 200)
+                            return json.loads(response.readline().removeprefix(b"data: "))["messages"][0]
+
+                try:
+                    self.assertEqual(first_snapshot()["status"], "running")
+                    with archivist.lock:
+                        reply["activity"].append({"kind": "update", "text": "Still checking the evidence"})
+                    self.assertFalse(stopped.is_set())
+                    self.assertEqual(first_snapshot()["activity"][0]["text"], "Still checking the evidence")
+                finally:
+                    with archivist.lock:
+                        reply["status"] = "completed"
+                    server.shutdown()
+                    worker.join()
+
     def test_stream_uses_only_reasoning_summaries(self):
         response = {"text": "", "activity": []}
         update_response(response, "item/reasoning/textDelta", {"delta": "private reasoning"})
         update_response(response, "item/reasoning/summaryTextDelta", {"delta": "Public summary"})
         self.assertEqual(response["summary"], "Public summary")
         self.assertEqual(response["text"], "")
+
+
+class ResearchLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def run_research(self, scenario):
+        stopped = Event()
+        events = []
+        calls = []
+        loop = asyncio.get_running_loop()
+        real_time = loop.time
+        advance = 0
+
+        class Codex:
+            def __init__(self, _config):
+                pass
+
+            async def account(self):
+                return SimpleNamespace(account=SimpleNamespace(root=SimpleNamespace(type="chatgpt")))
+
+            async def thread_resume(self, ident, **options):
+                calls.append(("resume", ident, options["cwd"]))
+                return self
+
+            async def turn(self, _prompt, *, effort, summary):
+                calls.append(("effort", effort))
+                return self
+
+            async def stream(self):
+                nonlocal advance
+                try:
+                    yield SimpleNamespace(method="item/started", payload={})
+                    if scenario == "cancel":
+                        stopped.set()
+                        await asyncio.Event().wait()
+                    if scenario == "failure":
+                        raise ConnectionError("Provider disconnected")
+                    advance = 301
+                    await asyncio.sleep(0)
+                    await asyncio.sleep(0)
+                    yield SimpleNamespace(method="turn/completed", payload={"turn": {"status": "completed"}})
+                finally:
+                    calls.append("stream closed")
+
+            async def interrupt(self):
+                calls.append("interrupt")
+                raise ConnectionError("Provider disconnected")
+
+            async def close(self):
+                calls.append("sdk closed")
+
+        sdk = SimpleNamespace(AsyncCodex=Codex, ApprovalMode=SimpleNamespace(deny_all="never"))
+        types = SimpleNamespace(ReasoningEffort=str, ReasoningSummary=str)
+        with (patch.dict("sys.modules", {"openai_codex": sdk, "openai_codex.types": types}),
+              patch("stenographer.archivist.research.sdk_config"),
+              patch.object(loop, "time", lambda: real_time() + advance),
+              patch.object(loop, "slow_callback_duration", 600),
+              patch("builtins.print")):
+            task = research(Path("/workbench"), Path("/corpus"), Path("/credentials"), "old-thread", "Question",
+                            stopped, lambda _: self.fail("Should resume the thread"), lambda name, _: events.append(name))
+            if scenario == "failure":
+                with self.assertRaises(ConnectionError):
+                    await task
+                status = "failed"
+            else:
+                status = await task
+        self.assertEqual(calls[:2], [("resume", "old-thread", "/workbench"), ("effort", "medium")])
+        self.assertEqual(calls[-2:], ["stream closed", "sdk closed"])
+        return status, events, calls
+
+    async def test_turn_streams_past_the_old_deadline(self):
+        status, events, _ = await self.run_research("long")
+        self.assertEqual(status, "completed")
+        self.assertEqual(events, ["item/started", "turn/completed"])
+
+    async def test_failed_interrupt_still_closes_stream_and_sdk(self):
+        status, _, calls = await self.run_research("cancel")
+        self.assertEqual(status, "stopped")
+        self.assertIn("interrupt", calls)
+
+    async def test_provider_failure_closes_stream_and_sdk(self):
+        await self.run_research("failure")

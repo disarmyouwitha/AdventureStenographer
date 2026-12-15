@@ -93,6 +93,20 @@ class Analysis:
             data = handle.read(MAX_FILE_BYTES + 1)
         return data if len(data) <= MAX_FILE_BYTES else None
 
+    def output_version(self, session, filename):
+        if filename not in FILES:
+            return None
+        try:
+            path = self._output_path(session, filename)
+            if path is None:
+                return None
+            metadata = path.stat()
+        except FileNotFoundError:
+            return None
+        if metadata.st_size <= MAX_FILE_BYTES:
+            return str(path.relative_to(self.root)), metadata.st_ino, metadata.st_mtime_ns, metadata.st_ctime_ns, metadata.st_size
+        return None
+
     def files(self, session):
         return [name for name in FILES if self._output_path(session, name) is not None]
 
