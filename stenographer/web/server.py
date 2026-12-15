@@ -49,12 +49,6 @@ FILES = {
 }
 
 
-STORYBOOK_FILES = {
-    "/api/storybook": "storybook.json",
-    "/api/storybook2": "storybook2.json",
-}
-
-
 OPERATOR_POSTS = {
     "/api/jobs", "/api/jobs/start", "/api/jobs/retry", "/api/jobs/save", "/api/jobs/remove", "/api/analysis",
     "/api/campaign/review/apply",
@@ -222,13 +216,6 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/archivist" or self.path.startswith("/api/archivist/"):
                 if self.operator_required(role):
                     self.archivist_request(actor)
-                return
-            if self.path in STORYBOOK_FILES:
-                try:
-                    story = (self.server.data_dir / STORYBOOK_FILES[self.path]).read_bytes()
-                except FileNotFoundError:
-                    raise Missing("The Storybook is still being written.") from None
-                self.send_data(HTTPStatus.OK, story, "application/json; charset=utf-8")
                 return
             if self.path == "/api/library":
                 self.respond(HTTPStatus.OK, {
