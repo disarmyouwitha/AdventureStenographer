@@ -7,14 +7,13 @@ from pathlib import Path
 from ..web.transcript_text import transcript_text
 
 INSTRUCTIONS = Path(__file__).with_name("AGENTS.md")
-MODES = {"instant": ("low", 45), "agentic": ("medium", 300)}
 
 
 def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def export_research(workspace, library, campaign, analysis, mode):
+def export_research(workspace, library, campaign, analysis):
     world = campaign.world()
     write_json(workspace / "campaign.json", world)
     with (workspace / "world-records.jsonl").open("w", encoding="utf-8") as index:
@@ -23,25 +22,24 @@ def export_research(workspace, library, campaign, analysis, mode):
             index.write(json.dumps(row, ensure_ascii=False) + "\n")
     sessions = library.sessions()
     write_json(workspace / "sessions.json", sessions)
-    if mode == "agentic":
-        transcripts = workspace / "transcripts"
-        transcripts.mkdir()
-        artifacts = workspace / "analysis"
-        artifacts.mkdir()
-        for session in sessions:
-            document = library.transcript(session["id"])
-            if document is None or document["run_id"] != session["run_id"]:
+    transcripts = workspace / "transcripts"
+    transcripts.mkdir()
+    artifacts = workspace / "analysis"
+    artifacts.mkdir()
+    for session in sessions:
+        document = library.transcript(session["id"])
+        if document is None or document["run_id"] != session["run_id"]:
+            continue
+        (transcripts / f"{session['id']}.txt").write_bytes(transcript_text(document))
+        if analysis is None:
+            continue
+        for name in ("session.md", "campaign-changes.json"):
+            try:
+                data = analysis.output(session, name)
+            except (FileNotFoundError, ValueError):
                 continue
-            (transcripts / f"{session['id']}.txt").write_bytes(transcript_text(document))
-            if analysis is None:
-                continue
-            for name in ("session.md", "campaign-changes.json"):
-                try:
-                    data = analysis.output(session, name)
-                except (FileNotFoundError, ValueError):
-                    continue
-                if data is not None:
-                    (artifacts / f"{session['id']}-{name}").write_bytes(data)
+            if data is not None:
+                (artifacts / f"{session['id']}-{name}").write_bytes(data)
     (workspace / "AGENTS.md").write_bytes(INSTRUCTIONS.read_bytes())
     return world["version"]
 
@@ -77,11 +75,10 @@ def event_data(event):
     return payload if isinstance(payload, dict) else {}
 
 
-async def research(workspace, codex_home, thread_id, prompt, mode, stopped, save_thread, emit, *, model=None):
+async def research(workspace, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None):
     from openai_codex import ApprovalMode, AsyncCodex
     from openai_codex.types import ReasoningEffort, ReasoningSummary
 
-    effort, seconds = MODES[mode]
     options = {
         "cwd": str(workspace),
         "approval_mode": ApprovalMode.deny_all,
@@ -89,7 +86,7 @@ async def research(workspace, codex_home, thread_id, prompt, mode, stopped, save
     }
     if model:
         options["model"] = model
-    async with asyncio.timeout(seconds):
+    async with asyncio.timeout(300):
         async with AsyncCodex(sdk_config(workspace, codex_home)) as codex:
             account = (await codex.account()).account
             if account is None or account.root.type != "chatgpt":
@@ -104,7 +101,7 @@ async def research(workspace, codex_home, thread_id, prompt, mode, stopped, save
             if stopped.is_set():
                 return "stopped"
             turn = await thread.turn(
-                prompt, effort=ReasoningEffort(effort), summary=ReasoningSummary("auto"),
+                prompt, effort=ReasoningEffort("medium"), summary=ReasoningSummary("auto"),
             )
 
             async def interrupt():

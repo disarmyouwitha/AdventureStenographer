@@ -217,7 +217,6 @@ dialog::backdrop { background: #20282066; }
 .archivist-question-header .check { margin-inline-start: auto; }
 #archivist-question { min-width: 0; border: 1px solid #adb3a6; border-radius: 6px; padding: 10px; resize: vertical; }
 #archivist-send { margin-inline-start: auto; }
-#archivist-mode-help { font-size: .88rem; }
 @media (max-width: 720px) {
   .archivist-layout { grid-template-columns: minmax(0, 1fr); }
   #archivist-history { max-height: 8rem; overflow-y: auto; }

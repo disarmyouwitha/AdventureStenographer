@@ -20,12 +20,6 @@ archivistTools.addEventListener("change", () => {
   }
 });
 
-byId("archivist-mode").addEventListener("change", event => {
-  byId("archivist-mode-help").textContent = event.target.value === "agentic"
-    ? "Checks original transcripts and session analyses for deeper answers."
-    : "Searches the approved World for a quick answer.";
-});
-
 function closeArchivistStream() {
   archivistStream?.close();
   archivistStream = null;
@@ -240,7 +234,7 @@ byId("archivist-form").addEventListener("submit", async event => {
   archivistSubmitting = true;
   byId("archivist-send").disabled = true;
   try {
-    const chat = await post("/api/archivist", {id: archivistChat, message: input.value, mode: byId("archivist-mode").value});
+    const chat = await post("/api/archivist", {id: archivistChat, message: input.value});
     archivistSubmitting = false;
     if (sequence !== sessionSequence) return;
     input.value = "";

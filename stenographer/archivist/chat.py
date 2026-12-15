@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing
-from .research import MODES, export_research, research, write_json
+from .research import export_research, research, write_json
 
 LIVE = {"running", "stopping"}
 ANSWER_LIMIT = 48_000
@@ -69,11 +69,9 @@ class Archivist:
                     for row in sorted(rows, key=lambda item: item["updated_at"], reverse=True)]
 
     def send(self, actor, request):
-        prompt, mode = request.get("message"), request.get("mode")
+        prompt = request.get("message")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8_000:
             raise PackageError("Enter a question of up to 8,000 characters.")
-        if not isinstance(mode, str) or mode not in MODES:
-            raise PackageError("Choose Instant or Agentic.")
         prompt = prompt.strip()
         ident = request.get("id") or uuid4().hex
         path = self._path(actor, ident)
@@ -86,13 +84,13 @@ class Archivist:
             else:
                 path.parent.mkdir(mode=0o700, exist_ok=True)
                 data = {"id": ident, "title": " ".join(prompt.split())[:80], "thread_id": None, "messages": []}
-            response = {"role": "assistant", "mode": mode, "text": "", "status": "running", "activity": []}
+            response = {"role": "assistant", "mode": "agentic", "text": "", "status": "running", "activity": []}
             data["messages"].extend([{"role": "user", "text": prompt, "status": "completed"}, response])
             data["updated_at"] = updated
             self._save(path, data)
             stopped = Event()
             self.active = (path, data, stopped)
-        Thread(target=self._run, args=(path, data, response, prompt, mode, stopped), daemon=True).start()
+        Thread(target=self._run, args=(path, data, response, prompt, stopped), daemon=True).start()
         return {"id": data["id"]}
 
     def stop(self, actor, ident):
@@ -106,7 +104,7 @@ class Archivist:
                 self._read(path)
         return {"id": ident}
 
-    def _run(self, path, data, response, prompt, mode, stopped):
+    def _run(self, path, data, response, prompt, stopped):
         def save_thread(ident):
             with self.lock:
                 data["thread_id"] = ident
@@ -120,8 +118,8 @@ class Archivist:
         try:
             with TemporaryDirectory(prefix="research-", dir=self.directory) as directory:
                 workspace = Path(directory)
-                export_research(workspace, self.library, self.campaign, self.analysis, mode)
-                status = asyncio.run(research(workspace, self.codex_home, data["thread_id"], prompt, mode,
+                export_research(workspace, self.library, self.campaign, self.analysis)
+                status = asyncio.run(research(workspace, self.codex_home, data["thread_id"], prompt,
                                               stopped, save_thread, emit, model=self.model))
                 if status not in {"completed", "stopped"}:
                     error = "Codex could not complete this turn. Check the subscription session and retry."

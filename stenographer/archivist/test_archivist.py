@@ -24,16 +24,13 @@ class ArchivistTests(unittest.TestCase):
         library = SimpleNamespace(sessions=lambda: [session], transcript=lambda _id: transcript)
         campaign = SimpleNamespace(world=lambda: snapshot)
         analysis = SimpleNamespace(output=lambda _session, name: b"# Reviewed recap" if name == "session.md" else None)
-        for mode in ("instant", "agentic"):
-            with self.subTest(mode=mode), TemporaryDirectory() as root:
-                workspace = Path(root)
-                self.assertEqual(export_research(workspace, library, campaign, analysis, mode), "approved")
-                self.assertEqual(json.loads((workspace / "campaign.json").read_text()), snapshot)
-                self.assertIn("person", (workspace / "world-records.jsonl").read_text())
-                self.assertEqual((workspace / "transcripts").exists(), mode == "agentic")
-                if mode == "agentic":
-                    self.assertIn("[00:00:01.000] [line-1]", (workspace / "transcripts/session-1.txt").read_text())
-                    self.assertEqual(list((workspace / "analysis").iterdir())[0].name, "session-1-session.md")
+        with TemporaryDirectory() as root:
+            workspace = Path(root)
+            self.assertEqual(export_research(workspace, library, campaign, analysis), "approved")
+            self.assertEqual(json.loads((workspace / "campaign.json").read_text()), snapshot)
+            self.assertIn("person", (workspace / "world-records.jsonl").read_text())
+            self.assertIn("[00:00:01.000] [line-1]", (workspace / "transcripts/session-1.txt").read_text())
+            self.assertEqual(list((workspace / "analysis").iterdir())[0].name, "session-1-session.md")
 
     def test_history_is_private_and_reload_resumes_thread(self):
         with TemporaryDirectory() as root:
@@ -42,7 +39,7 @@ class ArchivistTests(unittest.TestCase):
             started = Event()
             finished = Event()
 
-            async def run(_work, _home, thread, question, _mode, stopped, save, emit, **_options):
+            async def run(_work, _home, thread, question, stopped, save, emit, **_options):
                 requests.append((thread, question))
                 if thread is None:
                     save("sdk-thread")
@@ -59,7 +56,7 @@ class ArchivistTests(unittest.TestCase):
 
             with patch("stenographer.archivist.chat.export_research"), patch("stenographer.archivist.chat.research", run):
                 archivist = make_archivist()
-                ident = archivist.send("dm", {"message": "First question", "mode": "agentic"})["id"]
+                ident = archivist.send("dm", {"message": "First question"})["id"]
                 self.assertTrue(started.wait(2))
                 self.assertEqual(json.loads(archivist.get("dm", ident))["messages"][-1]["text"], "Answer")
                 with self.assertRaises(Missing):
@@ -81,7 +78,9 @@ class ArchivistTests(unittest.TestCase):
                     reloaded.send("dm", {"id": ident, "message": "Follow-up", "mode": "instant"})
                     self.assertTrue(finished.wait(2))
                     self.assertEqual(requests, [(None, "First question"), ("sdk-thread", "Follow-up")])
-                    self.assertEqual(json.loads(reloaded.get("dm", ident))["messages"][-1]["status"], "completed")
+                    last_reply = json.loads(reloaded.get("dm", ident))["messages"][-1]
+                    self.assertEqual(last_reply["status"], "completed")
+                    self.assertEqual(last_reply["mode"], "agentic")
 
     def test_stream_is_read_only_and_requires_operator(self):
         with TemporaryDirectory() as root:
