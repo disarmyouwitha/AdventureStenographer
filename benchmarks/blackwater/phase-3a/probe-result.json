@@ -1,0 +1,18 @@
+{
+  "v1_cases_replayed": [
+    "observed confession",
+    "reported contents",
+    "conflicting witnesses",
+    "authoritative narration",
+    "false confession corrected",
+    "forged warrant corrected"
+  ],
+  "observed_assertion_survives": true,
+  "superseded_claims_remain_in_history": true,
+  "cross_session_provenance_preserved": true,
+  "invalid_anchor_rejected": true,
+  "valid_but_non_entailing_control_accepted_by_validator": true,
+  "semantic_control_verdict": "The anchor shows an open gate and proves nothing about who opened it.",
+  "worker_launched": false,
+  "database_connected": false
+}
