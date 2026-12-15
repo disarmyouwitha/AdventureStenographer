@@ -153,7 +153,7 @@ function renderArchivist(chat) {
     }
     for (const [activityIndex, activity] of (message.activity || []).entries()) {
       if (activity.kind === "update") {
-        row.append(empty(activity.text));
+        if (message.status === "running" || message.status === "stopping") row.append(empty(activity.text));
       } else {
         const output = document.createElement("pre");
         output.textContent = activity.command + (activity.output ? "\n\n" + activity.output : "");
