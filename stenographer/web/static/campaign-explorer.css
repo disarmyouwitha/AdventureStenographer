@@ -93,7 +93,6 @@ table{border-collapse:collapse;width:100%}
 
 [hidden]{display:none!important}
 a{color:var(--accent)}
-header nav[aria-label="Site"]{gap:10px}
 #detail{overflow-wrap:anywhere}
 #detail .chip{white-space:normal}
 #detail-close{float:right}

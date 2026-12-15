@@ -29,7 +29,7 @@ async function refreshLibrary() {
   byId("audio-file").accept = ".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac" + (bitrate ? ",.w64" : "");
   state.compressionFormat = bitrate ? `${bitrate} kbps${bitrate === 48 ? " mono" : ""} MP3` : "";
   state.operatorEnabled = data.operator_enabled !== false;
-  for (const control of ["upload-link", "queue-link", "review-link", "attach-label", "attach-file"]) {
+  for (const control of ["upload-link", "queue-link", "attach-label", "attach-file"]) {
     byId(control).hidden = !state.operatorEnabled;
   }
   byId("audio-unavailable-message").textContent = state.operatorEnabled
@@ -1769,8 +1769,6 @@ function renderJobs() {
     || activeStages.includes(job.analysis)).length
     + state.analyses.filter((session) => activeStages.includes(session.analysis)).length;
   byId("queue-count").textContent = active ? String(active) : "";
-  const pendingReviews = [...state.jobs, ...state.analyses].filter((entry) => entry.analysis === "review").length;
-  byId("review-count").textContent = pendingReviews ? String(pendingReviews) : "";
   const records = state.jobs.map((job) => {
     const controls = [];
     if (job.status === "waiting") {
