@@ -102,3 +102,8 @@ lab campaign and pass `--fixtures /opt/stenolab/operator/fixtures/v2-full` befor
 The evaluator picks the matching answer key from the run manifest by default.
 Keep the existing short baseline separately. Writing the new fixture does
 not reset or launch the lab.
+
+If a proposal fails validation, keep its raw output and retry with `run --resume`
+and the original report path, fixture, revision, and gold digest. The harness
+verifies the worker configuration and approved snapshots, retains the rejected
+validation report, and starts at the first unfinished session.
