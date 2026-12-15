@@ -295,7 +295,9 @@ byId("archivist-form").addEventListener("submit", async event => {
   archivistSubmitting = true;
   byId("archivist-send").disabled = true;
   try {
-    const chat = await post("/api/archivist", {id: archivistChat, message: input.value});
+    const chat = await post("/api/archivist", {
+      id: archivistChat, message: input.value, mode: byId("archivist-mode").value,
+    });
     archivistSubmitting = false;
     if (sequence !== sessionSequence) return;
     input.value = "";
