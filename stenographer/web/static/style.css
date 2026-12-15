@@ -205,12 +205,18 @@ dialog::backdrop { background: #20282066; }
 .archivist-message { display: grid; gap: 8px; padding-block: 8px; min-width: 0; overflow-wrap: anywhere; }
 .archivist-message + .archivist-message { border-top: 1px solid var(--line); }
 .archivist-message p { white-space: pre-wrap; line-height: 1.5; }
-.archivist-answer { display: grid; gap: .7em; }
+.archivist-answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7em; }
 .archivist-answer > :is(h3, h4, h5, h6, ul, ol, pre, blockquote, hr) { margin: 0; }
 .archivist-answer :is(ul, ol) { padding-inline-start: 1.5em; }
 .archivist-answer blockquote { border-inline-start: 2px solid var(--line); padding-inline-start: 12px; }
 .archivist-answer blockquote p + p { margin-top: .6em; }
 .archivist-answer hr { border: 0; border-top: 1px solid var(--line); }
+.archivist-table-scroll { overflow-x: auto; }
+.archivist-answer table { width: 100%; border-collapse: collapse; font-size: .95em; }
+.archivist-answer :is(th, td) { padding: .35em .55em; border: 1px solid var(--line); text-align: start; vertical-align: top; }
+.archivist-answer th { background: var(--soft); }
+.archivist-answer [data-align="center"] { text-align: center; }
+.archivist-answer [data-align="right"] { text-align: right; }
 .archivist-message a { color: var(--accent-dark); }
 .archivist-message details { border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: .88rem; }
 .archivist-message pre { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -47,6 +47,60 @@ function archivistInline(target, text) {
   target.append(text.slice(end));
 }
 
+function archivistTableCells(line = "") {
+  const cells = [];
+  const row = line.trim();
+  let cell = "";
+  for (let i = 0; i < row.length; i++) {
+    const character = row[i];
+    if (character === "\\" && (row[i + 1] === "|" || row[i + 1] === "\\")) {
+      cell += row[++i];
+    } else if (character === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += character;
+    }
+  }
+  if (!cells.length) return null;
+  if (row.startsWith("|")) cells.shift();
+  if (!row.endsWith("|") || cell) cells.push(cell.trim());
+  return cells;
+}
+
+function archivistTable(lines, start) {
+  const rules = archivistTableCells(lines[start + 1]);
+  if (!rules?.length || !rules.every(rule => /^:?-+:?$/.test(rule))) return null;
+  const labels = archivistTableCells(lines[start]);
+  if (labels?.length !== rules.length) return null;
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "archivist-table-scroll";
+  const table = document.createElement("table");
+  const header = table.createTHead().insertRow();
+  const body = table.createTBody();
+  function addRow(row, cells, isHeader = false) {
+    rules.forEach((rule, column) => {
+      const cell = document.createElement(isHeader ? "th" : "td");
+      if (isHeader) cell.scope = "col";
+      if (rule.endsWith(":")) cell.dataset.align = rule.startsWith(":") ? "center" : "right";
+      archivistInline(cell, cells[column] ?? "");
+      row.append(cell);
+    });
+  }
+  addRow(header, labels, true);
+  let next = start + 2;
+  for (; next < lines.length; next++) {
+    const line = lines[next];
+    if (/^\s*(?:[>#]|```|[-+*]\s|\d+[.)]\s)/.test(line)) break;
+    const cells = archivistTableCells(line);
+    if (!cells) break;
+    addRow(body.insertRow(), cells);
+  }
+  wrapper.append(table);
+  return {wrapper, next};
+}
+
 function archivistMarkdown(target, text, allowQuotes = true) {
   const heading = /^(#{1,6})[ \t]+(.+)$/;
   const bullet = /^\s*(?:([-+*])|(\d+)[.)])[ \t]+(.+)$/;
@@ -107,7 +161,14 @@ function archivistMarkdown(target, text, allowQuotes = true) {
       }
       target.append(list);
     } else {
-      paragraph.push(line);
+      const table = line.includes("|") ? archivistTable(lines, i - 1) : null;
+      if (table) {
+        flush();
+        target.append(table.wrapper);
+        i = table.next;
+      } else {
+        paragraph.push(line);
+      }
     }
   }
   flush();
