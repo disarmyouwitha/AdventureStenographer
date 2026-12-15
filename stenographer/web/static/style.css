@@ -226,3 +226,5 @@ dialog::backdrop { background: #20282066; }
   .archivist-layout { grid-template-columns: minmax(0, 1fr); }
   #archivist-history { max-height: 8rem; overflow-y: auto; }
 }
+
+.lab-banner { position: sticky; top: 0; z-index: 20; padding: 8px 16px; color: #713b0d; background: #ffefce; font-weight: 700; }

@@ -1,6 +1,7 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
+byId("lab-banner").hidden = location.hostname !== "stenolab.ranna.ink";
 const state = { sessions: [], jobs: [], analyses: [], transcript: null, page: 120, view: null };
 let sessionSequence = 0;
 

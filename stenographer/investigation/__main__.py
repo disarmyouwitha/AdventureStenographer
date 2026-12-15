@@ -42,8 +42,8 @@ def save_status(path, document):
     sync_directory(path.parent)
 
 
-def fetch(token, route, body):
-    request = Request(f"{API}/{route}", data=json.dumps(body).encode(),
+def fetch(token, route, body, *, api=API):
+    request = Request(f"{api}/{route}", data=json.dumps(body).encode(),
                       headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     with urlopen(request, timeout=45) as response:
         payload = response.read(MAX_SOURCE_BYTES + 1)
@@ -180,7 +180,7 @@ def verify_output(folder, source, session, memory):
                    reserved_ids={op["id"] for op in memory.get("history", [])})
 
 
-def process(root, item, bundle, model, run=None, *, memory=None):
+def process(root, item, bundle, model, run=None, *, memory=None, retain_proposal=False):
     session_id, run_id = (str(UUID(item[key])) for key in ("id", "run_id"))
     destination = root / session_id / run_id
     destination.mkdir(parents=True, exist_ok=True)
@@ -232,6 +232,10 @@ def process(root, item, bundle, model, run=None, *, memory=None):
                 raise ValueError("Investigation modified its inputs.")
             if (work / "output").is_symlink():
                 raise ValueError("Invalid investigation output directory.")
+            if retain_proposal:
+                raw = work / "output" / CHANGE_FILE
+                if raw.is_file() and not raw.is_symlink() and raw.stat().st_size <= MAX_FILE_BYTES:
+                    shutil.copyfile(raw, destination / f"raw-proposal-{attempts}.json")
             verify_output(work / "output", bundle["canonical"], item, memory)
             change_file = work / "output" / CHANGE_FILE
             proposal = json.loads(change_file.read_text(encoding="utf-8"))
@@ -250,6 +254,8 @@ def process(root, item, bundle, model, run=None, *, memory=None):
         failed = {"status": "failed", "attempts": attempts, "at": now().isoformat()}
         if isinstance(error, CodexRunError):
             failed["failure"] = error.reason
+        elif retain_proposal and isinstance(error, ValueError):
+            failed["validation_error"] = str(error)
         save_status(state_file, failed)
         raise
     save_status(state_file, {"status": "completed", "attempts": attempts, "at": now().isoformat(),
@@ -279,6 +285,7 @@ def main():
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--token-file", type=Path, required=True)
     parser.add_argument("--model")
+    parser.add_argument("--stenolab", action="store_true", help="Use the dedicated manual-only StenoLab queue.")
     args = parser.parse_args()
     if args.token_file.stat().st_mode & 0o077:
         parser.error("Keep the investigation token file private.")
@@ -288,6 +295,9 @@ def main():
     os.umask(0o077)
     root = args.state_dir.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    if args.stenolab and root != Path("/var/lib/stenolab/analysis"):
+        parser.error("StenoLab requires its dedicated analysis state directory.")
+    api = "http://127.0.0.1:8766/api/investigation-worker" if args.stenolab else API
     analysis = Analysis(root)
     with (root / "worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -300,21 +310,23 @@ def main():
                 sleep(5)
                 continue
             try:
-                for item in fetch(token, "sessions", {})["sessions"]:
+                for item in fetch(token, "sessions", {}, api=api)["sessions"]:
                     folder = analysis.directory(item)
                     result = folder / "review-result"
                     if (folder / "review-staged").is_file():
                         continue
-                    if not result.is_dir() and not eligible(root, item, since):
-                        continue
+                    if not result.is_dir():
+                        requested = (folder / "requested").is_file()
+                        if not (requested if args.stenolab else eligible(root, item, since)):
+                            continue
                     try:
                         if not result.is_dir():
                             if shutil.disk_usage(root).free < 2 * 1024**3 + MAX_SOURCE_BYTES + MAX_FILE_BYTES:
                                 break
-                            bundle = fetch(token, "source", item | {"with_memory": True})
-                            process(root, item, bundle, args.model, memory=bundle["memory"])
+                            bundle = fetch(token, "source", item | {"with_memory": True}, api=api)
+                            process(root, item, bundle, args.model, memory=bundle["memory"], retain_proposal=args.stenolab)
                         proposal = json.loads((result / "output" / CHANGE_FILE).read_text(encoding="utf-8"))
-                        fetch(token, "stage", item | {"proposal": proposal})
+                        fetch(token, "stage", item | {"proposal": proposal}, api=api)
                         (folder / "review-staged").touch(mode=0o600)
                     except HTTPError as error:
                         if error.code != 409:
