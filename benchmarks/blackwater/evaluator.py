@@ -283,8 +283,12 @@ def evaluate(run, gold, adjudications=None):
 def report(result):
     method = ("Replayable scores with separately recorded adjudications by a reviewer outside the extraction thread."
               if result["independent_adjudication"] else "Automatic scores from the initial semantic rules.")
+    fixture_note = {
+        "v1-short": "This fixture uses short synthetic sessions and simulated timestamps.",
+        "v2-full": "This fixture uses full-length synthetic sessions and simulated timestamps.",
+    }.get(result["fixture"], "This fixture uses synthetic sessions.")
     lines = ["# Blackwater baseline", "", method,
-             "This fixture uses short sessions and simulated timestamps. Unjudged extras are excluded from precision.",
+             f"{fixture_note} Unjudged extras are excluded from precision.",
              "Ambiguous matches are excluded from adjudicated recall and included in the required-fact coverage denominator.", "",
              "| Session | Scope | Correct | Incorrect | Missing | Ambiguous | Unsupported | Precision | Recall | Required coverage |",
              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
