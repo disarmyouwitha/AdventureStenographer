@@ -31,8 +31,8 @@ async function refreshLibrary() {
   }
   state.identity = data.identity;
   byId("workspace-account").hidden = !data.sign_out_enabled;
-  byId("workspace-identity").textContent = data.identity || "";
-  byId("dm-sanctum").hidden = !data.dm_sanctum;
+  byId("workspace-identity").textContent = data.sanctum_admin ? "DM Sanctum" : data.identity || "";
+  byId("dm-sanctum").hidden = !data.dm_sanctum || data.sanctum_admin;
   byId("sanctum-access").hidden = !data.sanctum_admin;
   byId("sign-out").hidden = !data.sign_out_enabled;
   state.sessions = data.sessions;
