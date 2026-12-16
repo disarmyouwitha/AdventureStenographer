@@ -202,6 +202,13 @@ main:has(> #explorer-view:not([hidden])) > .menu-toggle { align-self: flex-start
 }
 #explorer-view .atlas-sheet { position: relative; width: 100%; }
 #explorer-view .atlas-sheet img { display: block; width: 100%; height: auto; user-select: none; }
+#explorer-view .atlas-sheet:is([data-rotation="-90"], [data-rotation="90"]) img {
+  position: absolute; left: 50%; top: 50%; width: auto; height: 100%; max-width: none;
+  transform: translate(-50%, -50%) rotate(var(--atlas-rotation));
+}
+#explorer-view .atlas-sheet[data-rotation="-90"] { --atlas-rotation: -90deg; }
+#explorer-view .atlas-sheet[data-rotation="90"] { --atlas-rotation: 90deg; }
+#explorer-view .atlas-sheet[data-rotation="180"] img { transform: rotate(180deg); }
 #explorer-view .atlas-pin {
   position: absolute; transform: translate(-50%, -50%); appearance: none; min-width: 30px; min-height: 30px;
   border: 2px solid white; border-radius: 999px; padding: 0 6px; color: white; background: #294638;

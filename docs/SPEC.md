@@ -71,6 +71,9 @@ Store originals outside the repository under the app's data directory in
 has an `id`, `title`, and `pins` array, and references a JPEG named
 `<id>.jpg` in the same directory. An optional `parent` or `related` list refers
 to other map IDs. List order controls the map picker and initial sheet.
+When the printed compass confirms an offset, an optional `rotation` of
+`-90`, `90`, or `180` turns the displayed sheet and its pins together.
+Pin coordinates still refer to the original JPEG.
 
 Pins have a `title` and fractional image coordinates `x` and `y`, measured from
 the top-left corner. A pin can link to a child map using `map` or an existing

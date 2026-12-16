@@ -628,10 +628,22 @@ async function startExplorer(root, catalog, signal) {
     if (location) location.onclick = () => select(map.entity);
     const viewport = el.querySelector('.atlas-viewport');
     const sheet = el.querySelector('.atlas-sheet');
+    const image = sheet.querySelector('img');
+    const rotation = [-90, 90, 180].includes(map.rotation) ? map.rotation : 0;
+    if (rotation) sheet.dataset.rotation = rotation;
+    if (Math.abs(rotation) === 90) {
+      const fitRotatedImage = () => {
+        if (image.naturalWidth) sheet.style.aspectRatio = `${image.naturalHeight} / ${image.naturalWidth}`;
+      };
+      image.addEventListener('load', fitRotatedImage, {once: true});
+      fitRotatedImage();
+    }
     for (const marker of sheet.querySelectorAll('[data-map-pin]')) {
       const {x, y} = map.pins[Number(marker.dataset.mapPin)];
-      marker.style.left = `${x * 100}%`;
-      marker.style.top = `${y * 100}%`;
+      const coordinates = {0: [x, y], '-90': [y, 1 - x], 90: [1 - y, x], 180: [1 - x, 1 - y]};
+      const [left, top] = coordinates[rotation];
+      marker.style.left = `${left * 100}%`;
+      marker.style.top = `${top * 100}%`;
     }
     el.querySelectorAll('[data-map-pin]').forEach(button => {
       button.onclick = () => {
