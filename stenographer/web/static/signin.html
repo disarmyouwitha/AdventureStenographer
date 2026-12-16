@@ -15,7 +15,11 @@
       <label for="username">Username</label>
       <input id="username" name="username" type="text" autocomplete="username" maxlength="64" required>
       <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div id="password-confirmation-field" hidden>
+        <label for="password-confirmation">Confirm password</label>
+        <input id="password-confirmation" name="confirmation" type="password" autocomplete="new-password" disabled>
+      </div>
       <p id="signin-error" class="notice error" role="alert" hidden></p>
       <button class="primary" type="submit">Sign in</button>
     </form>

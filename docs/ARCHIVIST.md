@@ -83,9 +83,9 @@ release pointer, credential file and service drop-in for rollback.
 
 ### Invited accounts and roles
 
-Under Admin's **Manage access**, select DM or Player and create a link.
-The link expires in 24 hours and can be redeemed once. The recipient chooses
-their own username and password. The link token is passed in the browser
+Under Admin's **Manage access**, create a Player invitation. The link expires
+in 24 hours and can be redeemed once. The recipient chooses a username and
+enters the same password twice. There is no minimum length or complexity rule. The link token is passed in the browser
 fragment and submitted to the existing rate-limited sign-in endpoint. A
 private JSON store under the media data directory records hashed invite
 tokens, salted password hashes, and invited account roles. Back up
@@ -94,9 +94,12 @@ data.
 
 Invited accounts keep their own website identities. All DM accounts share
 the Admin Archivist workspace, and all Player accounts share the Player
-workspace. DM invitations therefore grant access to the existing Admin
-conversations. The original Admin account can change an invited account's
-role, which revokes that account's active website sessions. Approved World
-records and transcripts remain shared. Every DM or Player account uses the
+workspace. An operator can promote an invited account to DM from the server.
+Stop the web service before changing roles. As the service user, from the
+application release directory, run
+`python -m stenographer.web.sanctum --data-dir <media-data-dir> <username> dm`
+(or use `player` to demote), then start the web service. The command revokes
+that account's active website sessions. Approved World records and transcripts
+remain shared. Every DM or Player account uses the
 subscription sign-in of its Archivist workspace. Individual invitees do not
 need Codex accounts or sign-in steps.

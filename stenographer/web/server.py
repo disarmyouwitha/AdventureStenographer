@@ -174,21 +174,23 @@ class Handler(BaseHTTPRequestHandler):
         length = self.content_length(4096)
         accounts = self.server.accounts
         data = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True,
-                        max_num_fields=3 if accounts else 2)
+                        max_num_fields=4 if accounts else 2)
         user, = data.get("username", [""])
         password, = data.get("password", [""])
         if accounts:
             user = user.casefold()
         invite, = data.get("invite", [None])
         if invite is not None and accounts is not None:
-            accounts.join(invite, user, password)
+            confirmation, = data.get("confirmation", [None])
+            accounts.join(invite, user, password, confirmation)
         else:
-            safe_input = (valid_username(user) and 1 <= len(password.encode("utf-8")) <= 256
-                          and not any(ch in password for ch in "\0\r\n"))
-            if safe_input and accounts and user not in BUILTINS:
-                verified = accounts.verify(user, password)
+            safe_input = valid_username(user) and bool(password)
+            if accounts and user not in BUILTINS:
+                verified = safe_input and accounts.verify(user, password)
             else:
-                verified = safe_input and signin.verify(user, password) and self.server.membership.role(user)
+                verified = (safe_input and len(password.encode("utf-8")) <= 256
+                            and not any(ch in password for ch in "\0\r\n")
+                            and signin.verify(user, password) and self.server.membership.role(user))
             if not verified:
                 self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Check your username and password and try again."})
                 return
@@ -350,21 +352,15 @@ class Handler(BaseHTTPRequestHandler):
     def sanctum_admin(self, actor):
         if actor == "admin":
             return True
-        self.respond(HTTPStatus.FORBIDDEN, {"error": "Only Admin can manage invitations and roles."})
+        self.respond(HTTPStatus.FORBIDDEN, {"error": "Only Admin can manage invitations."})
         return False
 
     def sanctum_request(self, actor):
         if not self.sanctum_admin(actor):
             return
-        accounts = self.server.accounts
-        data = self.read_object(4096)
-        if self.path == "/api/sanctum/invite":
-            self.respond(HTTPStatus.CREATED, {"path": f"/join#invite={accounts.invite(data.get('role'))}"})
-        else:
-            actor = data.get("username")
-            accounts.set_role(actor, data.get("role"))
-            self.server.signin.revoke_actor(actor)
-            self.respond(HTTPStatus.OK, {"updated": True})
+        self.read_object(4096)
+        invite = self.server.accounts.invite()
+        self.respond(HTTPStatus.CREATED, {"path": f"/join#invite={invite}"})
 
     def archivist_request(self, actor):
         archivist = self.server.archivist
@@ -679,7 +675,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.operator_required(role):
                     self.archivist_request(actor)
                 return
-            if self.server.accounts and self.path in {"/api/sanctum/invite", "/api/sanctum/role"}:
+            if self.server.accounts and self.path == "/api/sanctum/invite":
                 self.sanctum_request(actor)
                 return
             if (self.path in OPERATOR_POSTS or self.path.startswith("/api/sessions/") and self.path.endswith("/audio")):

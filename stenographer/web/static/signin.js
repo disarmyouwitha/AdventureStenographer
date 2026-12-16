@@ -4,13 +4,16 @@ const form = document.getElementById("signin-form");
 const errorMessage = document.getElementById("signin-error");
 const submit = form.querySelector("button");
 const joining = location.pathname === "/join";
+const password = document.getElementById("password");
+const confirmation = document.getElementById("password-confirmation");
 if (joining) {
   document.querySelector("h1").textContent = "Create your account";
   document.title = "Join · Adventure Stenographer";
   submit.textContent = "Create account";
-  const password = document.getElementById("password");
   password.autocomplete = "new-password";
-  password.minLength = 12;
+  confirmation.disabled = false;
+  confirmation.required = true;
+  document.getElementById("password-confirmation-field").hidden = false;
   const invitation = document.createElement("input");
   invitation.type = "hidden";
   invitation.name = "invite";
@@ -27,6 +30,7 @@ form.addEventListener("submit", async event => {
   submit.disabled = true;
   errorMessage.hidden = true;
   try {
+    if (joining && password.value !== confirmation.value) throw new Error("Passwords do not match.");
     const reply = await fetch(form.action, {
       method: "POST",
       body: new URLSearchParams(new FormData(form)),

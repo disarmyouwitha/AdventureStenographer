@@ -101,28 +101,9 @@ const inviteUrl = byId("sanctum-invite-url");
 async function loadSanctumAccounts() {
   const {accounts} = await api("/api/sanctum/accounts");
   byId("sanctum-accounts").replaceChildren(...accounts.map(account => {
-    const row = document.createElement("label");
+    const row = document.createElement("div");
     row.className = "sanctum-role-row";
-    row.textContent = account.username;
-    const select = document.createElement("select");
-    select.append(new Option("Player", "player"), new Option("DM", "dm"));
-    select.value = account.role;
-    select.addEventListener("change", async () => {
-      select.disabled = true;
-      accessStatus.textContent = "";
-      try {
-        const role = select.value;
-        await post("/api/sanctum/role", {username: account.username, role});
-        account.role = role;
-        accessStatus.textContent = "Role updated. The account will need to sign in again.";
-      } catch (error) {
-        select.value = account.role;
-        accessStatus.textContent = error.message;
-      } finally {
-        select.disabled = false;
-      }
-    });
-    row.append(select);
+    row.textContent = `${account.username} · ${account.role === "dm" ? "DM" : "Player"}`;
     return row;
   }));
 }
@@ -137,7 +118,7 @@ byId("sanctum-invite").addEventListener("submit", async event => {
   accessStatus.textContent = "";
   inviteResult.hidden = true;
   try {
-    const {path} = await post("/api/sanctum/invite", {role: byId("sanctum-role").value});
+    const {path} = await post("/api/sanctum/invite", {});
     inviteUrl.value = new URL(path, location.origin).href;
     inviteResult.hidden = false;
   } catch (error) {
