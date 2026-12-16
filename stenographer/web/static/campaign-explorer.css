@@ -187,3 +187,26 @@ main:has(> #explorer-view:not([hidden])) > .menu-toggle { align-self: flex-start
   #explorer-view #detail.open{display:block;position:fixed;inset:auto 0 0;max-height:65dvh;z-index:10;border-top:1px solid var(--line);box-shadow:0 -6px 28px #0003}
   #explorer-view .sess>h2{position:static}
 }
+
+#explorer-view .atlas { display: grid; gap: 10px; }
+#explorer-view .atlas h2, #explorer-view .atlas p { margin: 0; }
+#explorer-view .atlas-toolbar, #explorer-view .atlas-legend, #explorer-view .atlas-dossier-links {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+#explorer-view .atlas-toolbar select { min-width: 0; max-width: 100%; }
+#explorer-view .atlas-zoom { display: flex; flex-wrap: nowrap; gap: 4px; }
+#explorer-view .atlas-zoom .btn { min-width: 38px; min-height: 34px; }
+#explorer-view .atlas-viewport {
+  overflow: auto; max-height: 66dvh; border-radius: 8px; border: 1px solid var(--line);
+  touch-action: pan-x pan-y; overscroll-behavior: contain; background: var(--panel);
+}
+#explorer-view .atlas-sheet { position: relative; width: 100%; }
+#explorer-view .atlas-sheet img { display: block; width: 100%; height: auto; user-select: none; }
+#explorer-view .atlas-pin {
+  position: absolute; transform: translate(-50%, -50%); appearance: none; min-width: 30px; min-height: 30px;
+  border: 2px solid white; border-radius: 999px; padding: 0 6px; color: white; background: #294638;
+  box-shadow: 0 1px 4px #0007; font-weight: 700;
+}
+#explorer-view .atlas-pin:is(:focus-visible, :hover, [data-highlight]) { background: #1b5c45; z-index: 1; }
+#explorer-view .atlas-legend .btn { min-height: 32px; text-align: start; }
+#explorer-view .atlas-dossier-links { margin-top: 12px; }

@@ -285,6 +285,22 @@ class Handler(BaseHTTPRequestHandler):
                 if self.operator_required(role):
                     self.respond(HTTPStatus.OK, {"reviews": self.server.campaign.pending()})
                 return
+            if self.path == "/api/campaign/maps":
+                atlas = self.server.data_dir / "campaign-maps" / "atlas.json"
+                if not atlas.is_file():
+                    self.respond(HTTPStatus.OK, {"maps": []})
+                else:
+                    self.send_data(HTTPStatus.OK, atlas.read_bytes(), "application/json; charset=utf-8")
+                return
+            if self.path.startswith("/api/campaign/maps/"):
+                image = self.path.removeprefix("/api/campaign/maps/")
+                if not re.fullmatch(r"[a-z0-9-]{1,80}\.jpg", image):
+                    raise Missing("Map image not found.")
+                path = self.server.data_dir / "campaign-maps" / image
+                if not path.is_file() or path.is_symlink():
+                    raise Missing("Map image not found.")
+                self.send_data(HTTPStatus.OK, path.read_bytes(), "image/jpeg")
+                return
             if urlsplit(self.path).path == "/api/campaign/world":
                 filters = parse_qs(urlsplit(self.path).query)
                 preview = filters.get("preview", [""])[0]

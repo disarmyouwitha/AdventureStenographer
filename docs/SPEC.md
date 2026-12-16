@@ -62,3 +62,20 @@ Ranna uses its own HTTPS host and Nginx configuration, MySQL schema, media direc
 `sites_api` serves other Ranna sites through FastAPI and Gunicorn. Keep Adventure Stenographer behind its own Nginx upstream while building the next layer. A future integration can start with navigation or a narrow API.
 
 Stenographer currently uses a standalone Python HTTP server, in-memory sign-in sessions, and a background audio-preparation loop. A shared-process move would need an ASGI port or adapter, shared login sessions across Gunicorn workers, a single owner for preparation jobs, and verification of streamed uploads and audio range requests. Serving under a path prefix would also require changes to routes and cookie scoping. Keep the investigation worker a separate service with its own filesystem and resource limits.
+
+### Campaign maps
+
+Campaign Explorer can display DM map images from the authenticated library.
+Store originals outside the repository under the app's data directory in
+`campaign-maps/`. The `atlas.json` manifest contains a `maps` array. Each entry
+has an `id`, `title`, and `pins` array, and references a JPEG named
+`<id>.jpg` in the same directory. An optional `parent` or `related` list refers
+to other map IDs. List order controls the map picker and initial sheet.
+
+Pins have a `title` and fractional image coordinates `x` and `y`, measured from
+the top-left corner. A pin can link to a child map using `map` or an existing
+campaign location using `entity`. A sheet can also link to its location
+using `entity`. Pins without links can show an optional description in
+`note`. Atlas entries can include a `note` for a map variant or the moment
+it depicts. Atlas metadata is independent of the approved World and affects
+neither extraction nor the Archivist corpus.

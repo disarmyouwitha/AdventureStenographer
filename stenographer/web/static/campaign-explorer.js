@@ -87,12 +87,18 @@ async function startExplorer(root, catalog, signal) {
   $('#detail').classList.remove('open');
   $('#q').value = '';
 
-  const world = await readJson('/api/campaign/world', signal);
+  const [world, atlas] = await Promise.all([
+    readJson('/api/campaign/world', signal),
+    readJson('/api/campaign/maps', signal).catch(() => ({maps: []})),
+  ]);
+  const maps = new Map((Array.isArray(atlas.maps) ? atlas.maps : [])
+    .filter(map => map && /^[a-z0-9-]{1,80}$/.test(map.id) && Array.isArray(map.pins))
+    .map(map => [map.id, map]));
   if (signal.aborted) return;
   const DATA = campaignRecords(world);
   const sessions = new Map(catalog.map(session => [session.id, session]));
   const sources = new Map();
-  if (!DATA.entities.length && !DATA.statements.length) {
+  if (!DATA.entities.length && !DATA.statements.length && !maps.size) {
     status.textContent = 'Approved campaign records will appear here after review.';
     return;
   }
@@ -108,14 +114,14 @@ async function startExplorer(root, catalog, signal) {
   const HISTORY = DATA.statements.sort((a, b) => a.s - b.s);
   const ST = HISTORY.filter(statement => !statement.sd);
   const SESS=[...new Set(HISTORY.map(s=>s.s).concat(DATA.entities.map(e=>e.s)).filter(Boolean))].sort((a,b)=>a-b);
-  const MAXS=SESS[SESS.length-1],MINS=SESS[0];
+  const MAXS=SESS.at(-1) ?? 1,MINS=SESS[0] ?? 1;
   const ids=s=>{const r=[];if(s.a)r.push(s.a);if(s.b)r.push(s.b);if(s.pt)s.pt.forEach(p=>r.push(p[0]));return r};
   const BYENT=new Map();
   HISTORY.forEach(s=>new Set(ids(s)).forEach(i=>{(BYENT.get(i)||BYENT.set(i,[]).get(i)).push(s)}));
   const nm=id=>ENT.get(id)?.n??id.replace(/^(character|location|item|creature|faction|other|player)-/,'').replace(/-/g,' ');
   const STBY=new Map(HISTORY.map(s=>[s.i,s]));
 
-  const st={tab:'overview',from:MINS,to:MAXS,q:'',sel:null,focusS:null,types:new Set(TYPES),evType:'',support:new Set(SUPPORT)};
+  const st={tab:SESS.length ? 'overview' : 'maps',map:maps.keys().next().value,mapPin:null,mapFocus:null,from:MINS,to:MAXS,q:'',sel:null,focusS:null,types:new Set(TYPES),evType:'',support:new Set(SUPPORT)};
   let act=new Map(); // entity activity in range
   const inR=s=>s>=st.from&&s<=st.to;
   function recompute(){act=new Map();ST.forEach(s=>{if(!inR(s.s))return;ids(s).forEach(i=>act.set(i,(act.get(i)||0)+1))})}
@@ -148,12 +154,14 @@ async function startExplorer(root, catalog, signal) {
   const kind=s=>s.k==='e'?'event':s.k==='r'?'relationship':'claim';
 
   /* ================= shell ================= */
-  const TABS=[['overview','Overview'],['timeline','Timeline'],['presence','Presence'],['graph','Relationship graph'],['entities','Entities'],['events','Events'],['places','Places'],['items','Item tracker'],['claims','Claims & mysteries']];
+  const TABS=[['overview','Overview'],['timeline','Timeline'],['presence','Presence'],['graph','Relationship graph'],['entities','Entities'],['events','Events'],['places','Places'],...(maps.size ? [['maps','Maps']] : []),['items','Item tracker'],['claims','Claims & mysteries']];
   function shell(){
     $('#tabs').innerHTML=TABS.map(([k,l])=>`<button data-k="${k}" aria-pressed="${st.tab===k}" class="${st.tab===k?'on':''}">${l}</button>`).join('');
+    $('#q').hidden=st.tab==='maps';
+    $('.range').hidden=st.tab==='maps';
     $('#rf').textContent=st.from;$('#rt').textContent=st.to;$('#from').value=st.from;$('#to').value=st.to;
   }
-  $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){st.tab=b.dataset.k;shell();render()}};
+  $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b){if(b.dataset.k==='maps')stopPlay();st.tab=b.dataset.k;shell();render()}};
   for(const id of['from','to']){const el=$('#'+id);el.min=MINS;el.max=MAXS;
     el.oninput=()=>{st.from=+$('#from').value;st.to=+$('#to').value;if(st.from>st.to){if(id==='from')st.to=st.from;else st.from=st.to}shell();rangeChanged()}}
   $('#all').onclick=()=>{stopPlay();st.from=MINS;st.to=MAXS;shell();rangeChanged()};
@@ -170,11 +178,12 @@ async function startExplorer(root, catalog, signal) {
     rt = setTimeout(render, 120);
   };
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && st.sel) {
+    if (event.key === 'Escape' && (st.sel || st.mapPin)) {
       st.sel = null;
+      st.mapPin = null;
       detail();
     }
-    if (event.key === '/' && !document.activeElement.matches('input, textarea, select, [contenteditable]')) {
+    if (event.key === '/' && st.tab !== 'maps' && !document.activeElement.matches('input, textarea, select, [contenteditable]')) {
       event.preventDefault();
       $('#q').focus();
     }
@@ -186,7 +195,7 @@ async function startExplorer(root, catalog, signal) {
   root.addEventListener('mouseleave', () => { tip.style.display = 'none'; }, {signal});
 
 
-  function select(id,focusS=null){st.sel={k:'e',id};st.focusS=focusS;detail();
+  function select(id,focusS=null){st.mapPin=null;st.sel={k:'e',id};st.focusS=focusS;detail();
     if(st.tab==='graph'){if(!GS||!GS.has(id))render()} // selection on a visible node just restyles; no relayout
     else if(st.tab==='entities')render(true)}
   function selectSt(id){if(!STBY.has(id))return;st.sel={k:'s',id};detail();root.querySelectorAll('.ev.sel,.row.sel').forEach(x=>x.classList.remove('sel'));root.querySelectorAll(`[data-st="${CSS.escape(id)}"]`).forEach(x=>x.classList.add('sel'))}
@@ -195,7 +204,7 @@ async function startExplorer(root, catalog, signal) {
     stopGraph();
     const el=$('#stage'),sc=el.scrollTop;
     el.innerHTML='';el.onclick=null;
-    ({overview:vOverview,timeline:vTimeline,presence:vPresence,graph:vGraph,entities:vEntities,events:vEvents,places:vPlaces,items:vItems,claims:vClaims})[st.tab](el);
+    ({overview:vOverview,timeline:vTimeline,presence:vPresence,graph:vGraph,entities:vEntities,events:vEvents,places:vPlaces,maps:vMaps,items:vItems,claims:vClaims})[st.tab](el);
     if(keepScroll)el.scrollTop=sc;
     detail();
   }
@@ -217,6 +226,7 @@ async function startExplorer(root, catalog, signal) {
     panel.innerHTML = (entry ? '<button class="btn" id="detail-close" type="button" aria-label="Close details">×</button>' : '') + html;
     $('#detail-close')?.addEventListener('click', () => {
       st.sel = null;
+      st.mapPin = null;
       detail();
     });
     for (const container of panel.querySelectorAll('[data-evidence]')) {
@@ -239,6 +249,12 @@ async function startExplorer(root, catalog, signal) {
 
   function detail(){
     const d=$('#detail'),sel=st.sel;
+    if (!sel && st.tab === 'maps') {
+      const pin = st.mapPin;
+      if (pin) showDetail(`<h2>${esc(pin.title)}</h2><p class="muted">${esc(pin.note || 'Marked on the DM’s original map.')}</p>`, {});
+      else showDetail('<p class="hint">Choose a marked place to explore it.</p>');
+      return;
+    }
     if(!sel){showDetail(`<div class="hint">Click any character, place, item, event or claim to see its full dossier here — activity over time, relationships, events and every recorded claim.</div>`);return}
     if(sel.k==='s'){const s=STBY.get(sel.id);showDetail(`<h2>${esc(kind(s)[0].toUpperCase()+kind(s).slice(1))}</h2>${stmtHtml(s)}<h4>Involves</h4>${[...new Set(ids(s))].map(i=>chip(i)).join('')}`+(s.sp?`<h4>Replaces</h4>${STBY.get(s.sp)?stmtHtml(STBY.get(s.sp)):'<span class="muted">earlier claim</span>'}`:''),s,s.replacement);return}
     const e=ENT.get(sel.id);if(!e){showDetail('');return}
@@ -246,6 +262,13 @@ async function startExplorer(root, catalog, signal) {
     const rels=all.filter(s=>s.k==='r'&&!s.sd),evs=all.filter(s=>s.k==='e'),claims=all.filter(s=>s.k==='c'&&s.a===e.id);
     let h=`<h2><i class="dot" data-color="t-${e.t}"></i> ${esc(e.n)}</h2><span class="badge" data-color="t-${e.t}">${esc(e.t)}</span><span class="muted">introduced in S${e.s} · ${all.length} statements</span>`;
     if(e.a.length)h+=`<div class="muted gap-above">Also known as: ${e.a.map(esc).join(', ')}</div>`;
+    const matchingMaps = [...maps.values()].filter(map =>
+      map.entity === e.id || map.pins.some(pin => pin.entity === e.id));
+    if (matchingMaps.length) {
+      h += `<div class="atlas-dossier-links">${matchingMaps.map(map =>
+        `<button type="button" class="btn" data-show-map="${esc(map.id)}">Show on map <span class="muted">· ${esc(map.title)}</span></button>`
+      ).join('')}</div>`;
+    }
     h+='<div id="entity-evidence"></div>';
     h+=`<h4>Activity by session (highlight = selected range)</h4>${spark(e.id)}`;
     // relationships
@@ -261,6 +284,9 @@ async function startExplorer(root, catalog, signal) {
     if(evs.length)h+=`<h4>Events (${evs.length})</h4>`+evs.sort((a,b)=>a.s-b.s).slice(0,60).map(s=>stmtHtml(s,s.s===st.focusS)).join('')+(evs.length>60?`<div class="muted">+${evs.length-60} more — see the Events tab</div>`:'');
     if(claims.length)h+=`<h4>Claims (${claims.length})</h4>`+claims.sort((a,b)=>a.s-b.s).map(s=>stmtHtml(s,s.s===st.focusS)).join('');
     showDetail(h,e);
+    d.querySelectorAll('[data-show-map]').forEach(button => {
+      button.onclick = () => openMap(button.dataset.showMap, true);
+    });
     if(st.focusS)d.querySelector('.claim.focus')?.scrollIntoView({block:'center'});
   }
   function itemJourney(id){
@@ -545,6 +571,118 @@ async function startExplorer(root, catalog, signal) {
     const L=ST.filter(s=>s.k==='e'&&inR(s.s)&&(!st.evType||s.et===st.evType)&&qm(s.x,s.et,...s.pt.map(p=>nm(p[0]))));
     $('#ecount').textContent=L.length+' events';
     $('#eb').innerHTML=L.slice(0,600).map(s=>`<div class="row ${st.sel?.id===s.i?'sel':''}" data-st="${esc(s.i)}"><div class="meta">S${s.s} · <b>${esc(s.et.replace(/_/g,' '))}</b> · <span class="sup-${s.su}">${s.su}</span></div>${hl(s.x)}<div>${s.pt.map(([i,r])=>chip(i,`<span class="muted">${esc(r)}</span>`)).join('')}</div></div>`).join('')+(L.length>600?`<div class="pad muted">Showing 600 of ${L.length}.</div>`:'');
+  }
+
+  function openMap(id, keepPlace = false) {
+    if (!maps.has(id)) return;
+    stopPlay();
+    st.tab = 'maps';
+    st.map = id;
+    st.mapPin = null;
+    st.mapFocus = keepPlace ? st.sel?.id : null;
+    st.sel = null;
+    shell();
+    render();
+    const marker = $('#stage .atlas-pin[data-highlight]');
+    (marker || $('#atlas-map'))?.focus({preventScroll: true});
+    marker?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
+
+  function vMaps(el) {
+    const map = maps.get(st.map);
+    if (!map) return;
+    const children = [...maps.values()].filter(entry => entry.parent === map.id);
+    const links = [...new Set([map.parent, ...(map.related || []), ...children.map(child => child.id)])]
+      .map(id => maps.get(id)).filter(Boolean);
+    const numbered = (pin, i, marker) => `<button type="button" class="${marker ? 'atlas-pin' : 'btn'}"
+        data-map-pin="${i}"${st.mapFocus && pin.entity === st.mapFocus ? ' data-highlight' : ''} aria-label="${esc(pin.title)}">${marker ? i + 1 : `${i + 1}. ${esc(pin.title)}`}</button>`;
+    el.innerHTML = `<div class="atlas pad">
+      <div class="atlas-toolbar">
+        <label for="atlas-map">Map</label>
+        <select id="atlas-map">${[...maps.values()].map(item =>
+          `<option value="${esc(item.id)}"${item === map ? ' selected' : ''}>${esc(item.title)}</option>`).join('')}</select>
+        <div class="atlas-zoom">
+          <button class="btn" data-map-zoom="out" aria-label="Zoom out" type="button">−</button>
+          <button class="btn" data-map-zoom="reset" type="button">Fit</button>
+          <button class="btn" data-map-zoom="in" aria-label="Zoom in" type="button">+</button>
+        </div>
+      </div>
+      <h2>${esc(map.title)}</h2>
+      ${map.note ? `<p class="muted">${esc(map.note)}</p>` : ''}
+      <div class="atlas-viewport" tabindex="0" role="region" aria-label="${esc(map.title)} interactive map">
+        <div class="atlas-sheet">
+          <img src="/api/campaign/maps/${encodeURIComponent(map.id)}.jpg" draggable="false" alt="${esc(map.title)}, drawn by the DM">
+          ${map.pins.map((pin, i) => numbered(pin, i, true)).join('')}
+        </div>
+      </div>
+      ${map.pins.length ? `<div class="atlas-legend" aria-label="Marked places">${map.pins.map((pin, i) => numbered(pin, i, false)).join('')}</div>` : ''}
+      ${links.length ? `<div class="atlas-legend" aria-label="Related maps">${links.map(entry =>
+        `<button type="button" class="btn" data-open-map="${esc(entry.id)}">${esc(entry.title)}</button>`).join('')}</div>` : ''}
+      ${ENT.has(map.entity) ? `<button class="btn" type="button" data-map-location>Location dossier</button>` : ''}
+    </div>`;
+    el.querySelector('#atlas-map').onchange = event => openMap(event.target.value);
+    el.querySelectorAll('[data-open-map]').forEach(button => {
+      button.onclick = () => openMap(button.dataset.openMap);
+    });
+    const location = el.querySelector('[data-map-location]');
+    if (location) location.onclick = () => select(map.entity);
+    const viewport = el.querySelector('.atlas-viewport');
+    const sheet = el.querySelector('.atlas-sheet');
+    for (const marker of sheet.querySelectorAll('[data-map-pin]')) {
+      const {x, y} = map.pins[Number(marker.dataset.mapPin)];
+      marker.style.left = `${x * 100}%`;
+      marker.style.top = `${y * 100}%`;
+    }
+    el.querySelectorAll('[data-map-pin]').forEach(button => {
+      button.onclick = () => {
+        const pin = map.pins[Number(button.dataset.mapPin)];
+        if (pin.map && maps.has(pin.map)) openMap(pin.map);
+        else if (ENT.has(pin.entity)) select(pin.entity);
+        else {
+          st.sel = null;
+          st.mapPin = pin;
+          detail();
+        }
+      };
+    });
+
+    let scale = 1;
+    const zoomIn = el.querySelector('[data-map-zoom="in"]');
+    const zoomOut = el.querySelector('[data-map-zoom="out"]');
+    const fit = el.querySelector('[data-map-zoom="reset"]');
+    const zoom = (value, x, y) => {
+      const next = Math.max(1, Math.min(4, value));
+      const ratio = next / scale;
+      sheet.style.width = `${next * 100}%`;
+      viewport.scrollLeft = (viewport.scrollLeft + x) * ratio - x;
+      viewport.scrollTop = (viewport.scrollTop + y) * ratio - y;
+      scale = next;
+      zoomOut.disabled = fit.disabled = scale === 1;
+      zoomIn.disabled = scale === 4;
+    };
+    const centeredZoom = value => zoom(value, viewport.clientWidth / 2, viewport.clientHeight / 2);
+    zoomIn.onclick = () => centeredZoom(scale * 1.4);
+    zoomOut.onclick = () => centeredZoom(scale / 1.4);
+    fit.onclick = () => centeredZoom(1);
+    centeredZoom(1);
+    const distance = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    let previousDistance = null;
+    viewport.addEventListener('touchstart', event => {
+      if (event.touches.length === 2) previousDistance = distance(event.touches);
+    }, {passive: true});
+    viewport.addEventListener('touchmove', event => {
+      if (!previousDistance || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      const bounds = viewport.getBoundingClientRect();
+      const [a, b] = event.touches;
+      const current = distance(event.touches);
+      zoom(scale * current / previousDistance,
+        (a.clientX + b.clientX) / 2 - bounds.left, (a.clientY + b.clientY) / 2 - bounds.top);
+      previousDistance = current;
+    }, {passive: false});
+    for (const name of ['touchend', 'touchcancel']) {
+      viewport.addEventListener(name, () => { previousDistance = null; }, {passive: true});
+    }
   }
 
   /* ================= places tree ================= */
