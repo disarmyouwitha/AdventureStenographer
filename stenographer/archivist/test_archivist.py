@@ -23,7 +23,8 @@ class ArchivistTests(unittest.TestCase):
         sessions = [session, second]
         reads = []
         artifact = {"version": ("recap", 1), "data": b"# Recap"}
-        snapshot = {"version": "approved", "entities": [{"id": "person"}], "statements": [],
+        snapshot = {"version": "approved", "entities": [{"id": "person", "name": "Person", "type": "character",
+                                                                               "aliases": [], "evidence": []}], "statements": [],
                     "history": [], "provenance": {"person": {"introduced_in_session": 1}}}
 
         def transcript(ident):
@@ -47,6 +48,9 @@ class ArchivistTests(unittest.TestCase):
             self.assertEqual(refresh_corpus(directory, library, campaign, analysis), (generation, version))
             self.assertEqual(reads, ["session-1", "session-2"])
             preserved_inode = (generation / "transcripts/session-2.txt").stat().st_ino
+            lite_profile = "world-lite/entities/characters/person.md"
+            preserved_profile_inode = (generation / lite_profile).stat().st_ino
+            self.assertIn("Person", (generation / lite_profile).read_text())
 
             session.update(run_id="run-2", transcript_sha256="new")
             snapshot["version"] = "approved-again"
@@ -64,6 +68,7 @@ class ArchivistTests(unittest.TestCase):
             self.assertIn("new", (current / "transcripts/session-1.txt").read_text())
             self.assertEqual((current / "transcripts/session-2.txt").stat().st_ino, preserved_inode)
             self.assertEqual((current / "analysis/session-1-session.md").read_bytes(), b"# Updated recap")
+            self.assertEqual((current / lite_profile).stat().st_ino, preserved_profile_inode)
             self.assertFalse(generation.exists())
 
             sessions.remove(second)
@@ -113,6 +118,7 @@ class ArchivistTests(unittest.TestCase):
 
             async def run(workbench, _corpus, _home, thread, question, stopped, save, emit, **_options):
                 requests.append((thread, question, workbench))
+                self.assertEqual(_options.get("world_lite", False), question != "Legacy follow-up")
                 note = workbench / "notes.json"
                 if thread is None:
                     self.assertFalse(note.exists())
@@ -166,6 +172,14 @@ class ArchivistTests(unittest.TestCase):
                     self.assertNotEqual(requests[-1][2], workbench)
                     self.assertEqual(requests[-1][0], None)
                     self.assertEqual(workbench.stat().st_mode & 0o777, 0o700)
+                    path = reloaded._path("dm", ident)
+                    legacy = json.loads(path.read_text())
+                    del legacy["research_source"]
+                    reloaded._save(path, legacy)
+                    finished.clear()
+                    reloaded.send("dm", {"id": ident, "message": "Legacy follow-up"})
+                    self.assertTrue(finished.wait(2))
+                    self.assertEqual(requests[-1], ("sdk-thread", "Legacy follow-up", workbench))
 
     def test_generated_images_attach_only_new_files_to_their_turn(self):
         with TemporaryDirectory() as directory:

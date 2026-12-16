@@ -76,8 +76,10 @@ class SanctumTests(unittest.TestCase):
             research_calls = []
 
             async def fake_research(workbench, corpus, home, thread_id, prompt, _stop, save, emit, *, model, denied,
-                                    uploads=None):
+                                    uploads=None, world_lite=False):
                 self.assertTrue((corpus / "campaign.json").is_file())
+                self.assertTrue(world_lite)
+                self.assertTrue((corpus / "world-lite/index.md").is_file())
                 if uploads is not None:
                     self.assertNotEqual(uploads.parent, workbench)
                     self.assertEqual(list(uploads.glob("*.txt"))[0].read_bytes(), b"private upload")

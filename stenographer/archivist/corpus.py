@@ -10,9 +10,11 @@ import re
 
 from ..investigation.changes import CHANGE_FILE
 from ..web.transcript_text import transcript_text
+from .world_lite import render_world_lite
 
 ARTIFACTS = ("session.md", CHANGE_FILE)
 FORMAT_VERSION = 1
+WORLD_LITE_FORMAT = 1
 
 
 def json_text(value):
@@ -81,8 +83,18 @@ def refresh_corpus(root, library, campaign, analysis, *, maps_dir=None):
                     versions[f"analysis/{ident}-{name}"] = list(version)
     drawings = map_sources(maps_dir)
     versions.update({name: sha256(data).hexdigest() for name, data in drawings.items()})
-    manifest = {"format": FORMAT_VERSION, "campaign_version": world["version"], "files": versions}
-    if manifest == old and all((previous / name).is_file() for name in versions):
+    lite_version = [WORLD_LITE_FORMAT, world["version"], versions["sessions.json"],
+                    sha256(json_text({name: version for name, version in versions.items()
+                                      if name.startswith("transcripts/")}).encode()).hexdigest()]
+    old_lite = {name: version for name, version in old.get("files", {}).items()
+                if name.startswith("world-lite/")}
+    reuse_lite = (old.get("world_lite_version") == lite_version and old_lite
+                  and all((previous / name).is_file() for name in old_lite))
+    if reuse_lite:
+        versions.update(old_lite)
+    manifest = {"format": FORMAT_VERSION, "campaign_version": world["version"],
+                "world_lite_version": lite_version, "files": versions}
+    if reuse_lite and manifest == old and all((previous / name).is_file() for name in versions):
         return previous, manifest["campaign_version"]
 
     generation = Path(mkdtemp(prefix="generation-", dir=root))
@@ -96,7 +108,9 @@ def refresh_corpus(root, library, campaign, analysis, *, maps_dir=None):
         if old.get("format") == FORMAT_VERSION:
             for name, version in versions.items():
                 if name in old["files"] and old["files"][name] == version and (previous / name).is_file():
-                    link(previous / name, generation / name)
+                    target = generation / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    link(previous / name, target)
                     unchanged.add(name)
 
         if "campaign.json" not in unchanged:
@@ -125,6 +139,17 @@ def refresh_corpus(root, library, campaign, analysis, *, maps_dir=None):
         for name, data in drawings.items():
             if name not in unchanged:
                 (generation / name).write_bytes(data)
+        if not reuse_lite:
+            for filename, content in render_world_lite(world, catalog, transcripts=generation / "transcripts").items():
+                name = f"world-lite/{filename}"
+                version = sha256(content.encode()).hexdigest()
+                versions[name] = version
+                target = generation / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if old_lite.get(name) == version and (previous / name).is_file():
+                    link(previous / name, target)
+                else:
+                    target.write_text(content, encoding="utf-8")
         write_json(generation / "manifest.json", manifest)
         replacement.symlink_to(generation.name, target_is_directory=True)
         replacement.replace(pointer)

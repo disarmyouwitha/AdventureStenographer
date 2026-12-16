@@ -122,6 +122,7 @@ class Archivist:
                 raise Conflict("Wait for the current research to finish before attaching files.")
             data = self._read(path) if ident else {
                 "id": path.stem, "title": "New conversation", "thread_id": None, "messages": [],
+                "research_source": "world-lite",
             }
             files = data.setdefault("attachments", [])
             if (len(files) >= MAX_ATTACHMENTS
@@ -203,7 +204,7 @@ class Archivist:
                 raise Conflict("The Archivist is already researching a question.")
             if data is None:
                 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                data = {"id": ident, "thread_id": None, "messages": []}
+                data = {"id": ident, "thread_id": None, "messages": [], "research_source": "world-lite"}
             if not data["messages"]:
                 data["title"] = " ".join(prompt.split())[:80]
             response = {"role": "assistant", "text": "", "status": "running", "activity": []}
@@ -255,10 +256,12 @@ class Archivist:
                 other = "player" if actor == "admin" else "admin"
                 other_home = self.player_home if other == "player" else self.codex_home
                 denied = (self._owner(other), other_home)
-            attachments = {"uploads": self._uploads(path)} if data.get("attachments") else {}
+            research_options = {"uploads": self._uploads(path)} if data.get("attachments") else {}
+            if data.get("research_source") == "world-lite":
+                research_options["world_lite"] = True
             previous_images = generated_files(home, data["thread_id"])
             status = asyncio.run(research(workbench, corpus, home, data["thread_id"], prompt,
-                                          stopped, save_thread, emit, model=self.model, denied=denied, **attachments))
+                                          stopped, save_thread, emit, model=self.model, denied=denied, **research_options))
             if status == "completed":
                 new_images = generated_files(home, data["thread_id"]) - previous_images
                 with self.lock:

@@ -48,7 +48,7 @@ def event_data(event):
     return payload if isinstance(payload, dict) else {}
 
 
-async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None, denied=(), uploads=None):
+async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None, denied=(), uploads=None, world_lite=False):
     from openai_codex import ApprovalMode, AsyncCodex
     from openai_codex.types import ReasoningEffort, ReasoningSummary
 
@@ -61,6 +61,10 @@ async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, sa
             "Use that path for source files and the current working directory for research artifacts."
         ),
     }
+    if world_lite:
+        options["developer_instructions"] += "\n" + INSTRUCTIONS.with_name("WORLD_LITE.md").read_text(encoding="utf-8")
+    else:
+        options["developer_instructions"] += "\nStart with world-records.jsonl for targeted name and alias searches."
     if uploads is not None:
         options["developer_instructions"] += (
             f"\nThis conversation's attachments are at {uploads}. List that directory to find the files. "

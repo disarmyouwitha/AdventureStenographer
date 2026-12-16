@@ -21,6 +21,36 @@ The chat streams answer text, tool activity with capped output, and provider-sup
 
 The launch path uses ChatGPT sign-in, clears API-key environment variables for the SDK, and refuses non-ChatGPT account types. The Archivist shares the selected ChatGPT account's Codex limits. Actual plan usage can be verified against that account's rate-limit windows. Browser chat and Codex thread state are stored separately and both should be retained for resume.
 
+## World Lite
+
+New conversations start with `world-lite/index.md`. Search its canonical
+names and aliases, open the individual Markdown profiles, and use the stable
+entity IDs to find directed relationships in `relationships.tsv` and events
+in `timeline.md`. Profiles include approved claims and the latest documented
+transfer for items where that evidence exists. The canonical schema records
+claims and transfers, so a recipient alone cannot establish current ownership.
+Source session and transcript time order the timeline. Recaps and flashbacks
+can describe events from an earlier point in the story.
+
+An R-reference maps to a canonical record ID in `world-lite/evidence.jsonl`.
+Each reference lists one or more arrays containing a source number, segment
+ID, and a timestamp when the current transcript matches the cited run. Source
+rows resolve each number to a session ID, run ID, and session number. Keep the
+World version and canonical ID when saving research notes across generations.
+R-references are local to a generation.
+
+The shared corpus refreshes World Lite using the approved World version and
+the source transcript versions. It publishes complete generations atomically
+and reuses unchanged files. The five source certainty labels carry through
+unchanged, and each active record remains traceable to its source. Canonical
+`campaign.json` and `world-records.jsonl` remain available alongside raw
+transcripts, session analyses, and maps. The exporter uses only the shared
+approved snapshot and shared transcript exports. Existing conversations keep
+their original research instructions, workbench, and Codex thread.
+
+See the [World Lite benchmark](ARCHIVIST_WORLD_LITE_BENCHMARK.md) for file sizes,
+coverage, and paired research results.
+
 ## DM Sanctum V1
 
 Enable Sanctum with `STENOGRAPHER_ARCHIVIST_PLAYER_HOME` or
