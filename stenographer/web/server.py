@@ -399,43 +399,43 @@ class Handler(BaseHTTPRequestHandler):
                     filename = unquote(self.headers.get("X-Archivist-Filename", ""))
                     ident = self.headers.get("X-Archivist-Chat")
                     payload = self.read_body(MAX_UPLOAD_BYTES)
-                    self.respond(HTTPStatus.CREATED, archivist.upload(actor, ident, filename, payload))
+                    self.respond(HTTPStatus.CREATED, archivist.upload(actor, ident, filename, payload, account=account))
                 finally:
                     self.server.archivist_upload_lock.release()
                 return
             data = self.read_object(64_000)
             if self.path == "/api/archivist":
-                self.respond(HTTPStatus.ACCEPTED, archivist.send(actor, data))
+                self.respond(HTTPStatus.ACCEPTED, archivist.send(actor, data, account=account))
             elif self.path == "/api/archivist/stop":
-                self.respond(HTTPStatus.OK, archivist.stop(actor, data.get("id")))
+                self.respond(HTTPStatus.OK, archivist.stop(actor, data.get("id"), account=account))
             elif self.path == "/api/archivist/delete":
-                self.respond(HTTPStatus.OK, archivist.delete(actor, data.get("id")))
+                self.respond(HTTPStatus.OK, archivist.delete(actor, data.get("id"), account=account))
             else:
                 raise Missing("Unknown Archivist action.")
             return
         if self.path == "/api/archivist":
-            self.respond(HTTPStatus.OK, {"conversations": archivist.list(actor)})
+            self.respond(HTTPStatus.OK, {"conversations": archivist.list(actor, account=account)})
             return
         if self.path == "/api/archivist/export":
-            data = json.dumps(archivist.export(actor), ensure_ascii=False, indent=2).encode() + b"\n"
+            data = json.dumps(archivist.export(actor, account=account), ensure_ascii=False, indent=2).encode() + b"\n"
             self.send_data(HTTPStatus.OK, data, "application/json; charset=utf-8", filename="archivist-conversations.json")
             return
         parts = self.path.removeprefix("/api/archivist/").split("/")
         if len(parts) == 1:
-            self.send_data(HTTPStatus.OK, archivist.get(actor, parts[0]).encode(), "application/json; charset=utf-8")
+            self.send_data(HTTPStatus.OK, archivist.get(actor, parts[0], account=account).encode(), "application/json; charset=utf-8")
         elif len(parts) == 2 and parts[1] == "events":
             self.archivist_stream(archivist, actor, parts[0], account=account)
         elif len(parts) == 3 and parts[1] == "attachments":
-            content, name = archivist.attachment(actor, parts[0], parts[2])
+            content, name = archivist.attachment(actor, parts[0], parts[2], account=account)
             self.send_data(HTTPStatus.OK, content, "application/octet-stream", filename=name)
         elif len(parts) == 3 and parts[1] == "images":
-            content, mime = archivist.image(actor, parts[0], parts[2])
+            content, mime = archivist.image(actor, parts[0], parts[2], account=account)
             self.send_data(HTTPStatus.OK, content, mime)
         else:
             raise Missing("Unknown Archivist resource.")
 
     def archivist_stream(self, archivist, actor, ident, *, account):
-        snapshot = archivist.get(actor, ident)
+        snapshot = archivist.get(actor, ident, account=account)
         signin = self.server.signin
         token = signin.token(self.headers) if signin else None
         self.send_response(HTTPStatus.OK)
@@ -467,7 +467,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                     heartbeat = monotonic() + 8
                 sleep(.4)
-                snapshot = archivist.get(actor, ident)
+                snapshot = archivist.get(actor, ident, account=account)
         except (OSError, Missing):
             pass
 

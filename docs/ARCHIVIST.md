@@ -92,17 +92,24 @@ tokens, salted password hashes, and invited account roles. Back up
 `sanctum-accounts.json` and the existing credential file as private operator
 data.
 
-Invited accounts keep their own website identities. All DM accounts share
-the Admin Archivist workspace, and all Player accounts share the Player
-workspace. An operator can promote an invited account to DM from the server.
+Archivist conversations, attachments, generated images and exports belong
+to the signed-in account. Invited accounts store chats in a private
+subdirectory of their role's storage. Existing conversations stored directly
+in the Admin or Player directory remain with the corresponding built-in
+account because those records carry no individual creator. Accounts with
+the same role share the role's Codex login and use the same campaign corpus.
+Each turn continues to use its conversation's existing workbench.
+
+An operator can promote an invited account to DM from the server.
 Stop the web service before changing roles. As the service user, from the
 application release directory, run
 `python -m stenographer.web.sanctum --data-dir <media-data-dir> <username> dm`
 (or use `player` to demote), then start the web service. The command revokes
-that account's active website sessions. Approved World records and transcripts
-remain shared. Every DM or Player account uses the
-subscription sign-in of its Archivist workspace. Individual invitees do not
-need Codex accounts or sign-in steps.
+that account's active website sessions. After a role change, the account
+uses the chat history and Codex login configured for its new role. Chats
+from its previous role stay in that role's storage. Approved World records
+and transcripts remain shared. Individual invitees do not need Codex
+accounts or sign-in steps.
 
 
 The read-only corpus also includes `maps/atlas.json` and the original map

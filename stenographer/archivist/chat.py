@@ -42,20 +42,22 @@ class Archivist:
         self.lock = Lock()
         self.active = None
 
-    def _owner(self, actor):
+    def _owner(self, actor, *, account=None):
         if self.player_home is not None and actor not in SANCTUM_IDENTITIES:
             raise Missing("This conversation was not found.")
         owner = self.directory / sha256(actor.encode()).hexdigest()
+        if account is not None and account != actor:
+            owner = owner / sha256(account.encode()).hexdigest()
         if owner.resolve() != owner:
             raise RuntimeError("The Archivist account storage path changed.")
         return owner
 
-    def _path(self, actor, ident):
+    def _path(self, actor, ident, *, account=None):
         try:
             ident = UUID(ident).hex
         except (ValueError, TypeError, AttributeError) as error:
             raise Missing("This conversation was not found.") from error
-        return self._owner(actor) / f"{ident}.json"
+        return self._owner(actor, account=account) / f"{ident}.json"
 
     def _read(self, path):
         if self.active and self.active[0] == path:
@@ -77,28 +79,28 @@ class Archivist:
         temporary.chmod(0o600)
         temporary.replace(path)
 
-    def get(self, actor, ident):
+    def get(self, actor, ident, *, account=None):
         with self.lock:
-            data = self._read(self._path(actor, ident))
+            data = self._read(self._path(actor, ident, account=account))
             return json.dumps({key: value for key, value in data.items() if key != "thread_id"})
 
-    def list(self, actor):
+    def list(self, actor, *, account=None):
         with self.lock:
-            rows = self._conversations(actor)
+            rows = self._conversations(actor, account=account)
             return [dict(id=row["id"], title=row["title"], updated_at=row["updated_at"])
                     for row in sorted(rows, key=lambda item: item["updated_at"], reverse=True)]
 
-    def _conversations(self, actor):
-        return [self._read(path) for path in self._owner(actor).glob("*.json") if not path.is_symlink()]
+    def _conversations(self, actor, *, account=None):
+        return [self._read(path) for path in self._owner(actor, account=account).glob("*.json") if not path.is_symlink()]
 
-    def export(self, actor):
+    def export(self, actor, *, account=None):
         with self.lock:
             return {"conversations": [
                 {key: chat[key] for key in ("id", "title", "updated_at")} | {
                     "messages": [{k: message[k] for k in ("role", "text", "status")}
                                  for message in chat["messages"]],
                 }
-                for chat in self._conversations(actor)
+                for chat in self._conversations(actor, account=account)
             ]}
 
     @staticmethod
@@ -108,9 +110,9 @@ class Archivist:
             raise RuntimeError("The Archivist attachment path changed.")
         return directory
 
-    def upload(self, actor, ident, name, body):
+    def upload(self, actor, ident, name, body, *, account=None):
         safe_name = check_upload(name, body)
-        path = self._path(actor, ident or uuid4().hex)
+        path = self._path(actor, ident or uuid4().hex, account=account)
         with self.lock:
             if self.active and self.active[0] == path:
                 raise Conflict("Wait for the current research to finish before attaching files.")
@@ -127,7 +129,7 @@ class Archivist:
                 raise Conflict("There isn’t enough storage available for this attachment.")
             key = uuid4().hex
             directory = self._uploads(path)
-            path.parent.mkdir(mode=0o700, exist_ok=True)
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             directory.mkdir(mode=0o700, exist_ok=True)
             stored = directory / f"{key}-{safe_name}"
             entry = {"id": key, "name": name, "size": len(body), "filename": stored.name}
@@ -147,8 +149,8 @@ class Archivist:
                     temporary.unlink(missing_ok=True)
         return {"id": data["id"]}
 
-    def attachment(self, actor, ident, key):
-        path = self._path(actor, ident)
+    def attachment(self, actor, ident, key, *, account=None):
+        path = self._path(actor, ident, account=account)
         with self.lock:
             data = self._read(path)
             for entry in data.get("attachments", []):
@@ -158,8 +160,8 @@ class Archivist:
                         return file.read_bytes(), entry["filename"].split("-", 1)[1]
         raise Missing("This attachment was not found.")
 
-    def image(self, actor, ident, key):
-        path = self._path(actor, ident)
+    def image(self, actor, ident, key, *, account=None):
+        path = self._path(actor, ident, account=account)
         with self.lock:
             data = self._read(path)
             for message in data["messages"]:
@@ -171,8 +173,8 @@ class Archivist:
                         return file.read_bytes(), image["mime"]
         raise Missing("This image was not found.")
 
-    def delete(self, actor, ident):
-        path = self._path(actor, ident)
+    def delete(self, actor, ident, *, account=None):
+        path = self._path(actor, ident, account=account)
         with self.lock:
             if self.active and self.active[0] == path:
                 raise Conflict("Stop research before deleting this conversation.")
@@ -183,20 +185,20 @@ class Archivist:
             path.unlink()
         return {"deleted": True}
 
-    def send(self, actor, request):
+    def send(self, actor, request, *, account=None):
         prompt = request.get("message")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 8_000:
             raise PackageError("Enter a question of up to 8,000 characters.")
         prompt = prompt.strip()
         ident = request.get("id") or uuid4().hex
-        path = self._path(actor, ident)
+        path = self._path(actor, ident, account=account)
         updated = datetime.now(timezone.utc).isoformat()
         with self.lock:
             data = self._read(path) if request.get("id") else None
             if self.active is not None:
                 raise Conflict("The Archivist is already researching a question.")
             if data is None:
-                path.parent.mkdir(mode=0o700, exist_ok=True)
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 data = {"id": ident, "thread_id": None, "messages": []}
             if not data["messages"]:
                 data["title"] = " ".join(prompt.split())[:80]
@@ -209,8 +211,8 @@ class Archivist:
         Thread(target=self._run, args=(actor, path, data, response, prompt, stopped), daemon=True).start()
         return {"id": data["id"]}
 
-    def stop(self, actor, ident):
-        path = self._path(actor, ident)
+    def stop(self, actor, ident, *, account=None):
+        path = self._path(actor, ident, account=account)
         with self.lock:
             if self.active and self.active[0] == path:
                 _, data, stopped = self.active

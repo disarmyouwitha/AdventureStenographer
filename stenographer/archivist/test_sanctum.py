@@ -157,6 +157,7 @@ class SanctumTests(unittest.TestCase):
                                              {"role": "dm"})[0], 403)
                     self.assertEqual(request(server, "GET", "/join")[0], 200)
                     signed_in = {}
+                    invited_chats = {}
                     for handle in ("bard", "keeper"):
                         status, _, reply = request(server, "POST", "/api/sanctum/invite", admin, {"role": "dm"})
                         self.assertEqual(status, 201)
@@ -171,9 +172,27 @@ class SanctumTests(unittest.TestCase):
                         signed_in[handle] = cookie.split(";", 1)[0]
                         self.assertEqual(request(server, "POST", "/login", body=form)[0], 404)
                         self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Player"],
-                                                 signed_in[handle])[0], 200)
+                                                 signed_in[handle])[0], 404)
                         self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"],
                                                  signed_in[handle])[0], 404)
+                        listing = request(server, "GET", "/api/archivist", signed_in[handle])[2]
+                        self.assertEqual(json.loads(listing)["conversations"], [])
+                        invited_chats[handle] = ask(server, signed_in[handle], f"Private {handle}")
+                        self.assertEqual(research_calls[-1][0], homes["player"])
+                    for handle, other in (("bard", "keeper"), ("keeper", "bard")):
+                        cookie = signed_in[handle]
+                        listing = json.loads(request(server, "GET", "/api/archivist", cookie)[2])
+                        self.assertEqual([row["id"] for row in listing["conversations"]], [invited_chats[handle]])
+                        exported = request(server, "GET", "/api/archivist/export", cookie)[2]
+                        self.assertIn(f"Private {handle}".encode(), exported)
+                        self.assertNotIn(f"Private {other}".encode(), exported)
+                        other_id = invited_chats[other]
+                        path = "/api/archivist/" + other_id
+                        for suffix in ("", "/events", "/attachments/fixture", "/images/fixture"):
+                            self.assertEqual(request(server, "GET", path + suffix, cookie)[0], 404)
+                        for route in ("/api/archivist", "/api/archivist/stop", "/api/archivist/delete"):
+                            self.assertEqual(request(server, "POST", route, cookie,
+                                                     {"id": other_id, "message": "Resume"})[0], 404)
                     self.assertEqual(request(server, "GET", "/api/sanctum/accounts", signed_in["keeper"])[0], 403)
                     credentials = urlencode({"username": "bard", "password": "cat"})
                     self.assertEqual(request(server, "POST", "/login", body=credentials)[0], 303)
@@ -195,13 +214,19 @@ class SanctumTests(unittest.TestCase):
                     self.assertEqual(request(server, "POST", "/api/archivist/delete", admin, {"id": draft})[0], 200)
                     self.assertFalse(upload_dir.exists())
                     self.assertEqual(request(server, "GET", download, admin)[0], 404)
-                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Player"], signed_in["bard"])[0], 200)
+                    ask(server, signed_in["bard"], "Resume bard's question", invited_chats["bard"])
+                    self.assertEqual(research_calls[-1][1], "thread-codex-player")
                     self.assertEqual(request(server, "GET", "/api/identity", signed_in["keeper"])[0], 401)
                     keeper = urlencode({"username": "keeper", "password": "cat"})
                     status, cookie, _ = request(server, "POST", "/login", body=keeper)
                     self.assertEqual(status, 303)
-                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"],
-                                             cookie.split(";", 1)[0])[0], 200)
+                    dm = cookie.split(";", 1)[0]
+                    self.assertTrue(json.loads(request(server, "GET", "/api/library", dm)[2])["dm_sanctum"])
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], dm)[0], 404)
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + invited_chats["keeper"], dm)[0], 404)
+                    dm_chat = ask(server, dm, "Private invited DM")
+                    self.assertEqual(research_calls[-1][0], homes["admin"])
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + dm_chat, admin)[0], 404)
                     self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], admin)[0], 200)
                     self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], player)[0], 404)
                     ask(server, player, "Resumed Player question", ids["Player"])
