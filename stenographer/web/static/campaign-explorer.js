@@ -633,7 +633,9 @@ async function startExplorer(root, catalog, signal) {
     if (rotation) sheet.dataset.rotation = rotation;
     if (Math.abs(rotation) === 90) {
       const fitRotatedImage = () => {
-        if (image.naturalWidth) sheet.style.aspectRatio = `${image.naturalHeight} / ${image.naturalWidth}`;
+        if (!image.naturalWidth) return;
+        sheet.style.aspectRatio = `${image.naturalHeight} / ${image.naturalWidth}`;
+        sheet.style.setProperty('--atlas-image-ratio', image.naturalWidth / image.naturalHeight);
       };
       image.addEventListener('load', fitRotatedImage, {once: true});
       fitRotatedImage();

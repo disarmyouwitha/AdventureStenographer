@@ -203,7 +203,7 @@ main:has(> #explorer-view:not([hidden])) > .menu-toggle { align-self: flex-start
 #explorer-view .atlas-sheet { position: relative; width: 100%; }
 #explorer-view .atlas-sheet img { display: block; width: 100%; height: auto; user-select: none; }
 #explorer-view .atlas-sheet:is([data-rotation="-90"], [data-rotation="90"]) img {
-  position: absolute; left: 50%; top: 50%; width: auto; height: 100%; max-width: none;
+  position: absolute; left: 50%; top: 50%; width: calc(100% * var(--atlas-image-ratio, 1)); max-width: none;
   transform: translate(-50%, -50%) rotate(var(--atlas-rotation));
 }
 #explorer-view .atlas-sheet[data-rotation="-90"] { --atlas-rotation: -90deg; }
