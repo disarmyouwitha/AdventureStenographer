@@ -33,6 +33,7 @@ async function refreshLibrary() {
   byId("workspace-account").hidden = !data.sign_out_enabled;
   byId("workspace-identity").textContent = data.identity || "";
   byId("dm-sanctum").hidden = !data.dm_sanctum;
+  byId("sanctum-access").hidden = !data.sanctum_admin;
   byId("sign-out").hidden = !data.sign_out_enabled;
   state.sessions = data.sessions;
   state.analysisEnabled = data.analysis_enabled;
@@ -57,6 +58,9 @@ function clearPrivateView() {
   sessionSequence++;
   clearArchivistView();
   byId("workspace-account").hidden = true;
+  byId("sanctum-invite-url").value = "";
+  byId("sanctum-invite-result").hidden = true;
+  byId("sanctum-accounts").replaceChildren();
 }
 
 const authChangeKey = "stenographer-auth-change";
@@ -86,6 +90,68 @@ byId("sign-out").addEventListener("click", async () => {
   } catch (error) {
     byId("sign-out").disabled = false;
     notice(error.message, true);
+  }
+});
+
+const accessPanel = byId("sanctum-access");
+const accessStatus = byId("sanctum-status");
+const inviteResult = byId("sanctum-invite-result");
+const inviteUrl = byId("sanctum-invite-url");
+
+async function loadSanctumAccounts() {
+  const {accounts} = await api("/api/sanctum/accounts");
+  byId("sanctum-accounts").replaceChildren(...accounts.map(account => {
+    const row = document.createElement("label");
+    row.className = "sanctum-role-row";
+    row.textContent = account.username;
+    const select = document.createElement("select");
+    select.append(new Option("Player", "player"), new Option("DM", "dm"));
+    select.value = account.role;
+    select.addEventListener("change", async () => {
+      select.disabled = true;
+      accessStatus.textContent = "";
+      try {
+        const role = select.value;
+        await post("/api/sanctum/role", {username: account.username, role});
+        account.role = role;
+        accessStatus.textContent = "Role updated. The account will need to sign in again.";
+      } catch (error) {
+        select.value = account.role;
+        accessStatus.textContent = error.message;
+      } finally {
+        select.disabled = false;
+      }
+    });
+    row.append(select);
+    return row;
+  }));
+}
+
+accessPanel.addEventListener("toggle", () => {
+  if (accessPanel.open) loadSanctumAccounts().catch(error => { accessStatus.textContent = error.message; });
+});
+byId("sanctum-invite").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  if (button) button.disabled = true;
+  accessStatus.textContent = "";
+  inviteResult.hidden = true;
+  try {
+    const {path} = await post("/api/sanctum/invite", {role: byId("sanctum-role").value});
+    inviteUrl.value = new URL(path, location.origin).href;
+    inviteResult.hidden = false;
+  } catch (error) {
+    accessStatus.textContent = error.message;
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+byId("sanctum-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(inviteUrl.value);
+    accessStatus.textContent = "Invite link copied.";
+  } catch {
+    inviteUrl.select();
   }
 });
 

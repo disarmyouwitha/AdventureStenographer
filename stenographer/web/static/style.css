@@ -39,6 +39,9 @@ button, .file-button, .action { border: 1px solid transparent; border-radius: 7p
 .workspace-nav span { margin-left: 4px; font-weight: 700; }
 .workspace-account { display: grid; justify-items: start; gap: 6px; border-top: 1px solid var(--line); margin-top: 22px; padding: 14px 8px 0; font-size: .9rem; }
 #workspace-identity { font-weight: 700; }
+#sanctum-access { min-width: 0; width: 100%; }
+#sanctum-invite, #sanctum-invite-result, #sanctum-accounts { display: grid; gap: 7px; margin-top: 10px; }
+.sanctum-role-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .primary { color: #fff; background: var(--accent); }
 .primary:hover:not(:disabled) { background: var(--accent-dark); }
 .secondary { color: var(--accent-dark); background: #fff; border-color: #b7c0b4; }

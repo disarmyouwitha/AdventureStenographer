@@ -130,7 +130,40 @@ class SanctumTests(unittest.TestCase):
                                                          (server.archivist._owner("admin"), homes["admin"])))
                     self.assertNotIn(b"Private Admin", (root / "chats/corpus/current/campaign.json").read_bytes())
 
+                    self.assertEqual(request(server, "POST", "/api/sanctum/invite", player,
+                                             {"role": "dm"})[0], 403)
+                    self.assertEqual(request(server, "GET", "/join")[0], 200)
+                    signed_in = {}
+                    for handle, role, group in (("bard", "player", "Player"), ("keeper", "dm", "Admin")):
+                        status, _, reply = request(server, "POST", "/api/sanctum/invite", admin, {"role": role})
+                        self.assertEqual(status, 201)
+                        invite = json.loads(reply)["path"].split("=", 1)[1]
+                        form = urlencode({"invite": invite, "username": handle, "password": "private-test-pass"})
+                        status, cookie, _ = request(server, "POST", "/login", body=form)
+                        self.assertEqual(status, 303)
+                        signed_in[handle] = cookie.split(";", 1)[0]
+                        self.assertEqual(request(server, "POST", "/login", body=form)[0], 404)
+                        self.assertEqual(request(server, "GET", "/api/archivist/" + ids[group],
+                                                 signed_in[handle])[0], 200)
+                        other = "Admin" if group == "Player" else "Player"
+                        self.assertEqual(request(server, "GET", "/api/archivist/" + ids[other],
+                                                 signed_in[handle])[0], 404)
+                    self.assertEqual(request(server, "GET", "/api/sanctum/accounts", signed_in["keeper"])[0], 403)
+                    credentials = urlencode({"username": "bard", "password": "private-test-pass"})
+                    self.assertEqual(request(server, "POST", "/login", body=credentials)[0], 303)
+                    account_state = (root / "sanctum-accounts.json").read_text()
+                    self.assertNotIn("private-test-pass", account_state)
+                    self.assertEqual(request(server, "POST", "/api/sanctum/role", admin,
+                                             {"username": "keeper", "role": "player"})[0], 200)
+                    self.assertEqual(request(server, "GET", "/api/identity", signed_in["keeper"])[0], 401)
+
                 with serve() as server:
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Player"], signed_in["bard"])[0], 200)
+                    keeper = urlencode({"username": "keeper", "password": "private-test-pass"})
+                    status, cookie, _ = request(server, "POST", "/login", body=keeper)
+                    self.assertEqual(status, 303)
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"],
+                                             cookie.split(";", 1)[0])[0], 404)
                     self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], admin)[0], 200)
                     self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], player)[0], 404)
                     ask(server, player, "Resumed Player question", ids["Player"])

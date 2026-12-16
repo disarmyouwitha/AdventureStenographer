@@ -16,11 +16,34 @@ COOKIE_NAME = "__Host-stenographer"
 SESSION_SECONDS = 12 * 60 * 60
 
 
+def read_private_json(path, default):
+    try:
+        with path.open(encoding="utf-8") as source:
+            if os.fstat(source.fileno()).st_mode & 0o077:
+                raise ValueError("Keep authentication state files private.")
+            return json.load(source)
+    except FileNotFoundError:
+        return default
+
+
+def write_private_json(path, data):
+    target = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    name = Path(target.name)
+    try:
+        with target:
+            json.dump(data, target, separators=(",", ":"))
+            target.flush()
+            os.fsync(target.fileno())
+        name.replace(path)
+    finally:
+        name.unlink(missing_ok=True)
+
+
 class SignIn:
     def __init__(self, password_file, session_file=None):
         self.password_file = password_file
         self.session_file = Path(session_file) if session_file else None
-        self.sessions = self.load()
+        self.sessions = read_private_json(self.session_file, {}) if self.session_file else {}
         self.lock = Lock()
         self.verifiers = BoundedSemaphore(2)
 
@@ -39,30 +62,14 @@ class SignIn:
         finally:
             self.verifiers.release()
 
-    def load(self):
-        if self.session_file is None:
-            return {}
-        try:
-            with self.session_file.open(encoding="utf-8") as source:
-                if os.fstat(source.fileno()).st_mode & 0o077:
-                    raise ValueError("Keep the browser session file private.")
-                return json.load(source)
-        except FileNotFoundError:
-            return {}
-
     def replace(self, sessions):
         if self.session_file is not None:
-            target = NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.session_file.parent, delete=False)
-            name = Path(target.name)
-            try:
-                with target:
-                    json.dump(sessions, target, separators=(",", ":"))
-                    target.flush()
-                    os.fsync(target.fileno())
-                name.replace(self.session_file)
-            finally:
-                name.unlink(missing_ok=True)
+            write_private_json(self.session_file, sessions)
         self.sessions = sessions
+
+    def revoke_actor(self, username):
+        with self.lock:
+            self.replace({key: entry for key, entry in self.sessions.items() if entry[0] != username})
 
     @staticmethod
     def digest(token):

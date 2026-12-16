@@ -24,6 +24,7 @@ from .campaign import Campaign
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
 from .signin import SignIn
+from .sanctum import BUILTINS, SanctumAccounts
 from .transcript_text import transcript_text
 from ..archivist.chat import Archivist, SANCTUM_IDENTITIES
 from ..investigation.state import Analysis, MAX_FILE_BYTES
@@ -72,6 +73,7 @@ class LocalServer(ThreadingHTTPServer):
         self.jobs = Jobs(library, self.data_dir / "audio-jobs", wav_mp3_kbps)
         self.membership = Membership(library) if invite_only else None
         self.sanctum = archivist_player_home is not None
+        self.accounts = SanctumAccounts(self.data_dir / "sanctum-accounts.json") if self.sanctum else None
         session_file = "sanctum-browser-sessions.json" if self.sanctum else "browser-sessions.json"
         self.signin = SignIn(password_file, self.data_dir / session_file) if password_file else None
         self.worker_token = worker_token
@@ -143,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             users = self.headers.get_all("X-Stenographer-User") or []
             actor = users[0] if len(users) == 1 else None
-        if not valid_username(actor) or self.server.sanctum and actor not in SANCTUM_IDENTITIES:
+        if not valid_username(actor) or self.server.accounts and self.server.accounts.role(actor) is None:
             if signin and self.command == "GET" and self.path in ("/", "/login"):
                 self.send_data(HTTPStatus.OK, (APP / "static/signin.html").read_bytes(), "text/html; charset=utf-8")
             elif signin and self.command == "GET" and self.path == "/campaign-explorer":
@@ -151,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Sign in to Stenographer."})
             return None
-        if self.server.membership is None:
+        if self.server.membership is None or self.server.accounts and actor not in BUILTINS:
             return actor, "admin"
         role = self.server.membership.role(actor)
         if role is None:
@@ -170,17 +172,26 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_content_type() != "application/x-www-form-urlencoded":
             raise PackageError("Use the Stenographer sign-in form.")
         length = self.content_length(4096)
-        data = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True, max_num_fields=2)
+        accounts = self.server.accounts
+        data = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True,
+                        max_num_fields=3 if accounts else 2)
         user, = data.get("username", [""])
         password, = data.get("password", [""])
-        if self.server.sanctum:
+        if accounts:
             user = user.casefold()
-        if (not valid_username(user) or self.server.sanctum and user not in SANCTUM_IDENTITIES
-                or not 1 <= len(password.encode("utf-8")) <= 256
-                or any(ch in password for ch in "\0\r\n")
-                or not signin.verify(user, password) or not self.server.membership.role(user)):
-            self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Check your username and password and try again."})
-            return
+        invite, = data.get("invite", [None])
+        if invite is not None and accounts is not None:
+            accounts.join(invite, user, password)
+        else:
+            safe_input = (valid_username(user) and 1 <= len(password.encode("utf-8")) <= 256
+                          and not any(ch in password for ch in "\0\r\n"))
+            if safe_input and accounts and user not in BUILTINS:
+                verified = accounts.verify(user, password)
+            else:
+                verified = safe_input and signin.verify(user, password) and self.server.membership.role(user)
+            if not verified:
+                self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Check your username and password and try again."})
+                return
         cookie = signin.start(user, signin.token(self.headers))
         self.send_data(HTTPStatus.SEE_OTHER, b"", "text/plain; charset=utf-8", cookie=cookie, redirect="/")
 
@@ -209,6 +220,9 @@ class Handler(BaseHTTPRequestHandler):
                 content_type = "text/css" if name == "style.css" else "text/javascript"
                 self.send_data(HTTPStatus.OK, (APP / "static" / name).read_bytes(), content_type + "; charset=utf-8")
                 return
+            if self.server.accounts and self.path == "/join":
+                self.send_data(HTTPStatus.OK, (APP / "static/signin.html").read_bytes(), "text/html; charset=utf-8")
+                return
             user = self.browser_user()
             if user is None:
                 return
@@ -224,7 +238,11 @@ class Handler(BaseHTTPRequestHandler):
                 if self.operator_required(role):
                     self.archivist_request(actor)
                 return
-            identity = SANCTUM_IDENTITIES[actor] if self.server.sanctum else actor
+            if self.path == "/api/sanctum/accounts" and self.server.accounts:
+                if self.sanctum_admin(actor):
+                    self.respond(HTTPStatus.OK, {"accounts": self.server.accounts.users()})
+                return
+            identity = SANCTUM_IDENTITIES.get(actor, actor) if self.server.sanctum else actor
             if self.path == "/api/identity":
                 self.respond(HTTPStatus.OK, {"identity": identity})
                 return
@@ -232,7 +250,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.OK, {
                     "campaign_id": self.server.library.campaign_id,
                     "identity": identity,
-                    "dm_sanctum": self.server.sanctum and actor == "admin",
+                    "dm_sanctum": self.server.accounts is not None and self.server.accounts.owner(actor) == "admin",
+                    "sanctum_admin": self.server.sanctum and actor == "admin",
                     "sign_out_enabled": self.server.signin is not None,
                     "operator_enabled": role in {"admin", "dm"},
                     "analysis_enabled": self.server.analysis is not None,
@@ -328,10 +347,34 @@ class Handler(BaseHTTPRequestHandler):
         except (DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
 
+    def sanctum_admin(self, actor):
+        if actor == "admin":
+            return True
+        self.respond(HTTPStatus.FORBIDDEN, {"error": "Only Admin can manage invitations and roles."})
+        return False
+
+    def sanctum_request(self, actor):
+        if not self.sanctum_admin(actor):
+            return
+        accounts = self.server.accounts
+        data = self.read_object(4096)
+        if self.path == "/api/sanctum/invite":
+            self.respond(HTTPStatus.CREATED, {"path": f"/join#invite={accounts.invite(data.get('role'))}"})
+        else:
+            actor = data.get("username")
+            accounts.set_role(actor, data.get("role"))
+            self.server.signin.revoke_actor(actor)
+            self.respond(HTTPStatus.OK, {"updated": True})
+
     def archivist_request(self, actor):
         archivist = self.server.archivist
         if archivist is None:
             raise Missing("The Archivist is offline.")
+        account = actor
+        if self.server.accounts:
+            actor = self.server.accounts.owner(account)
+            if actor is None:
+                raise Missing("This conversation was not found.")
         if self.command == "POST":
             data = self.read_object(64_000)
             if self.path == "/api/archivist":
@@ -354,11 +397,11 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 1:
             self.send_data(HTTPStatus.OK, archivist.get(actor, parts[0]).encode(), "application/json; charset=utf-8")
         elif len(parts) == 2 and parts[1] == "events":
-            self.archivist_stream(archivist, actor, parts[0])
+            self.archivist_stream(archivist, actor, parts[0], account=account)
         else:
             raise Missing("Unknown Archivist resource.")
 
-    def archivist_stream(self, archivist, actor, ident):
+    def archivist_stream(self, archivist, actor, ident, *, account):
         snapshot = archivist.get(actor, ident)
         signin = self.server.signin
         token = signin.token(self.headers) if signin else None
@@ -375,7 +418,9 @@ class Handler(BaseHTTPRequestHandler):
         heartbeat = monotonic() + 8
         try:
             while monotonic() < deadline:
-                if signin and signin.identity(token) != actor:
+                if signin and signin.identity(token) != account:
+                    return
+                if self.server.accounts and self.server.accounts.owner(account) != actor:
                     return
                 if snapshot != previous:
                     self.wfile.write(f"data: {snapshot}\n\n".encode())
@@ -633,6 +678,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/archivist" or self.path.startswith("/api/archivist/"):
                 if self.operator_required(role):
                     self.archivist_request(actor)
+                return
+            if self.server.accounts and self.path in {"/api/sanctum/invite", "/api/sanctum/role"}:
+                self.sanctum_request(actor)
                 return
             if (self.path in OPERATOR_POSTS or self.path.startswith("/api/sessions/") and self.path.endswith("/audio")):
                 if not self.operator_required(role):
