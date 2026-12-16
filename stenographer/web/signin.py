@@ -1,10 +1,15 @@
-"""Short-lived browser sessions for the HTTPS-hosted library."""
+"""Persistent, revocable browser sessions for the HTTPS-hosted library."""
 
+from hashlib import sha256
 from http.cookies import CookieError, SimpleCookie
+import json
+import os
+from pathlib import Path
 import secrets
 import subprocess
+from tempfile import NamedTemporaryFile
 from threading import BoundedSemaphore, Lock
-from time import monotonic
+from time import time
 
 
 COOKIE_NAME = "__Host-stenographer"
@@ -12,9 +17,10 @@ SESSION_SECONDS = 12 * 60 * 60
 
 
 class SignIn:
-    def __init__(self, password_file):
+    def __init__(self, password_file, session_file=None):
         self.password_file = password_file
-        self.sessions = {}
+        self.session_file = Path(session_file) if session_file else None
+        self.sessions = self.load()
         self.lock = Lock()
         self.verifiers = BoundedSemaphore(2)
 
@@ -33,25 +39,58 @@ class SignIn:
         finally:
             self.verifiers.release()
 
+    def load(self):
+        if self.session_file is None:
+            return {}
+        try:
+            with self.session_file.open(encoding="utf-8") as source:
+                if os.fstat(source.fileno()).st_mode & 0o077:
+                    raise ValueError("Keep the browser session file private.")
+                return json.load(source)
+        except FileNotFoundError:
+            return {}
+
+    def replace(self, sessions):
+        if self.session_file is not None:
+            target = NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.session_file.parent, delete=False)
+            name = Path(target.name)
+            try:
+                with target:
+                    json.dump(sessions, target, separators=(",", ":"))
+                    target.flush()
+                    os.fsync(target.fileno())
+                name.replace(self.session_file)
+            finally:
+                name.unlink(missing_ok=True)
+        self.sessions = sessions
+
+    @staticmethod
+    def digest(token):
+        return sha256(token.encode()).hexdigest() if token else None
+
     def start(self, username, previous):
         token = secrets.token_urlsafe(32)
         with self.lock:
-            now = monotonic()
-            self.sessions = {key: session for key, session in self.sessions.items()
-                             if session[1] > now and key != previous}
-            if len(self.sessions) >= 512:
-                self.sessions.pop(next(iter(self.sessions)))
-            self.sessions[token] = (username, now + SESSION_SECONDS)
+            now = time()
+            previous = self.digest(previous)
+            sessions = {key: session for key, session in self.sessions.items()
+                        if session[1] > now and key != previous}
+            if len(sessions) >= 512:
+                sessions.pop(next(iter(sessions)))
+            sessions[self.digest(token)] = (username, now + SESSION_SECONDS)
+            self.replace(sessions)
         return self.cookie(token, SESSION_SECONDS)
 
     def identity(self, token):
         with self.lock:
-            session = self.sessions.get(token)
-            return session[0] if session and session[1] > monotonic() else None
+            session = self.sessions.get(self.digest(token))
+            return session[0] if session and session[1] > time() else None
 
     def end(self, token):
         with self.lock:
-            self.sessions.pop(token, None)
+            digest = self.digest(token)
+            if digest in self.sessions:
+                self.replace({key: entry for key, entry in self.sessions.items() if key != digest})
         return self.cookie("", 0)
 
     @staticmethod

@@ -37,6 +37,8 @@ button, .file-button, .action { border: 1px solid transparent; border-radius: 7p
 .workspace-nav a { color: var(--accent-dark); padding: 7px 8px; text-decoration: none; border-radius: 5px; }
 .workspace-nav a:hover { background: var(--soft); }
 .workspace-nav span { margin-left: 4px; font-weight: 700; }
+.workspace-account { display: grid; justify-items: start; gap: 6px; border-top: 1px solid var(--line); margin-top: 22px; padding: 14px 8px 0; font-size: .9rem; }
+#workspace-identity { font-weight: 700; }
 .primary { color: #fff; background: var(--accent); }
 .primary:hover:not(:disabled) { background: var(--accent-dark); }
 .secondary { color: var(--accent-dark); background: #fff; border-color: #b7c0b4; }

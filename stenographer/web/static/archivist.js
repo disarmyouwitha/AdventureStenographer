@@ -25,6 +25,15 @@ function closeArchivistStream() {
   archivistStream = null;
 }
 
+function clearArchivistView() {
+  closeArchivistStream();
+  archivistChat = undefined;
+  archivistSubmitting = false;
+  byId("archivist-history").replaceChildren();
+  byId("archivist-question").value = "";
+  renderArchivist(null);
+}
+
 function archivistUrl(id) {
   return "#archivist&" + new URLSearchParams({chat: id});
 }
@@ -232,6 +241,7 @@ function renderArchivist(chat) {
   const status = messages.at(-1)?.status;
   const active = status === "running" || status === "stopping";
   byId("archivist-stop").hidden = !active;
+  byId("archivist-delete").hidden = !chat || active;
   byId("archivist-stop").disabled = status === "stopping";
   byId("archivist-send").disabled = active || archivistSubmitting;
   byId("archivist-status").textContent = status === "stopping" ? "Stopping…" : active ? "Researching…" : "";
@@ -327,5 +337,23 @@ byId("archivist-stop").addEventListener("click", async () => {
     await post("/api/archivist/stop", {id: archivistChat});
   } catch (error) {
     if (sequence === sessionSequence) byId("archivist-status").textContent = error.message;
+  }
+});
+
+byId("archivist-delete").addEventListener("click", async () => {
+  if (!archivistChat || !window.confirm("Delete this conversation and its research workbench?")) return;
+  const sequence = sessionSequence;
+  const button = byId("archivist-delete");
+  button.disabled = true;
+  try {
+    await post("/api/archivist/delete", {id: archivistChat});
+    if (sequence === sessionSequence) {
+      clearArchivistView();
+      location.hash = "archivist";
+    }
+  } catch (error) {
+    if (sequence === sessionSequence) byId("archivist-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
 });

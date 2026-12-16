@@ -1,0 +1,148 @@
+"""Exercise identity switching and Archivist ownership at the HTTP boundary."""
+
+from contextlib import closing, contextmanager
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+from ..web.server import LocalServer
+from .chat import Archivist
+
+
+@unittest.skipUnless(shutil.which("htpasswd"), "htpasswd required")
+class SanctumTests(unittest.TestCase):
+    def test_owner_bound_endpoints_and_restart(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            passwords = root / "login.htpasswd"
+            for user, flags in (("admin", "-iBc"), ("player", "-iB")):
+                subprocess.run(["htpasswd", flags, "-C", "4", passwords, user],
+                               input=b"fixture-password\n", capture_output=True, check=True)
+            account = SimpleNamespace(role=lambda user: "admin" if user in {"admin", "player"} else None)
+            library = SimpleNamespace(campaign_id="fixture", sessions=lambda **_: [])
+            world = {"version": "original", "entities": [], "statements": [], "history": [], "provenance": {}}
+            homes = {"admin": root / "codex-admin", "player": root / "codex-player"}
+            for home in homes.values():
+                home.mkdir()
+
+            @contextmanager
+            def serve():
+                with LocalServer(0, library, public_origin="https://invite.test", data_dir=root, invite_only=True,
+                                 password_file=passwords, archivist_dir=root / "chats",
+                                 archivist_codex_home=homes["admin"], archivist_player_home=homes["player"]) as server:
+                    server.membership = account
+                    server.jobs.list = lambda: []
+                    server.campaign.world = lambda through=None: world
+                    thread = Thread(target=server.serve_forever, daemon=True, kwargs={"poll_interval": .01})
+                    thread.start()
+                    try:
+                        yield server
+                    finally:
+                        server.shutdown()
+                        thread.join()
+
+            def request(server, method, path, cookie=None, body=None):
+                headers = {"Host": server.host, "Origin": server.origin}
+                if cookie:
+                    headers["Cookie"] = cookie
+                if isinstance(body, dict):
+                    headers["Content-Type"] = "application/json"
+                    body = json.dumps(body)
+                elif body is not None:
+                    headers["Content-Type"] = "application/x-www-form-urlencoded"
+                with closing(HTTPConnection(*server.server_address, timeout=3)) as connection:
+                    connection.request(method, path, body, headers)
+                    with connection.getresponse() as response:
+                        return response.status, response.getheader("Set-Cookie"), response.read()
+
+            def login(server, user, prior=None):
+                form = urlencode({"username": user, "password": "fixture-password"})
+                status, cookie, _ = request(server, "POST", "/login", prior, form)
+                self.assertEqual(status, 303)
+                return cookie.split(";", 1)[0]
+
+            research_calls = []
+
+            async def fake_research(workbench, corpus, home, thread_id, prompt, _stop, save, emit, *, model, denied):
+                self.assertTrue((corpus / "campaign.json").is_file())
+                research_calls.append((home, thread_id, denied))
+                (workbench / "note.txt").write_text(prompt)
+                if thread_id is None:
+                    save("thread-" + home.name)
+                emit("item/agentMessage/delta", {"delta": "Answer"})
+                emit("item/completed", {"item": {"type": "commandExecution", "command": "private detail"}})
+                return "completed"
+
+            original_save = Archivist._save
+            finished = Event()
+
+            def save(path, data):
+                original_save(path, data)
+                if data["messages"][-1]["status"] == "completed":
+                    finished.set()
+
+            def ask(server, cookie, prompt, existing=None):
+                finished.clear()
+                status, _, response = request(server, "POST", "/api/archivist", cookie,
+                                              {"message": prompt, "id": existing})
+                self.assertEqual(status, 202)
+                self.assertTrue(finished.wait(3))
+                return json.loads(response)["id"]
+
+            with (patch.object(Archivist, "_save", staticmethod(save)),
+                  patch("stenographer.archivist.chat.research", fake_research)):
+                with serve() as server:
+                    admin, player = login(server, "Admin"), login(server, "Player")
+                    self.assertNotIn(admin.split("=", 1)[1], (root / "sanctum-browser-sessions.json").read_text())
+                    ids = {}
+                    for cookie, user in ((admin, "Admin"), (player, "Player")):
+                        for route in ("/", "/campaign-explorer", "/api/campaign/world", "/api/jobs"):
+                            self.assertEqual(request(server, "GET", route, cookie)[0], 200)
+                        library_info = json.loads(request(server, "GET", "/api/library", cookie)[2])
+                        self.assertEqual(library_info["identity"], user)
+                        self.assertEqual(library_info["dm_sanctum"], user == "Admin")
+                        self.assertTrue(library_info["operator_enabled"] and library_info["archivist_enabled"])
+                        ids[user] = ask(server, cookie, f"Private {user} conversation")
+                    for cookie, owner, other in ((admin, "Admin", "Player"), (player, "Player", "Admin")):
+                        path = "/api/archivist/" + ids[other]
+                        for route in (path, path + "/events"):
+                            self.assertEqual(request(server, "GET", route, cookie)[0], 404)
+                        for route in ("/api/archivist", "/api/archivist/stop", "/api/archivist/delete"):
+                            self.assertEqual(request(server, "POST", route, cookie,
+                                                     {"id": ids[other], "message": "Resume"})[0], 404)
+                        listing = json.loads(request(server, "GET", "/api/archivist", cookie)[2])
+                        self.assertEqual([row["id"] for row in listing["conversations"]], [ids[owner]])
+                        exported = request(server, "GET", "/api/archivist/export", cookie)[2]
+                        self.assertIn(f"Private {owner}".encode(), exported)
+                        for private in (f"Private {other}".encode(), b"thread_id", b"private detail"):
+                            self.assertNotIn(private, exported)
+                    self.assertEqual(research_calls[0], (homes["admin"], None,
+                                                         (server.archivist._owner("player"), homes["player"])))
+                    self.assertEqual(research_calls[1], (homes["player"], None,
+                                                         (server.archivist._owner("admin"), homes["admin"])))
+                    self.assertNotIn(b"Private Admin", (root / "chats/corpus/current/campaign.json").read_bytes())
+
+                with serve() as server:
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], admin)[0], 200)
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], player)[0], 404)
+                    ask(server, player, "Resumed Player question", ids["Player"])
+                    self.assertEqual(research_calls[-1][1], "thread-codex-player")
+                    switched = login(server, "Player", admin)
+                    self.assertEqual(request(server, "GET", "/api/identity", admin)[0], 401)
+                    self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Admin"], switched)[0], 404)
+                    bench = server.archivist._path("player", ids["Player"]).with_suffix(".workbench")
+                    self.assertTrue(bench.exists())
+                    self.assertEqual(request(server, "POST", "/api/archivist/delete", switched,
+                                             {"id": ids["Player"]})[0], 200)
+                    self.assertFalse(bench.exists())
+                    self.assertEqual(request(server, "POST", "/logout", switched)[0], 200)
+                    self.assertEqual(request(server, "GET", "/api/identity", switched)[0], 401)
+                    self.assertEqual(json.loads(request(server, "GET", "/api/campaign/world", player)[2]), world)

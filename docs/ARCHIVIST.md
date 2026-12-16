@@ -20,3 +20,63 @@ The chat streams answer text, tool activity with capped output, and provider-sup
 4. Rehearse with the actual service permissions and memory limit. Verify a transcript read and a workbench write. Confirm that the sandbox denies reads of neighboring workbenches and credential files and denies writes to the corpus. Check sign-in with both operator roles and a regular member. Open The Archivist, ask a cited question, reload, and ask a follow-up. Verify that the World version matches before and after. For rollback, remove the two environment settings and restart the web service.
 
 The launch path uses ChatGPT sign-in, clears API-key environment variables for the SDK, and refuses non-ChatGPT account types. The Archivist shares the selected ChatGPT account's Codex limits. Actual plan usage can be verified against that account's rate-limit windows. Browser chat and Codex thread state are stored separately and both should be retained for resume.
+
+## DM Sanctum V1
+
+Enable Sanctum with `STENOGRAPHER_ARCHIVIST_PLAYER_HOME` or
+`--archivist-player-home`. It requires the existing HTTPS form sign-in and
+invite-only membership. In this mode, the application accepts Admin and Player
+(case-insensitive), stores them under the canonical usernames `admin` and
+`player`, and displays the signed-in name. Grant both names the existing
+`admin` campaign membership through `python -m stenographer.web.access
+--mysql-config <runtime-config> grant <username> admin`. Both identities
+receive the same campaign features. There is still one shared analysis queue
+and one active Archivist turn at a time.
+
+Create a private htpasswd file outside the checkout. Use `htpasswd -B -c
+<new-file> admin` followed by `htpasswd -B <new-file> player` and enter each
+password interactively. Restrict the file to the service owner and mode
+`0600`. Install it atomically at the service's configured password path.
+Sanctum uses a new browser session file under the media data directory to
+retire pre-Sanctum cookies at cutover. Browser sessions use secure cookies
+and persisted token hashes, expire after 12 hours, and can be revoked with
+Sign out. The media data directory must remain private and writable by the
+web service.
+
+Configure a private, non-overlapping Codex home for each identity. Keep the
+existing Admin home if it contains historical Archivist threads. Sign in to
+the new Player home separately using the pinned Codex CLI and an authorized
+ChatGPT subscription. On a headless host use
+`CODEX_HOME=<player-home> <bundled-codex> login --device-auth`. Each home's
+auth files, thread logs and SQLite state stay in that home. The validated
+sandbox allows each turn's workbench and the published read-only corpus. It
+denies both Codex homes and the other identity's Archivist storage. Playback
+and campaign pages continue to share the same campaign and database.
+
+Before cutover, inventory the existing conversation owner directories in
+the Archivist data root and stop the web process before any reassignment.
+The canonical Admin bucket is the SHA-256 hex digest of the lowercase string
+`admin`. Existing conversations in that bucket keep the same IDs, messages,
+workbenches and SDK thread links. If historical conversations are already
+mapped there, no move is needed. For an approved reassignment from another
+legacy bucket, back up the private owner directories, check for conflicting
+IDs, and move the chat JSON together with its same-ID workbench into the
+canonical Admin bucket while the app is stopped. Preserve the original Admin
+Codex home that contains those SDK sessions. Keep backups outside the shared
+corpus and the workbench directories. Player starts from the separate
+`player` bucket.
+
+**Export my conversations** downloads the requesting identity's visible
+messages. It excludes Codex thread IDs, tool histories, reasoning summaries,
+and workbench contents. The shared corpus is built from campaign records,
+transcripts and session analysis artifacts. It does not ingest chat exports.
+Previously published archives remain controlled by their own repository
+permissions. Deleting a conversation removes the chat and workbench. The
+account's private Codex state follows Codex's own retention behavior.
+
+Before enabling the service, verify both Codex homes report ChatGPT login and
+probe the sandbox with synthetic files in both identity directories. After
+cutover, sign in as each identity, verify the same campaign version and
+session access, verify the other identity's chat and stream URLs return 404,
+and test an attributed answer and its continuation. Back up the previous
+release pointer, credential file and service drop-in for rollback.

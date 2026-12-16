@@ -12,18 +12,20 @@ class ResearchLoginRequired(PermissionError):
     """The SDK did not authenticate to a ChatGPT account."""
 
 
-def sdk_config(workbench, corpus, codex_home):
+def sdk_config(workbench, corpus, codex_home, *, denied=()):
     from codex_cli_bin import bundled_codex_path, bundled_path_dir
     from openai_codex import CodexConfig
 
     readable = (corpus, bundled_codex_path().parent, bundled_path_dir())
     filesystem = {str(path): "read" for path in readable if path is not None}
-    filesystem.update({str(workbench): "write", str(codex_home): "deny"})
+    filesystem[str(workbench)] = "write"
+    filesystem.update({str(path): "deny" for path in (codex_home, *denied)})
     rules = ", ".join(f"{json.dumps(path)}={json.dumps(access)}" for path, access in filesystem.items())
     return CodexConfig(
         cwd=str(workbench),
         env={
-            "CODEX_HOME": str(codex_home), "OPENAI_API_KEY": "", "CODEX_API_KEY": "",
+            "CODEX_HOME": str(codex_home), "CODEX_SQLITE_HOME": str(codex_home),
+            "OPENAI_API_KEY": "", "CODEX_API_KEY": "",
             "OPENAI_BASE_URL": "", "CODEX_BASE_URL": "",
         },
         config_overrides=(
@@ -46,7 +48,7 @@ def event_data(event):
     return payload if isinstance(payload, dict) else {}
 
 
-async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None):
+async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None, denied=()):
     from openai_codex import ApprovalMode, AsyncCodex
     from openai_codex.types import ReasoningEffort, ReasoningSummary
 
@@ -65,7 +67,7 @@ async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, sa
 
     async def run():
         nonlocal turn
-        codex = AsyncCodex(sdk_config(workbench, corpus, codex_home))
+        codex = AsyncCodex(sdk_config(workbench, corpus, codex_home, denied=denied))
         try:
             account = (await codex.account()).account
             if account is None or account.root.type != "chatgpt":

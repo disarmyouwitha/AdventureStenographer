@@ -17,7 +17,10 @@ form.addEventListener("submit", async event => {
         reply.status === 401 ? "Check your username and password and try again." :
         "Could not sign in. Try again.");
     }
-    location.reload();
+    try {
+      localStorage.setItem("stenographer-auth-change", String(Date.now()));
+    } catch {}
+    location.replace("/");
   } catch (error) {
     errorMessage.textContent = error.message;
     errorMessage.hidden = false;

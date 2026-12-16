@@ -25,6 +25,11 @@
       <a href="#library">Sessions <span id="session-count"></span></a>
       <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
     </nav>
+    <div id="workspace-account" class="workspace-account" hidden>
+      <span id="workspace-identity"></span>
+      <span id="dm-sanctum" class="muted" hidden>DM Sanctum</span>
+      <button id="sign-out" class="secondary" type="button" hidden>Sign out</button>
+    </div>
   </aside>
   <div class="workspace">
     <main id="main">
@@ -121,6 +126,7 @@
           <div class="archivist-sidebar">
             <button id="archivist-new" class="secondary" type="button">New conversation</button>
             <nav id="archivist-history" aria-label="Archivist conversations"></nav>
+            <a href="/api/archivist/export" download>Export my conversations</a>
           </div>
           <div class="card archivist-chat">
             <div id="archivist-transcript" role="region" aria-label="Conversation messages" tabindex="0"></div>
@@ -131,6 +137,7 @@
                 <label class="check"><input id="archivist-tools" type="checkbox"> Show tool calls</label>
                 <button id="archivist-send" class="primary" type="submit">Send</button>
                 <button id="archivist-stop" class="secondary" type="button" hidden>Stop</button>
+                <button id="archivist-delete" class="secondary" type="button" hidden>Delete conversation</button>
               </div>
             </form>
           </div>

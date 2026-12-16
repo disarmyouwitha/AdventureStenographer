@@ -6,7 +6,10 @@ let sessionSequence = 0;
 
 async function api(path, options) {
   const response = await fetch(path, options);
-  if (response.status === 401) location.reload();
+  if (response.status === 401) {
+    clearPrivateView();
+    location.replace("/");
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Adventure Stenographer could not complete the request.");
   return data;
@@ -21,6 +24,16 @@ function notice(message = "", isError = false) {
 
 async function refreshLibrary() {
   const data = await api("/api/library");
+  if (state.identity && state.identity !== data.identity) {
+    clearPrivateView();
+    location.replace("/");
+    return;
+  }
+  state.identity = data.identity;
+  byId("workspace-account").hidden = !data.sign_out_enabled;
+  byId("workspace-identity").textContent = data.identity || "";
+  byId("dm-sanctum").hidden = !data.dm_sanctum;
+  byId("sign-out").hidden = !data.sign_out_enabled;
   state.sessions = data.sessions;
   state.analysisEnabled = data.analysis_enabled;
   state.archivistEnabled = data.archivist_enabled;
@@ -39,6 +52,42 @@ async function refreshLibrary() {
   if (state.view === "library" && !libraryQuery) renderLibrary(state.sessions);
 }
 
+
+function clearPrivateView() {
+  sessionSequence++;
+  clearArchivistView();
+  byId("workspace-account").hidden = true;
+}
+
+const authChangeKey = "stenographer-auth-change";
+window.addEventListener("storage", event => {
+  if (event.key === authChangeKey) {
+    clearPrivateView();
+    location.replace("/");
+  }
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) {
+    clearPrivateView();
+    location.replace("/");
+  }
+});
+window.addEventListener("pagehide", clearPrivateView);
+
+byId("sign-out").addEventListener("click", async () => {
+  byId("sign-out").disabled = true;
+  try {
+    await post("/logout", {});
+    clearPrivateView();
+    try {
+      localStorage.setItem(authChangeKey, String(Date.now()));
+    } catch {}
+    location.replace("/");
+  } catch (error) {
+    byId("sign-out").disabled = false;
+    notice(error.message, true);
+  }
+});
 
 const menuToggle = byId("menu-toggle");
 const sidebarHeader = menuToggle.parentElement;

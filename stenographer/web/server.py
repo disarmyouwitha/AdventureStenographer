@@ -25,7 +25,7 @@ from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
 from .signin import SignIn
 from .transcript_text import transcript_text
-from ..archivist.chat import Archivist
+from ..archivist.chat import Archivist, SANCTUM_IDENTITIES
 from ..investigation.state import Analysis, MAX_FILE_BYTES
 from ..persistence.database import DatabaseError, MySQL
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError, without_speakers
@@ -59,23 +59,27 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
                  data_dir, invite_only=False, wav_mp3_kbps=None,
                  investigation_token=None, investigation_state=None, password_file=None,
-                 archivist_dir=None, archivist_codex_home=None, archivist_model=None):
+                 archivist_dir=None, archivist_codex_home=None, archivist_model=None, archivist_player_home=None):
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
         if password_file and not invite_only:
             raise ValueError("Form sign-in requires invite-only HTTPS.")
+        if archivist_player_home and not (password_file and archivist_dir and archivist_codex_home):
+            raise ValueError("DM Sanctum requires form sign-in and two Codex homes.")
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.data_dir = Path(data_dir).expanduser()
         self.jobs = Jobs(library, self.data_dir / "audio-jobs", wav_mp3_kbps)
         self.membership = Membership(library) if invite_only else None
-        self.signin = SignIn(password_file) if password_file else None
+        self.sanctum = archivist_player_home is not None
+        session_file = "sanctum-browser-sessions.json" if self.sanctum else "browser-sessions.json"
+        self.signin = SignIn(password_file, self.data_dir / session_file) if password_file else None
         self.worker_token = worker_token
         self.investigation_token = investigation_token
         self.analysis = Analysis(investigation_state) if investigation_state else None
         self.campaign = Campaign(library)
         self.archivist = (Archivist(archivist_dir, archivist_codex_home, library, self.campaign,
-                                    self.analysis, archivist_model) if archivist_dir else None)
+                                    self.analysis, archivist_model, player_home=archivist_player_home) if archivist_dir else None)
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
         self.local_host = urlsplit(self.local_origin).netloc
@@ -139,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             users = self.headers.get_all("X-Stenographer-User") or []
             actor = users[0] if len(users) == 1 else None
-        if not valid_username(actor):
+        if not valid_username(actor) or self.server.sanctum and actor not in SANCTUM_IDENTITIES:
             if signin and self.command == "GET" and self.path in ("/", "/login"):
                 self.send_data(HTTPStatus.OK, (APP / "static/signin.html").read_bytes(), "text/html; charset=utf-8")
             elif signin and self.command == "GET" and self.path == "/campaign-explorer":
@@ -169,7 +173,10 @@ class Handler(BaseHTTPRequestHandler):
         data = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True, max_num_fields=2)
         user, = data.get("username", [""])
         password, = data.get("password", [""])
-        if (not valid_username(user) or not 1 <= len(password.encode("utf-8")) <= 256
+        if self.server.sanctum:
+            user = user.casefold()
+        if (not valid_username(user) or self.server.sanctum and user not in SANCTUM_IDENTITIES
+                or not 1 <= len(password.encode("utf-8")) <= 256
                 or any(ch in password for ch in "\0\r\n")
                 or not signin.verify(user, password) or not self.server.membership.role(user)):
             self.respond(HTTPStatus.UNAUTHORIZED, {"error": "Check your username and password and try again."})
@@ -217,9 +224,15 @@ class Handler(BaseHTTPRequestHandler):
                 if self.operator_required(role):
                     self.archivist_request(actor)
                 return
+            identity = SANCTUM_IDENTITIES[actor] if self.server.sanctum else actor
+            if self.path == "/api/identity":
+                self.respond(HTTPStatus.OK, {"identity": identity})
+                return
             if self.path == "/api/library":
                 self.respond(HTTPStatus.OK, {
                     "campaign_id": self.server.library.campaign_id,
+                    "identity": identity,
+                    "dm_sanctum": self.server.sanctum and actor == "admin",
                     "sign_out_enabled": self.server.signin is not None,
                     "operator_enabled": role in {"admin", "dm"},
                     "analysis_enabled": self.server.analysis is not None,
@@ -325,11 +338,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(HTTPStatus.ACCEPTED, archivist.send(actor, data))
             elif self.path == "/api/archivist/stop":
                 self.respond(HTTPStatus.OK, archivist.stop(actor, data.get("id")))
+            elif self.path == "/api/archivist/delete":
+                self.respond(HTTPStatus.OK, archivist.delete(actor, data.get("id")))
             else:
                 raise Missing("Unknown Archivist action.")
             return
         if self.path == "/api/archivist":
             self.respond(HTTPStatus.OK, {"conversations": archivist.list(actor)})
+            return
+        if self.path == "/api/archivist/export":
+            data = json.dumps(archivist.export(actor), ensure_ascii=False, indent=2).encode() + b"\n"
+            self.send_data(HTTPStatus.OK, data, "application/json; charset=utf-8", filename="archivist-conversations.json")
             return
         parts = self.path.removeprefix("/api/archivist/").split("/")
         if len(parts) == 1:
@@ -341,6 +360,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def archivist_stream(self, archivist, actor, ident):
         snapshot = archivist.get(actor, ident)
+        signin = self.server.signin
+        token = signin.token(self.headers) if signin else None
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -354,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
         heartbeat = monotonic() + 8
         try:
             while monotonic() < deadline:
+                if signin and signin.identity(token) != actor:
+                    return
                 if snapshot != previous:
                     self.wfile.write(f"data: {snapshot}\n\n".encode())
                     self.wfile.flush()
@@ -715,9 +738,13 @@ def main():
                         help="Enable private Archivist conversation storage.")
     parser.add_argument("--archivist-codex-home", type=Path, default=os.environ.get("STENOGRAPHER_ARCHIVIST_CODEX_HOME"),
                         help="Dedicated Codex home with a ChatGPT login.")
+    parser.add_argument("--archivist-player-home", type=Path, default=os.environ.get("STENOGRAPHER_ARCHIVIST_PLAYER_HOME"),
+                        help="Enable DM Sanctum with a separate signed-in Codex home for Player.")
     parser.add_argument("--archivist-model", default=os.environ.get("STENOGRAPHER_ARCHIVIST_MODEL"),
                         help="Override the model used by the Archivist.")
     args = parser.parse_args()
+    if args.archivist_player_home and not (args.archivist_dir and args.archivist_codex_home and args.password_file):
+        parser.error("DM Sanctum requires form sign-in and both Codex homes.")
     if bool(args.archivist_dir) != bool(args.archivist_codex_home):
         parser.error("Set both Archivist directories to enable research.")
     if args.archivist_dir:
@@ -792,7 +819,7 @@ def main():
                      password_file=args.password_file,
                      wav_mp3_kbps=args.wav_mp3_kbps, archivist_dir=args.archivist_dir,
                      archivist_codex_home=args.archivist_codex_home,
-                     archivist_model=args.archivist_model) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+                     archivist_model=args.archivist_model, archivist_player_home=args.archivist_player_home) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:
