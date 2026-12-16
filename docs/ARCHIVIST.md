@@ -128,3 +128,12 @@ the conversation deletes its uploads.
 Install `poppler-utils` on Ranna for PDF text and selected-page rendering.
 These tools run in the existing Codex research sandbox. DOCX is read from its
 document XML without unpacking the archive.
+
+
+Images produced by Codex appear inline on their own reply and open at full
+size when selected. When a turn finishes, the Archivist publishes new
+image-generation files from that turn's Codex thread into a private
+`<conversation-id>.images/` directory. The browser retrieves them through an
+ownership-checked route. Unpublished workbench files and images from earlier
+turns are excluded. Published images survive reloads and are removed from the
+app when their conversation is deleted.

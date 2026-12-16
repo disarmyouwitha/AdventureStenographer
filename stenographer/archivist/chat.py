@@ -15,6 +15,7 @@ from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing
 from .attachments import MAX_ATTACHMENTS, MAX_CONVERSATION_BYTES, MAX_OWNER_BYTES, check_upload
 from .corpus import refresh_corpus, write_json
+from .generated import generated_files, image_directory, publish_images
 from .research import ResearchLoginRequired, research
 
 LIVE = {"running", "stopping"}
@@ -157,13 +158,26 @@ class Archivist:
                         return file.read_bytes(), entry["filename"].split("-", 1)[1]
         raise Missing("This attachment was not found.")
 
+    def image(self, actor, ident, key):
+        path = self._path(actor, ident)
+        with self.lock:
+            data = self._read(path)
+            for message in data["messages"]:
+                for image in message.get("images", []):
+                    if image["id"] != key:
+                        continue
+                    file = image_directory(path) / image["filename"]
+                    if file.is_file() and not file.is_symlink():
+                        return file.read_bytes(), image["mime"]
+        raise Missing("This image was not found.")
+
     def delete(self, actor, ident):
         path = self._path(actor, ident)
         with self.lock:
             if self.active and self.active[0] == path:
                 raise Conflict("Stop research before deleting this conversation.")
             self._read(path)
-            for directory in (path.with_suffix(".workbench"), self._uploads(path)):
+            for directory in (path.with_suffix(".workbench"), self._uploads(path), image_directory(path)):
                 if directory.exists():
                     rmtree(directory)
             path.unlink()
@@ -236,11 +250,16 @@ class Archivist:
                 other_home = self.player_home if other == "player" else self.codex_home
                 denied = (self._owner(other), other_home)
             attachments = {"uploads": self._uploads(path)} if data.get("attachments") else {}
+            previous_images = generated_files(home, data["thread_id"])
             status = asyncio.run(research(workbench, corpus, home, data["thread_id"], prompt,
                                           stopped, save_thread, emit, model=self.model, denied=denied, **attachments))
+            if status == "completed":
+                new_images = generated_files(home, data["thread_id"]) - previous_images
+                with self.lock:
+                    publish_images(path, response, sorted(new_images))
             if status not in {"completed", "stopped"}:
                 status, error = "failed", "Codex could not complete this turn. Try again from the conversation."
-            elif status == "completed" and not response["text"]:
+            elif status == "completed" and not (response["text"] or response.get("images")):
                 status, error = "failed", "Codex finished without returning an answer."
         except ResearchLoginRequired:
             error = "The Archivist requires a signed-in ChatGPT Codex account."

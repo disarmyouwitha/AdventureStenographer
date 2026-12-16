@@ -207,6 +207,18 @@ function renderArchivist(chat) {
       content.textContent = message.text;
       row.append(content);
     }
+    for (const image of message.images || []) {
+      const link = document.createElement("a");
+      link.className = "archivist-image";
+      link.href = `/api/archivist/${encodeURIComponent(chat.id)}/images/${encodeURIComponent(image.id)}`;
+      openInNewTab(link);
+      const preview = document.createElement("img");
+      preview.src = link.href;
+      preview.alt = "Generated image · open full size";
+      preview.loading = "lazy";
+      link.append(preview);
+      row.append(link);
+    }
     if (message.error) row.append(empty(message.error));
     if (message.status === "stopped") row.append(empty("Stopped"));
     function detail(key, label, body) {

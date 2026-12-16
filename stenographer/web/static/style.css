@@ -228,6 +228,9 @@ dialog::backdrop { background: #20282066; }
 .archivist-message pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #archivist-question { min-width: 0; border: 1px solid #adb3a6; border-radius: 6px; padding: 10px; resize: vertical; }
 #archivist-send { margin-inline-start: auto; }
+.archivist-image { display: block; width: fit-content; max-width: 100%; }
+.archivist-image img { display: block; max-width: 100%; max-height: 65dvh; border: 1px solid var(--line);
+  border-radius: 8px; height: auto; object-fit: contain; }
 #archivist-attachments { display: flex; flex-wrap: wrap; gap: 5px 8px; list-style: none; margin: 0; padding: 0; }
 #archivist-attachments li { min-width: 0; max-width: 100%; }
 #archivist-attachments a { display: block; border: 1px solid var(--line); border-radius: 6px;

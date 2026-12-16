@@ -428,6 +428,9 @@ class Handler(BaseHTTPRequestHandler):
         elif len(parts) == 3 and parts[1] == "attachments":
             content, name = archivist.attachment(actor, parts[0], parts[2])
             self.send_data(HTTPStatus.OK, content, "application/octet-stream", filename=name)
+        elif len(parts) == 3 and parts[1] == "images":
+            content, mime = archivist.image(actor, parts[0], parts[2])
+            self.send_data(HTTPStatus.OK, content, mime)
         else:
             raise Missing("Unknown Archivist resource.")
 

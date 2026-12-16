@@ -167,6 +167,64 @@ class ArchivistTests(unittest.TestCase):
                     self.assertEqual(requests[-1][0], None)
                     self.assertEqual(workbench.stat().st_mode & 0o777, 0o700)
 
+    def test_generated_images_attach_only_new_files_to_their_turn(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            actor, stranger = "dm", "other"
+            ident = "f" * 32
+            thread = "af11841c-b401-438c-aed1-99ece1960529"
+            home = root / "codex"
+            outputs = home / "generated_images" / thread
+            outputs.mkdir(parents=True)
+            old_image = b"\x89PNG\r\n\x1a\nprior image"
+            new_image = b"\x89PNG\r\n\x1a\nnew image"
+            (outputs / "exec-52ffd2fb-b6f5-49b3-be24-d9783ba98391.png").write_bytes(old_image)
+            # A different thread's output and symlink are never imported.
+            private_thread = outputs.parent / "decf5bc2-93ab-41e3-a19f-3a33fc378f44"
+            private_thread.mkdir()
+            private_image = private_thread / "exec-6784133b-dcab-41a5-91ef-75aac24ae5dc.png"
+            private_image.write_bytes(old_image)
+            (outputs / private_image.name).symlink_to(private_image)
+
+            def make_archivist():
+                return Archivist(root / "chats", home, None, None, None)
+
+            archivist = make_archivist()
+            path = archivist._path(actor, ident)
+            path.parent.mkdir()
+            Archivist._save(path, {"id": ident, "title": "Synthetic image", "thread_id": thread, "messages": [
+                {"role": "assistant", "status": "completed", "text": "Earlier reply."},
+            ]})
+            finished = Event()
+            original_save = Archivist._save
+
+            def save(path, data):
+                original_save(path, data)
+                if data["messages"][-1]["status"] == "completed" and len(data["messages"]) > 1:
+                    finished.set()
+
+            async def run(_workbench, _corpus, _home, resume_id, *_args, **_options):
+                self.assertEqual(resume_id, thread)
+                (outputs / "exec-2f787685-ffae-421c-b608-394c8f0caa77.png").write_bytes(new_image)
+                return "completed"
+
+            with (patch.object(Archivist, "_save", staticmethod(save)),
+                  patch("stenographer.archivist.chat.refresh_corpus", return_value=(root / "corpus", "v1")),
+                  patch("stenographer.archivist.chat.research", run)):
+                archivist.send(actor, {"id": ident, "message": "Generate an image"})
+                self.assertTrue(finished.wait(2))
+
+            restored = make_archivist()
+            messages = json.loads(restored.get(actor, ident))["messages"]
+            self.assertNotIn("images", messages[0])
+            self.assertEqual(messages[-1]["status"], "completed")
+            key, = [metadata["id"] for metadata in messages[-1]["images"]]
+            self.assertEqual(restored.image(actor, ident, key), (new_image, "image/png"))
+            with self.assertRaises(Missing):
+                restored.image(stranger, ident, key)
+            restored.delete(actor, ident)
+            self.assertFalse(path.with_suffix(".images").exists())
+
     def test_stream_is_read_only_and_requires_operator(self):
         with TemporaryDirectory() as root:
             workspace = Path(root)
