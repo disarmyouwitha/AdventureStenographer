@@ -6,7 +6,7 @@ Every turn uses medium reasoning effort. Investigations run until Codex finishes
 
 ## Research storage
 
-- `corpus/current` points to the shared corpus under the Archivist data directory. Before a turn, the app checks the approved campaign version, session catalog, transcript hashes and available analysis artifacts. Refreshes reuse unchanged files and publish a complete replacement together. The SDK receives read-only access to the active corpus.
+- `corpus/current` points to the shared corpus under the Archivist data directory. Before a turn, the app checks the approved campaign version, session catalog, transcript hashes, available analysis artifacts, and map files. Refreshes reuse unchanged files and publish a complete replacement together. The SDK receives read-only access to the active corpus.
 - Each conversation has a private `<conversation-id>.workbench` directory beside its chat JSON. Codex can write notes, scripts, and intermediate files there. They persist across turns and restarts as provisional research. Approved campaign knowledge comes from the shared corpus.
 - The app records the approved campaign version on the assistant turn before starting Codex. The SDK permission profile grants write access to that conversation’s workbench and read access to the corpus and minimal runtime. Tool networking is disabled and tool reads of the Codex credential store are denied.
 
@@ -103,3 +103,9 @@ that account's active website sessions. Approved World records and transcripts
 remain shared. Every DM or Player account uses the
 subscription sign-in of its Archivist workspace. Individual invitees do not
 need Codex accounts or sign-in steps.
+
+
+The read-only corpus also includes `maps/atlas.json` and the original map
+JPEGs named by the atlas. Map citations open the specific sheet in Campaign
+Explorer. Atlas metadata records display rotation separately from the
+original drawing, so the Archivist can read the printed compass.

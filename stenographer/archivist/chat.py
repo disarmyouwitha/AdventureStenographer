@@ -21,7 +21,7 @@ SANCTUM_IDENTITIES = {"admin": "Admin", "player": "Player"}
 
 
 class Archivist:
-    def __init__(self, directory, codex_home, library, campaign, analysis, model=None, *, player_home=None):
+    def __init__(self, directory, codex_home, library, campaign, analysis, model=None, *, player_home=None, maps_dir=None):
         self.directory = Path(directory).expanduser().resolve()
         self.codex_home = Path(codex_home).expanduser().resolve()
         self.player_home = Path(player_home).expanduser().resolve() if player_home else None
@@ -34,6 +34,7 @@ class Archivist:
         self.library = library
         self.campaign = campaign
         self.analysis = analysis
+        self.maps_dir = maps_dir
         self.model = model
         self.lock = Lock()
         self.active = None
@@ -156,7 +157,8 @@ class Archivist:
 
         status, error = "failed", None
         try:
-            corpus, version = refresh_corpus(self.directory / "corpus", self.library, self.campaign, self.analysis)
+            corpus, version = refresh_corpus(self.directory / "corpus", self.library, self.campaign,
+                                             self.analysis, maps_dir=self.maps_dir)
             if stopped.is_set():
                 return
             workbench = path.with_suffix(".workbench")

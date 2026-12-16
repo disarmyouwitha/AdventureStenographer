@@ -39,7 +39,7 @@ function archivistUrl(id) {
 }
 
 function archivistInline(target, text) {
-  const inline = /\[([^\]\n]+)\]\((#session=[a-f0-9-]{36}&run=[a-f0-9-]{36}&line=[a-f0-9-]{36}&seek=1)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|(?<!\w)_([^_\n]+)_(?!\w)/g;
+  const inline = /\[([^\]\n]+)\]\((#session=[a-f0-9-]{36}&run=[a-f0-9-]{36}&line=[a-f0-9-]{36}&seek=1|#campaign-explorer&map=[a-z0-9-]{1,80})\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|(?<!\w)_([^_\n]+)_(?!\w)/g;
   let end = 0;
   for (const token of text.matchAll(inline)) {
     target.append(text.slice(end, token.index));

@@ -74,7 +74,7 @@ function evidencePanel(citations, sessions, sources, signal) {
   return details;
 }
 
-async function startExplorer(root, catalog, signal) {
+async function startExplorer(root, catalog, signal, requestedMap = null) {
   const $ = selector => root.querySelector(selector);
   const controls = ['#tabs', '#q', '.range'].map($);
   for (const control of controls) control.hidden = true;
@@ -121,7 +121,8 @@ async function startExplorer(root, catalog, signal) {
   const nm=id=>ENT.get(id)?.n??id.replace(/^(character|location|item|creature|faction|other|player)-/,'').replace(/-/g,' ');
   const STBY=new Map(HISTORY.map(s=>[s.i,s]));
 
-  const st={tab:SESS.length ? 'overview' : 'maps',map:maps.keys().next().value,mapPin:null,mapFocus:null,from:MINS,to:MAXS,q:'',sel:null,focusS:null,types:new Set(TYPES),evType:'',support:new Set(SUPPORT)};
+  const linkedMap = maps.has(requestedMap);
+  const st={tab:linkedMap || !SESS.length ? 'maps' : 'overview',map:linkedMap ? requestedMap : maps.keys().next().value,mapPin:null,mapFocus:null,from:MINS,to:MAXS,q:'',sel:null,focusS:null,types:new Set(TYPES),evType:'',support:new Set(SUPPORT)};
   let act=new Map(); // entity activity in range
   const inR=s=>s>=st.from&&s<=st.to;
   function recompute(){act=new Map();ST.forEach(s=>{if(!inR(s.s))return;ids(s).forEach(i=>act.set(i,(act.get(i)||0)+1))})}

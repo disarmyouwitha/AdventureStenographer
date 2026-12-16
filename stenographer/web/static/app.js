@@ -297,17 +297,17 @@ byId("session-title-form").addEventListener("submit", async event => {
   }
 });
 
-function showView(view) {
+function showView(view, explorerMap = null) {
   sessionSequence++;
   state.transcript = null;
   resetPlayer(false);
-  setView(view);
+  setView(view, explorerMap);
 }
 
-function setView(view) {
+function setView(view, explorerMap = null) {
   const previous = state.view;
   if (previous === "archivist" && view !== "archivist") closeArchivistStream();
-  if (previous === "explorer" && view !== "explorer") {
+  if (previous === "explorer" && (view !== "explorer" || explorerMap !== state.explorerMap)) {
     explorerController.abort();
     explorerController = null;
   }
@@ -315,10 +315,11 @@ function setView(view) {
   for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "archivist"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
-  if (view === "explorer" && previous !== "explorer") {
+  state.explorerMap = explorerMap;
+  if (view === "explorer" && !explorerController) {
     const controller = new AbortController();
     explorerController = controller;
-    startExplorer(byId("explorer-view"), state.sessions, controller.signal).catch(() => {
+    startExplorer(byId("explorer-view"), state.sessions, controller.signal, explorerMap).catch(() => {
       if (!controller.signal.aborted) {
         const error = empty("Campaign records could not be loaded. Reload the page to try again.");
         error.classList.add("pad");
@@ -420,8 +421,8 @@ async function openSession(id, citation, analysisView, query) {
 
 function navigate() {
   const route = location.hash.slice(1);
-  if (!route || route === "campaign-explorer") {
-    showView("explorer");
+  if (!route || route === "campaign-explorer" || route.startsWith("campaign-explorer&")) {
+    showView("explorer", new URLSearchParams(route).get("map"));
     return;
   }
   const params = new URLSearchParams(route);

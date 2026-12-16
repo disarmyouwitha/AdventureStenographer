@@ -6,6 +6,7 @@ from pathlib import Path
 from shutil import rmtree
 from tempfile import mkdtemp
 import json
+import re
 
 from ..investigation.changes import CHANGE_FILE
 from ..web.transcript_text import transcript_text
@@ -36,7 +37,26 @@ def saved_corpus(pointer):
     return directory, manifest
 
 
-def refresh_corpus(root, library, campaign, analysis):
+def map_sources(directory):
+    """Read only the atlas and the public-to-campaign drawings named by it."""
+    if directory is None or directory.is_symlink():
+        return {}
+    atlas = directory / "atlas.json"
+    if atlas.is_symlink() or not atlas.is_file():
+        return {}
+    data = atlas.read_bytes()
+    drawings = {"maps/atlas.json": data}
+    for entry in json.loads(data)["maps"]:
+        ident = entry["id"]
+        if not re.fullmatch(r"[a-z0-9-]{1,80}", ident):
+            raise ValueError("Invalid campaign map identifier.")
+        image = directory / f"{ident}.jpg"
+        if not image.is_symlink() and image.is_file():
+            drawings[f"maps/{image.name}"] = image.read_bytes()
+    return drawings
+
+
+def refresh_corpus(root, library, campaign, analysis, *, maps_dir=None):
     """Publish a complete view using cached files from the previous generation."""
     root = root.resolve()
     root.mkdir(mode=0o700, exist_ok=True)
@@ -59,6 +79,8 @@ def refresh_corpus(root, library, campaign, analysis):
                 version = analysis.output_version(session, name)
                 if version is not None:
                     versions[f"analysis/{ident}-{name}"] = list(version)
+    drawings = map_sources(maps_dir)
+    versions.update({name: sha256(data).hexdigest() for name, data in drawings.items()})
     manifest = {"format": FORMAT_VERSION, "campaign_version": world["version"], "files": versions}
     if manifest == old and all((previous / name).is_file() for name in versions):
         return previous, manifest["campaign_version"]
@@ -68,6 +90,8 @@ def refresh_corpus(root, library, campaign, analysis):
     try:
         (generation / "transcripts").mkdir()
         (generation / "analysis").mkdir()
+        if drawings:
+            (generation / "maps").mkdir()
         unchanged = set()
         if old.get("format") == FORMAT_VERSION:
             for name, version in versions.items():
@@ -98,6 +122,9 @@ def refresh_corpus(root, library, campaign, analysis):
                     if data is None or version is None or list(version) != versions[name]:
                         raise RuntimeError("A session analysis changed during refresh.")
                     (generation / name).write_bytes(data)
+        for name, data in drawings.items():
+            if name not in unchanged:
+                (generation / name).write_bytes(data)
         write_json(generation / "manifest.json", manifest)
         replacement.symlink_to(generation.name, target_is_directory=True)
         replacement.replace(pointer)

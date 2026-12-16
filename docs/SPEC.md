@@ -80,5 +80,6 @@ the top-left corner. A pin can link to a child map using `map` or an existing
 campaign location using `entity`. A sheet can also link to its location
 using `entity`. Pins without links can show an optional description in
 `note`. Atlas entries can include a `note` for a map variant or the moment
-it depicts. Atlas metadata is independent of the approved World and affects
-neither extraction nor the Archivist corpus.
+it depicts. The Archivist shares the read-only atlas and original drawings
+from its research corpus. Session Analysis and the approved World stay
+independent of the atlas.

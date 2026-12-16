@@ -72,6 +72,38 @@ class ArchivistTests(unittest.TestCase):
             self.assertFalse((current / "transcripts/session-2.txt").exists())
             self.assertFalse((current / "analysis/session-1-session.md").exists())
 
+    def test_corpus_versions_atlas_and_only_listed_drawings(self):
+        world = {"version": "approved", "entities": [], "statements": [], "history": [], "provenance": {}}
+        campaign = SimpleNamespace(world=lambda: world)
+        library = SimpleNamespace(sessions=lambda **_: [])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            maps = root / "campaign-maps"
+            maps.mkdir()
+            atlas = maps / "atlas.json"
+            atlas.write_text('{"maps":[{"id":"harbor","rotation":-90}]}')
+            drawing = maps / "harbor.jpg"
+            drawing.write_bytes(b"first image")
+            (maps / "unlisted.jpg").write_bytes(b"private draft")
+            (maps / "linked.jpg").symlink_to(maps / "unlisted.jpg")
+            generation, version = refresh_corpus(root / "corpus", library, campaign, None, maps_dir=maps)
+            self.assertEqual(version, "approved")
+            self.assertEqual((generation / "maps" / atlas.name).read_bytes(), atlas.read_bytes())
+            self.assertEqual((generation / "maps" / drawing.name).read_bytes(), b"first image")
+            self.assertEqual({path.name for path in (generation / "maps").iterdir()}, {"atlas.json", drawing.name})
+            self.assertEqual(refresh_corpus(root / "corpus", library, campaign, None, maps_dir=maps),
+                             (generation, version))
+
+            drawing.write_bytes(b"second image")
+            next_generation, next_version = refresh_corpus(root / "corpus", library, campaign, None, maps_dir=maps)
+            self.assertEqual(next_version, version)
+            self.assertNotEqual(next_generation, generation)
+            self.assertEqual((next_generation / "maps" / drawing.name).read_bytes(), b"second image")
+
+            atlas.write_text('{"maps":[{"id":"linked"}]}')
+            revised, _ = refresh_corpus(root / "corpus", library, campaign, None, maps_dir=maps)
+            self.assertEqual({path.name for path in (revised / "maps").iterdir()}, {"atlas.json"})
+
     def test_history_is_private_and_reload_resumes_thread(self):
         with TemporaryDirectory() as root:
             directory = Path(root) / "chats"

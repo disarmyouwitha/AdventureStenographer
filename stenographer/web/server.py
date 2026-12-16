@@ -70,6 +70,7 @@ class LocalServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), Handler)
         self.library = library
         self.data_dir = Path(data_dir).expanduser()
+        self.maps_dir = self.data_dir / "campaign-maps"
         self.jobs = Jobs(library, self.data_dir / "audio-jobs", wav_mp3_kbps)
         self.membership = Membership(library) if invite_only else None
         self.sanctum = archivist_player_home is not None
@@ -81,7 +82,8 @@ class LocalServer(ThreadingHTTPServer):
         self.analysis = Analysis(investigation_state) if investigation_state else None
         self.campaign = Campaign(library)
         self.archivist = (Archivist(archivist_dir, archivist_codex_home, library, self.campaign,
-                                    self.analysis, archivist_model, player_home=archivist_player_home) if archivist_dir else None)
+                                    self.analysis, archivist_model, player_home=archivist_player_home,
+                                    maps_dir=self.maps_dir) if archivist_dir else None)
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
         self.local_host = urlsplit(self.local_origin).netloc
@@ -286,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(HTTPStatus.OK, {"reviews": self.server.campaign.pending()})
                 return
             if self.path == "/api/campaign/maps":
-                atlas = self.server.data_dir / "campaign-maps" / "atlas.json"
+                atlas = self.server.maps_dir / "atlas.json"
                 if not atlas.is_file():
                     self.respond(HTTPStatus.OK, {"maps": []})
                 else:
@@ -296,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
                 image = self.path.removeprefix("/api/campaign/maps/")
                 if not re.fullmatch(r"[a-z0-9-]{1,80}\.jpg", image):
                     raise Missing("Map image not found.")
-                path = self.server.data_dir / "campaign-maps" / image
+                path = self.server.maps_dir / image
                 if not path.is_file() or path.is_symlink():
                     raise Missing("Map image not found.")
                 self.send_data(HTTPStatus.OK, path.read_bytes(), "image/jpeg")
