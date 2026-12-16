@@ -35,10 +35,11 @@ class SanctumTests(unittest.TestCase):
                 home.mkdir()
 
             @contextmanager
-            def serve():
+            def serve(admin_alias=None):
                 with LocalServer(0, library, public_origin="https://invite.test", data_dir=root, invite_only=True,
                                  password_file=passwords, archivist_dir=root / "chats",
-                                 archivist_codex_home=homes["admin"], archivist_player_home=homes["player"]) as server:
+                                 archivist_codex_home=homes["admin"], archivist_player_home=homes["player"],
+                                 archivist_admin_alias=admin_alias) as server:
                     server.membership = account
                     server.jobs.list = lambda: []
                     server.campaign.world = lambda through=None: world
@@ -242,3 +243,20 @@ class SanctumTests(unittest.TestCase):
                     self.assertEqual(request(server, "POST", "/logout", switched)[0], 200)
                     self.assertEqual(request(server, "GET", "/api/identity", switched)[0], 401)
                     self.assertEqual(json.loads(request(server, "GET", "/api/campaign/world", player)[2]), world)
+
+                with serve(admin_alias="Keeper") as server:
+                    admin = login(server, "Admin")
+                    status, cookie, _ = request(server, "POST", "/login", body=keeper)
+                    self.assertEqual(status, 303)
+                    dm = cookie.split(";", 1)[0]
+                    admin_path = "/api/archivist/" + ids["Admin"]
+                    before = request(server, "GET", admin_path, admin)[2]
+                    self.assertEqual(request(server, "GET", admin_path, dm)[2], before)
+                    self.assertEqual(request(server, "GET", admin_path + "/events", dm)[0], 200)
+                    self.assertEqual(request(server, "GET", admin_path, signed_in["bard"])[0], 404)
+                    ask(server, dm, "Resume the shared history", ids["Admin"])
+                    self.assertEqual(research_calls[-1][1], "thread-codex-admin")
+                    self.assertEqual(request(server, "GET", "/api/archivist/export", admin)[2],
+                                     request(server, "GET", "/api/archivist/export", dm)[2])
+                    server.accounts.set_role("keeper", "player")
+                    self.assertEqual(request(server, "GET", admin_path, dm)[0], 404)

@@ -100,6 +100,11 @@ account because those records carry no individual creator. Accounts with
 the same role share the role's Codex login and use the same campaign corpus.
 Each turn continues to use its conversation's existing workbench.
 
+Set `STENOGRAPHER_ARCHIVIST_ADMIN_ALIAS` to an invited DM's username when
+that account and the built-in Admin represent the same person. Both account
+names then use the built-in Admin's Archivist history, including new chats.
+The setting takes effect only while the invited account has the DM role.
+
 An operator can promote an invited account to DM from the server.
 Stop the web service before changing roles. As the service user, from the
 application release directory, run

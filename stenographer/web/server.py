@@ -61,7 +61,8 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, library, worker_token=None, public_origin=None, storage_limit=None, *,
                  data_dir, invite_only=False, wav_mp3_kbps=None,
                  investigation_token=None, investigation_state=None, password_file=None,
-                 archivist_dir=None, archivist_codex_home=None, archivist_model=None, archivist_player_home=None):
+                 archivist_dir=None, archivist_codex_home=None, archivist_model=None, archivist_player_home=None,
+                 archivist_admin_alias=None):
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
         if password_file and not invite_only:
@@ -84,7 +85,7 @@ class LocalServer(ThreadingHTTPServer):
         self.campaign = Campaign(library)
         self.archivist = (Archivist(archivist_dir, archivist_codex_home, library, self.campaign,
                                     self.analysis, archivist_model, player_home=archivist_player_home,
-                                    maps_dir=self.maps_dir) if archivist_dir else None)
+                                    maps_dir=self.maps_dir, admin_alias=archivist_admin_alias) if archivist_dir else None)
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
         self.local_host = urlsplit(self.local_origin).netloc
@@ -823,7 +824,11 @@ def main():
                         help="Enable DM Sanctum with a separate signed-in Codex home for Player.")
     parser.add_argument("--archivist-model", default=os.environ.get("STENOGRAPHER_ARCHIVIST_MODEL"),
                         help="Override the model used by the Archivist.")
+    parser.add_argument("--archivist-admin-alias", default=os.environ.get("STENOGRAPHER_ARCHIVIST_ADMIN_ALIAS"),
+                        help="Give one invited DM account the built-in Admin's Archivist history.")
     args = parser.parse_args()
+    if args.archivist_admin_alias and not (args.archivist_player_home and valid_username(args.archivist_admin_alias)):
+        parser.error("The Archivist Admin alias requires DM Sanctum and a valid username.")
     if args.archivist_player_home and not (args.archivist_dir and args.archivist_codex_home and args.password_file):
         parser.error("DM Sanctum requires form sign-in and both Codex homes.")
     if bool(args.archivist_dir) != bool(args.archivist_codex_home):
@@ -900,7 +905,8 @@ def main():
                      password_file=args.password_file,
                      wav_mp3_kbps=args.wav_mp3_kbps, archivist_dir=args.archivist_dir,
                      archivist_codex_home=args.archivist_codex_home,
-                     archivist_model=args.archivist_model, archivist_player_home=args.archivist_player_home) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+                     archivist_model=args.archivist_model, archivist_player_home=args.archivist_player_home,
+                     archivist_admin_alias=args.archivist_admin_alias) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:

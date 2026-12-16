@@ -24,7 +24,8 @@ SANCTUM_IDENTITIES = {"admin": "Admin", "player": "Player"}
 
 
 class Archivist:
-    def __init__(self, directory, codex_home, library, campaign, analysis, model=None, *, player_home=None, maps_dir=None):
+    def __init__(self, directory, codex_home, library, campaign, analysis, model=None, *,
+                 player_home=None, maps_dir=None, admin_alias=None):
         self.directory = Path(directory).expanduser().resolve()
         self.codex_home = Path(codex_home).expanduser().resolve()
         self.player_home = Path(player_home).expanduser().resolve() if player_home else None
@@ -38,6 +39,7 @@ class Archivist:
         self.campaign = campaign
         self.analysis = analysis
         self.maps_dir = maps_dir
+        self.admin_alias = admin_alias.casefold() if admin_alias else None
         self.model = model
         self.lock = Lock()
         self.active = None
@@ -46,6 +48,8 @@ class Archivist:
         if self.player_home is not None and actor not in SANCTUM_IDENTITIES:
             raise Missing("This conversation was not found.")
         owner = self.directory / sha256(actor.encode()).hexdigest()
+        if actor == "admin" and account and account == self.admin_alias:
+            account = "admin"
         if account is not None and account != actor:
             owner = owner / sha256(account.encode()).hexdigest()
         if owner.resolve() != owner:
