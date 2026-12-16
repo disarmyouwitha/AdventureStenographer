@@ -23,6 +23,7 @@ button:disabled { cursor: default; opacity: .48; }
 .sign-in main { width: min(100%, 400px); margin: 0; padding: 28px; }
 .sign-in h1 { font-size: 2rem; }
 .sign-in form { display: grid; gap: 8px; margin-top: 22px; }
+#password-confirmation-field { display: grid; gap: 8px; }
 .sign-in form button { margin-top: 6px; }
 .menu-toggle { background: transparent; border: 0; padding: 0; flex-shrink: 0; }
 main > .menu-toggle { display: block; margin-bottom: 16px; }
