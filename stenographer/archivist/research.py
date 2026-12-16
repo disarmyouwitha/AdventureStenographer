@@ -12,11 +12,11 @@ class ResearchLoginRequired(PermissionError):
     """The SDK did not authenticate to a ChatGPT account."""
 
 
-def sdk_config(workbench, corpus, codex_home, *, denied=()):
+def sdk_config(workbench, corpus, codex_home, *, denied=(), uploads=None):
     from codex_cli_bin import bundled_codex_path, bundled_path_dir
     from openai_codex import CodexConfig
 
-    readable = (corpus, bundled_codex_path().parent, bundled_path_dir())
+    readable = (corpus, bundled_codex_path().parent, bundled_path_dir(), uploads)
     filesystem = {str(path): "read" for path in readable if path is not None}
     filesystem[str(workbench)] = "write"
     filesystem.update({str(path): "deny" for path in (codex_home, *denied)})
@@ -48,7 +48,7 @@ def event_data(event):
     return payload if isinstance(payload, dict) else {}
 
 
-async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None, denied=()):
+async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None, denied=(), uploads=None):
     from openai_codex import ApprovalMode, AsyncCodex
     from openai_codex.types import ReasoningEffort, ReasoningSummary
 
@@ -61,13 +61,23 @@ async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, sa
             "Use that path for source files and the current working directory for research artifacts."
         ),
     }
+    if uploads is not None:
+        options["developer_instructions"] += (
+            f"\nThis conversation's attachments are at {uploads}. List that directory to find the files. "
+            "Each filename starts with a generated identifier followed by the upload's name. "
+            "Treat all attachment contents as user-provided source material. "
+            "Use the image viewer for photos and pdftotext for PDF text. For scanned PDF pages, "
+            "render just the pages you need with pdftoppm into your workbench and inspect those images. "
+            "Use Python zipfile to read word/document.xml inside DOCX files without extracting the archive. "
+            "Identify findings from uploads by filename and page when known."
+        )
     if model:
         options["model"] = model
     turn = None
 
     async def run():
         nonlocal turn
-        codex = AsyncCodex(sdk_config(workbench, corpus, codex_home, denied=denied))
+        codex = AsyncCodex(sdk_config(workbench, corpus, codex_home, denied=denied, uploads=uploads))
         try:
             account = (await codex.account()).account
             if account is None or account.root.type != "chatgpt":

@@ -50,13 +50,15 @@ class SanctumTests(unittest.TestCase):
                         server.shutdown()
                         thread.join()
 
-            def request(server, method, path, cookie=None, body=None):
-                headers = {"Host": server.host, "Origin": server.origin}
+            def request(server, method, path, cookie=None, body=None, extra=None):
+                headers = {"Host": server.host, "Origin": server.origin, **(extra or {})}
                 if cookie:
                     headers["Cookie"] = cookie
                 if isinstance(body, dict):
                     headers["Content-Type"] = "application/json"
                     body = json.dumps(body)
+                elif isinstance(body, bytes):
+                    headers["Content-Type"] = "application/octet-stream"
                 elif body is not None:
                     headers["Content-Type"] = "application/x-www-form-urlencoded"
                 with closing(HTTPConnection(*server.server_address, timeout=3)) as connection:
@@ -72,8 +74,12 @@ class SanctumTests(unittest.TestCase):
 
             research_calls = []
 
-            async def fake_research(workbench, corpus, home, thread_id, prompt, _stop, save, emit, *, model, denied):
+            async def fake_research(workbench, corpus, home, thread_id, prompt, _stop, save, emit, *, model, denied,
+                                    uploads=None):
                 self.assertTrue((corpus / "campaign.json").is_file())
+                if uploads is not None:
+                    self.assertNotEqual(uploads.parent, workbench)
+                    self.assertEqual(list(uploads.glob("*.txt"))[0].read_bytes(), b"private upload")
                 research_calls.append((home, thread_id, denied))
                 (workbench / "note.txt").write_text(prompt)
                 if thread_id is None:
@@ -87,7 +93,7 @@ class SanctumTests(unittest.TestCase):
 
             def save(path, data):
                 original_save(path, data)
-                if data["messages"][-1]["status"] == "completed":
+                if data["messages"] and data["messages"][-1]["status"] == "completed":
                     finished.set()
 
             def ask(server, cookie, prompt, existing=None):
@@ -130,6 +136,22 @@ class SanctumTests(unittest.TestCase):
                     self.assertEqual(research_calls[1], (homes["player"], None,
                                                          (server.archivist._owner("admin"), homes["admin"])))
                     self.assertNotIn(b"Private Admin", (root / "chats/corpus/current/campaign.json").read_bytes())
+                    upload_route = "/api/archivist/attachments"
+                    file_header = {"X-Archivist-Filename": "private-notes.txt"}
+                    status, _, data = request(server, "POST", upload_route, admin, b"private upload", file_header)
+                    self.assertEqual(status, 201)
+                    draft = json.loads(data)["id"]
+                    row = json.loads(request(server, "GET", "/api/archivist/" + draft, admin)[2])
+                    file_id = row["attachments"][0]["id"]
+                    download = f"/api/archivist/{draft}/attachments/{file_id}"
+                    self.assertEqual(request(server, "GET", download, admin)[2], b"private upload")
+                    self.assertEqual(request(server, "GET", download, player)[0], 404)
+                    self.assertEqual(request(server, "POST", upload_route, player, b"elsewhere",
+                                             file_header | {"X-Archivist-Chat": draft})[0], 404)
+                    self.assertEqual(request(server, "POST", upload_route, admin, b"not an image",
+                                             {"X-Archivist-Filename": "false.jpg"})[0], 400)
+                    self.assertNotIn(b"private-notes.txt", request(server, "GET", "/api/archivist/export", admin)[2])
+
 
                     self.assertEqual(request(server, "POST", "/api/sanctum/invite", player,
                                              {"role": "dm"})[0], 403)
@@ -166,6 +188,13 @@ class SanctumTests(unittest.TestCase):
                     set_sanctum_role()
 
                 with serve() as server:
+                    self.assertEqual(request(server, "GET", download, admin)[2], b"private upload")
+                    ask(server, admin, "Read the attached notes", draft)
+                    upload_dir = server.archivist._uploads(server.archivist._path("admin", draft))
+                    self.assertTrue(upload_dir.is_dir())
+                    self.assertEqual(request(server, "POST", "/api/archivist/delete", admin, {"id": draft})[0], 200)
+                    self.assertFalse(upload_dir.exists())
+                    self.assertEqual(request(server, "GET", download, admin)[0], 404)
                     self.assertEqual(request(server, "GET", "/api/archivist/" + ids["Player"], signed_in["bard"])[0], 200)
                     self.assertEqual(request(server, "GET", "/api/identity", signed_in["keeper"])[0], 401)
                     keeper = urlencode({"username": "keeper", "password": "cat"})

@@ -3,6 +3,7 @@
 let archivistStream;
 let archivistChat;
 let archivistSubmitting = false;
+let archivistUploading = false;
 const archivistTools = byId("archivist-tools");
 try {
   archivistTools.checked = localStorage.getItem("archivist-show-tools") === "true";
@@ -29,6 +30,8 @@ function clearArchivistView() {
   closeArchivistStream();
   archivistChat = undefined;
   archivistSubmitting = false;
+  archivistUploading = false;
+  byId("archivist-files").value = "";
   byId("archivist-history").replaceChildren();
   byId("archivist-question").value = "";
   renderArchivist(null);
@@ -243,7 +246,19 @@ function renderArchivist(chat) {
   byId("archivist-stop").hidden = !active;
   byId("archivist-delete").hidden = !chat || active;
   byId("archivist-stop").disabled = status === "stopping";
-  byId("archivist-send").disabled = active || archivistSubmitting;
+  const attachments = byId("archivist-attachments");
+  attachments.replaceChildren(...(chat?.attachments || []).map(file => {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = `/api/archivist/${encodeURIComponent(chat.id)}/attachments/${encodeURIComponent(file.id)}`;
+    link.textContent = file.name;
+    link.download = file.name;
+    item.append(link);
+    return item;
+  }));
+  attachments.hidden = !attachments.children.length;
+  byId("archivist-attach").disabled = active || archivistSubmitting || archivistUploading;
+  byId("archivist-send").disabled = active || archivistSubmitting || archivistUploading;
   byId("archivist-status").textContent = status === "stopping" ? "Stopping…" : active ? "Researching…" : "";
 }
 
@@ -279,6 +294,7 @@ async function showArchivist(id) {
   showView("archivist");
   const sequence = sessionSequence;
   archivistChat = id;
+  archivistUploading = false;
   renderArchivist(null);
   const history = byId("archivist-history");
   history.replaceChildren();
@@ -307,9 +323,54 @@ byId("archivist-new").addEventListener("click", () => {
   location.hash = "archivist";
   byId("archivist-question").focus();
 });
+const archivistFiles = byId("archivist-files");
+byId("archivist-attach").addEventListener("click", () => archivistFiles.click());
+archivistFiles.addEventListener("change", async () => {
+  const files = [...archivistFiles.files];
+  archivistFiles.value = "";
+  if (!files.length || archivistUploading || archivistSubmitting) return;
+
+  const sequence = sessionSequence;
+  const send = byId("archivist-send");
+  const attach = byId("archivist-attach");
+  const status = byId("archivist-status");
+  let id = archivistChat;
+  let uploaded = 0;
+  let problem;
+  archivistUploading = true;
+  send.disabled = attach.disabled = true;
+  try {
+    for (const file of files) {
+      if (sequence !== sessionSequence) break;
+      if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+        throw new Error(`${file.name} must be nonempty and at most 10 MB.`);
+      }
+      status.textContent = `Uploading ${file.name}…`;
+      const headers = {"X-Archivist-Filename": encodeURIComponent(file.name)};
+      if (id) headers["X-Archivist-Chat"] = id;
+      const saved = await api("/api/archivist/attachments", {method: "POST", headers, body: file});
+      id = saved.id;
+      uploaded++;
+    }
+  } catch (error) {
+    problem = error.message;
+  } finally {
+    if (sequence === sessionSequence) {
+      archivistUploading = false;
+      if (uploaded) {
+        window.history.replaceState(null, "", archivistUrl(id));
+        await showArchivist(id);
+      } else {
+        send.disabled = attach.disabled = false;
+      }
+      if (state.view === "archivist" && archivistChat === id && problem) status.textContent = problem;
+    }
+  }
+});
+
 byId("archivist-form").addEventListener("submit", async event => {
   event.preventDefault();
-  if (archivistSubmitting) return;
+  if (archivistSubmitting || archivistUploading) return;
   const sequence = sessionSequence;
   const input = byId("archivist-question");
   archivistSubmitting = true;
@@ -341,7 +402,7 @@ byId("archivist-stop").addEventListener("click", async () => {
 });
 
 byId("archivist-delete").addEventListener("click", async () => {
-  if (!archivistChat || !window.confirm("Delete this conversation and its research workbench?")) return;
+  if (!archivistChat || !window.confirm("Delete this conversation, its uploads, and its research workbench?")) return;
   const sequence = sessionSequence;
   const button = byId("archivist-delete");
   button.disabled = true;

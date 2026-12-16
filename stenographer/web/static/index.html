@@ -146,7 +146,11 @@
             <form id="archivist-form">
               <p id="archivist-status" class="muted" role="status"></p>
               <textarea id="archivist-question" aria-label="Campaign question" placeholder="Ask about the campaign" maxlength="8000" rows="3" required></textarea>
+              <ul id="archivist-attachments" aria-label="Attached files" hidden></ul>
               <div class="toolbar">
+                <input id="archivist-files" type="file" multiple hidden
+                  accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.txt,.md,.csv,.json">
+                <button id="archivist-attach" class="secondary" type="button">Attach files</button>
                 <label class="check"><input id="archivist-tools" type="checkbox"> Show tool calls</label>
                 <button id="archivist-send" class="primary" type="submit">Send</button>
                 <button id="archivist-stop" class="secondary" type="button" hidden>Stop</button>

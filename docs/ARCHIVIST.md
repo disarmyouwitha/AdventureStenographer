@@ -109,3 +109,22 @@ The read-only corpus also includes `maps/atlas.json` and the original map
 JPEGs named by the atlas. Map citations open the specific sheet in Campaign
 Explorer. Atlas metadata records display rotation separately from the
 original drawing, so the Archivist can read the printed compass.
+
+
+### Conversation attachments
+
+Use **Attach files** to add JPG, PNG, WebP, PDF, DOCX, UTF-8 text, Markdown,
+CSV or JSON to a conversation. Files are limited to 10 MB each and 10 files
+or 40 MB per conversation, with a 200 MB budget per Archivist workspace on
+Ranna. Adding files before the first question saves a new conversation.
+
+Uploads live in a private sibling `<conversation-id>.uploads/` directory.
+They survive restarts and are available to follow-up turns. Codex receives
+read-only access to that conversation's files and uses its separate workbench
+for intermediate work. Download requests check conversation ownership. Files
+stay outside the shared campaign corpus and conversation exports. Deleting
+the conversation deletes its uploads.
+
+Install `poppler-utils` on Ranna for PDF text and selected-page rendering.
+These tools run in the existing Codex research sandbox. DOCX is read from its
+document XML without unpacking the archive.

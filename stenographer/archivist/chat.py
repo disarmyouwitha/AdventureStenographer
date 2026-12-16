@@ -6,12 +6,14 @@ from hashlib import sha256
 from itertools import combinations
 import json
 from pathlib import Path
-from shutil import rmtree
+from shutil import disk_usage, rmtree
+from tempfile import NamedTemporaryFile
 from threading import Event, Lock, Thread
 from uuid import UUID, uuid4
 
 from ..contracts.session_package import PackageError
 from ..web.library import Conflict, Missing
+from .attachments import MAX_ATTACHMENTS, MAX_CONVERSATION_BYTES, MAX_OWNER_BYTES, check_upload
 from .corpus import refresh_corpus, write_json
 from .research import ResearchLoginRequired, research
 
@@ -98,15 +100,72 @@ class Archivist:
                 for chat in self._conversations(actor)
             ]}
 
+    @staticmethod
+    def _uploads(path):
+        directory = path.with_suffix(".uploads")
+        if directory.resolve() != directory:
+            raise RuntimeError("The Archivist attachment path changed.")
+        return directory
+
+    def upload(self, actor, ident, name, body):
+        safe_name = check_upload(name, body)
+        path = self._path(actor, ident or uuid4().hex)
+        with self.lock:
+            if self.active and self.active[0] == path:
+                raise Conflict("Wait for the current research to finish before attaching files.")
+            data = self._read(path) if ident else {
+                "id": path.stem, "title": "New conversation", "thread_id": None, "messages": [],
+            }
+            files = data.setdefault("attachments", [])
+            if (len(files) >= MAX_ATTACHMENTS
+                    or sum(entry["size"] for entry in files) + len(body) > MAX_CONVERSATION_BYTES):
+                raise Conflict("A conversation can hold up to 10 attachments and 40 MB total.")
+            used = sum(file.stat().st_size for file in path.parent.glob("*.uploads/*")
+                       if file.is_file() and not file.is_symlink())
+            if used + len(body) > MAX_OWNER_BYTES or disk_usage(self.directory).free < (2 << 30) + len(body):
+                raise Conflict("There isn’t enough storage available for this attachment.")
+            key = uuid4().hex
+            directory = self._uploads(path)
+            path.parent.mkdir(mode=0o700, exist_ok=True)
+            directory.mkdir(mode=0o700, exist_ok=True)
+            stored = directory / f"{key}-{safe_name}"
+            entry = {"id": key, "name": name, "size": len(body), "filename": stored.name}
+            with NamedTemporaryFile(dir=directory, prefix=".upload-", delete=False) as out:
+                temporary = Path(out.name)
+                try:
+                    out.write(body)
+                    out.flush()
+                    temporary.replace(stored)
+                    files.append(entry)
+                    data["updated_at"] = datetime.now(timezone.utc).isoformat()
+                    self._save(path, data)
+                except BaseException:
+                    stored.unlink(missing_ok=True)
+                    raise
+                finally:
+                    temporary.unlink(missing_ok=True)
+        return {"id": data["id"]}
+
+    def attachment(self, actor, ident, key):
+        path = self._path(actor, ident)
+        with self.lock:
+            data = self._read(path)
+            for entry in data.get("attachments", []):
+                if entry["id"] == key:
+                    file = self._uploads(path) / entry["filename"]
+                    if not file.is_symlink() and file.is_file():
+                        return file.read_bytes(), entry["filename"].split("-", 1)[1]
+        raise Missing("This attachment was not found.")
+
     def delete(self, actor, ident):
         path = self._path(actor, ident)
         with self.lock:
             if self.active and self.active[0] == path:
                 raise Conflict("Stop research before deleting this conversation.")
             self._read(path)
-            workbench = path.with_suffix(".workbench")
-            if workbench.exists():
-                rmtree(workbench)
+            for directory in (path.with_suffix(".workbench"), self._uploads(path)):
+                if directory.exists():
+                    rmtree(directory)
             path.unlink()
         return {"deleted": True}
 
@@ -124,7 +183,9 @@ class Archivist:
                 raise Conflict("The Archivist is already researching a question.")
             if data is None:
                 path.parent.mkdir(mode=0o700, exist_ok=True)
-                data = {"id": ident, "title": " ".join(prompt.split())[:80], "thread_id": None, "messages": []}
+                data = {"id": ident, "thread_id": None, "messages": []}
+            if not data["messages"]:
+                data["title"] = " ".join(prompt.split())[:80]
             response = {"role": "assistant", "text": "", "status": "running", "activity": []}
             data["messages"].extend([{"role": "user", "text": prompt, "status": "completed"}, response])
             data["updated_at"] = updated
@@ -174,8 +235,9 @@ class Archivist:
                 other = "player" if actor == "admin" else "admin"
                 other_home = self.player_home if other == "player" else self.codex_home
                 denied = (self._owner(other), other_home)
+            attachments = {"uploads": self._uploads(path)} if data.get("attachments") else {}
             status = asyncio.run(research(workbench, corpus, home, data["thread_id"], prompt,
-                                          stopped, save_thread, emit, model=self.model, denied=denied))
+                                          stopped, save_thread, emit, model=self.model, denied=denied, **attachments))
             if status not in {"completed", "stopped"}:
                 status, error = "failed", "Codex could not complete this turn. Try again from the conversation."
             elif status == "completed" and not response["text"]:

@@ -27,6 +27,7 @@ from .signin import SignIn
 from .sanctum import BUILTINS, SanctumAccounts
 from .transcript_text import transcript_text
 from ..archivist.chat import Archivist, SANCTUM_IDENTITIES
+from ..archivist.attachments import MAX_UPLOAD_BYTES
 from ..investigation.state import Analysis, MAX_FILE_BYTES
 from ..persistence.database import DatabaseError, MySQL
 from ..contracts.session_package import ARCHIVE_LIMIT, PackageError, without_speakers
@@ -91,6 +92,7 @@ class LocalServer(ThreadingHTTPServer):
         self.host = urlsplit(self.origin).netloc
         self.storage_limit = storage_limit
         self.upload_lock = Lock()
+        self.archivist_upload_lock = Lock()
         self.transcript_search_lock = Lock()
 
     def check_storage(self, length):
@@ -390,6 +392,17 @@ class Handler(BaseHTTPRequestHandler):
             if actor is None:
                 raise Missing("This conversation was not found.")
         if self.command == "POST":
+            if self.path == "/api/archivist/attachments":
+                if not self.server.archivist_upload_lock.acquire(blocking=False):
+                    raise Conflict("Another attachment is uploading. Try again in a moment.")
+                try:
+                    filename = unquote(self.headers.get("X-Archivist-Filename", ""))
+                    ident = self.headers.get("X-Archivist-Chat")
+                    payload = self.read_body(MAX_UPLOAD_BYTES)
+                    self.respond(HTTPStatus.CREATED, archivist.upload(actor, ident, filename, payload))
+                finally:
+                    self.server.archivist_upload_lock.release()
+                return
             data = self.read_object(64_000)
             if self.path == "/api/archivist":
                 self.respond(HTTPStatus.ACCEPTED, archivist.send(actor, data))
@@ -412,6 +425,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(HTTPStatus.OK, archivist.get(actor, parts[0]).encode(), "application/json; charset=utf-8")
         elif len(parts) == 2 and parts[1] == "events":
             self.archivist_stream(archivist, actor, parts[0], account=account)
+        elif len(parts) == 3 and parts[1] == "attachments":
+            content, name = archivist.attachment(actor, parts[0], parts[2])
+            self.send_data(HTTPStatus.OK, content, "application/octet-stream", filename=name)
         else:
             raise Missing("Unknown Archivist resource.")
 
