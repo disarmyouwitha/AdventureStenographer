@@ -224,7 +224,16 @@ async function showWorkshop() {
   try {
     const {drafts} = await api("/api/sanctum/drafts");
     if (sequence !== workshopSequence) return;
-    status.textContent = drafts.length ? "" : "Save a draft from an Archivist conversation to see it here.";
+    status.textContent = "";
+    if (!drafts.length) {
+      const request = document.createElement("strong");
+      request.textContent = "“Save this to DM Workshop.”";
+      const workshop = document.createElement("strong");
+      workshop.textContent = "DM Workshop";
+      status.append("In a DM Archivist chat, ask ", request,
+        " The Archivist knows how to prepare a character, location, item, or event. It adds a save button to its reply, and clicking it saves the draft privately in ",
+        workshop, ".");
+    }
     const cards = drafts.map(draft => {
       const card = document.createElement("article");
       card.className = "card dm-draft";
