@@ -17,6 +17,7 @@ from .attachments import MAX_ATTACHMENTS, MAX_CONVERSATION_BYTES, MAX_OWNER_BYTE
 from .corpus import refresh_corpus, write_json
 from .generated import generated_files, image_directory, publish_images
 from .research import ResearchLoginRequired, research
+from .workshop import capture_draft
 
 LIVE = {"running", "stopping"}
 ANSWER_LIMIT = 48_000
@@ -178,6 +179,25 @@ class Archivist:
                         return file.read_bytes(), image["mime"]
         raise Missing("This image was not found.")
 
+    def workshop_draft(self, actor, ident, turn, *, account=None):
+        if self.player_home is None or actor != "admin" or type(turn) is not int or turn < 0:
+            raise Missing("Draft not found.")
+        path = self._path(actor, ident, account=account)
+        with self.lock:
+            messages = self._read(path)["messages"]
+            if turn >= len(messages):
+                raise Missing("Draft not found.")
+            message = messages[turn]
+            if message["role"] != "assistant" or message["status"] != "completed" or not message.get("draft"):
+                raise Missing("Draft not found.")
+            image = None
+            for item in reversed(message.get("images", [])):
+                file = image_directory(path) / item["filename"]
+                if not file.is_symlink() and file.is_file():
+                    image = file.read_bytes(), item["mime"]
+                    break
+            return path.stem, message["draft"], image
+
     def delete(self, actor, ident, *, account=None):
         path = self._path(actor, ident, account=account)
         with self.lock:
@@ -259,6 +279,9 @@ class Archivist:
             research_options = {"uploads": self._uploads(path)} if data.get("attachments") else {}
             if data.get("research_source") == "world-lite":
                 research_options["world_lite"] = True
+            workshop = self.player_home is not None and actor == "admin"
+            if workshop:
+                research_options["dm_workshop"] = True
             previous_images = generated_files(home, data["thread_id"])
             status = asyncio.run(research(workbench, corpus, home, data["thread_id"], prompt,
                                           stopped, save_thread, emit, model=self.model, denied=denied, **research_options))
@@ -266,9 +289,11 @@ class Archivist:
                 new_images = generated_files(home, data["thread_id"]) - previous_images
                 with self.lock:
                     publish_images(path, response, sorted(new_images))
+                    if workshop:
+                        capture_draft(response)
             if status not in {"completed", "stopped"}:
                 status, error = "failed", "Codex could not complete this turn. Try again from the conversation."
-            elif status == "completed" and not (response["text"] or response.get("images")):
+            elif status == "completed" and not (response["text"] or response.get("images") or response.get("draft")):
                 status, error = "failed", "Codex finished without returning an answer."
         except ResearchLoginRequired:
             error = "The Archivist requires a signed-in ChatGPT Codex account."

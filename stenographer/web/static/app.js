@@ -33,6 +33,8 @@ async function refreshLibrary() {
   byId("workspace-account").hidden = false;
   byId("workspace-identity").textContent = data.sign_out_enabled && !data.sanctum_admin ? data.identity || "" : "";
   state.dmSanctum = data.dm_sanctum;
+  byId("character-link").textContent = state.dmSanctum ? "Characters" : "My Character";
+  byId("character-link").href = state.dmSanctum ? "#dm-sanctum" : "#character";
   byId("dm-sanctum").hidden = !state.dmSanctum;
   byId("sanctum-access").hidden = !data.sanctum_admin;
   byId("sign-out").hidden = !data.sign_out_enabled;
@@ -446,7 +448,8 @@ function navigate() {
   } else if (state.dmSanctum && (route === "dm-sanctum" || route.startsWith("dm-sanctum&"))) {
     showSanctumCharacters(params.get("player"));
   } else if (route === "character") {
-    showCharacter();
+    if (state.dmSanctum) location.replace("#dm-sanctum");
+    else showCharacter();
   } else if (route === "world-timeline") {
     showTimeline();
   } else if (route === "queue" && state.operatorEnabled) {

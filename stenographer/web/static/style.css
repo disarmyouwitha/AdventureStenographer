@@ -280,3 +280,8 @@ dialog::backdrop { background: #20282066; }
 .sanctum-sheet-stats { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 5px 14px; margin: 0; }
 .sanctum-sheet-stats dt { color: var(--muted); }
 .sanctum-sheet-stats dd { margin: 0; overflow-wrap: anywhere; }
+
+.dm-workshop { margin-top: 16px; }
+.dm-workshop .toolbar { justify-content: space-between; }
+#dm-workshop-drafts { display: grid; gap: 10px; }
+.dm-draft p { white-space: pre-wrap; overflow-wrap: anywhere; }

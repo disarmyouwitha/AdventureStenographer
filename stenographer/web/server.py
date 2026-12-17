@@ -27,6 +27,7 @@ from .library import Conflict, Library, Missing, require_id
 from .signin import SignIn
 from .sanctum import BUILTINS, SanctumAccounts
 from .transcript_text import transcript_text
+from .workshop import Workshop
 from ..archivist.chat import Archivist, SANCTUM_IDENTITIES
 from ..archivist.attachments import MAX_UPLOAD_BYTES
 from ..investigation.state import Analysis, MAX_FILE_BYTES
@@ -76,6 +77,7 @@ class LocalServer(ThreadingHTTPServer):
         self.library = library
         self.data_dir = Path(data_dir).expanduser()
         self.maps_dir = self.data_dir / "campaign-maps"
+        self.workshop = Workshop(self.data_dir / "dm-workshop")
         self.characters = CharacterProfiles(self.data_dir / "character-profiles")
         self.jobs = Jobs(library, self.data_dir / "audio-jobs", wav_mp3_kbps)
         self.membership = Membership(library) if invite_only else None
@@ -254,6 +256,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(HTTPStatus.OK, {"accounts": self.server.accounts.users()})
                 return
             path = urlsplit(self.path).path
+            if path == "/api/sanctum/drafts" or path.startswith("/api/sanctum/drafts/"):
+                self.workshop_request(actor, path)
+                return
             if path == SANCTUM_CHARACTERS or path.startswith(SANCTUM_CHARACTERS + "/"):
                 self.sanctum_characters(actor, path.removeprefix(SANCTUM_CHARACTERS))
                 return
@@ -383,6 +388,29 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
         except (DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
+
+    def workshop_request(self, actor, path):
+        accounts = self.server.accounts
+        if accounts is None or accounts.role(actor) != "dm":
+            self.respond(HTTPStatus.FORBIDDEN, {"error": "Only DMs can access the workshop."})
+            return
+        workshop = self.server.workshop
+        if self.command == "GET":
+            if path == "/api/sanctum/drafts":
+                self.respond(HTTPStatus.OK, {"drafts": workshop.list()})
+            elif path.endswith("/image"):
+                content, mime = workshop.image(path.removeprefix("/api/sanctum/drafts/").removesuffix("/image"))
+                self.send_data(HTTPStatus.OK, content, mime)
+            else:
+                raise Missing("Draft not found.")
+        elif path == "/api/sanctum/drafts/roll":
+            data = self.read_object()
+            self.respond(HTTPStatus.OK, workshop.roll(data.get("id")))
+        else:
+            data = self.read_object()
+            chat, draft, image = self.server.archivist.workshop_draft("admin", data.get("chat"),
+                                                                      data.get("turn"), account=actor)
+            self.respond(HTTPStatus.OK, workshop.save(chat, data["turn"], draft, image))
 
     def sanctum_characters(self, actor, suffix):
         accounts = self.server.accounts
@@ -755,6 +783,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/archivist" or self.path.startswith("/api/archivist/"):
                 if self.operator_required(role):
                     self.archivist_request(actor)
+                return
+            if self.path in ("/api/sanctum/drafts", "/api/sanctum/drafts/roll"):
+                self.workshop_request(actor, self.path)
                 return
             if self.path == "/api/character":
                 self.respond(HTTPStatus.OK, self.server.characters.save(actor, self.read_object(PROFILE_REQUEST_BYTES)))

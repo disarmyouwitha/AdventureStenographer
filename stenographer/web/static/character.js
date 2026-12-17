@@ -124,6 +124,8 @@ function clearSanctumCharacters() {
   sanctumPlayerLinks.replaceChildren();
   sanctumCharacterStatus.textContent = "";
   sanctumSheet.replaceChildren();
+  byId("dm-workshop-drafts").replaceChildren();
+  byId("dm-workshop-status").textContent = "";
 }
 
 async function showSanctumCharacters(selected) {
@@ -131,6 +133,7 @@ async function showSanctumCharacters(selected) {
   clearSanctumCharacters();
   const sequence = sanctumCharacterSequence;
   sanctumCharacterStatus.textContent = "Loading players…";
+  loadWorkshop(sequence);
   try {
     const {players} = await api(sanctumCharactersPath);
     if (sequence !== sanctumCharacterSequence) return;
@@ -219,5 +222,47 @@ async function loadSanctumSheet(username, sequence) {
     sanctumCharacterStatus.textContent = "";
   } else {
     sanctumCharacterStatus.textContent = "This player hasn't filled out a character sheet yet.";
+  }
+}
+
+async function loadWorkshop(sequence) {
+  const status = byId("dm-workshop-status");
+  try {
+    const {drafts} = await api("/api/sanctum/drafts");
+    if (sequence !== sanctumCharacterSequence) return;
+    status.textContent = drafts.length ? "" : "Save a draft from an Archivist conversation to see it here.";
+    byId("dm-workshop-drafts").replaceChildren(...drafts.map(draft => {
+      const card = document.createElement("article");
+      card.className = "card dm-draft";
+      const name = document.createElement("h3");
+      name.textContent = `${draft.name} · ${draft.kind}`;
+      const description = document.createElement("p");
+      description.textContent = draft.description;
+      card.append(name, description);
+      if (draft.has_image) {
+        const image = document.createElement("img");
+        image.src = `/api/sanctum/drafts/${draft.id}/image`;
+        image.alt = draft.name;
+        image.className = "sanctum-portrait";
+        image.loading = "lazy";
+        card.append(image);
+      }
+      if (draft.kind === "character") {
+        const stats = document.createElement("p");
+        function update(values) {
+          stats.textContent = ["STR", "DEX", "CON", "INT", "WIS", "CHA"]
+            .map(key => `${key} ${values?.[key] ?? "–"}`).join(" · ");
+        }
+        update(draft.stats);
+        const roll = action("Roll ability scores", async () => {
+          const saved = await post("/api/sanctum/drafts/roll", {id: draft.id});
+          update(saved.stats);
+        });
+        card.append(stats, roll);
+      }
+      return card;
+    }));
+  } catch (error) {
+    if (sequence === sanctumCharacterSequence) status.textContent = error.message;
   }
 }

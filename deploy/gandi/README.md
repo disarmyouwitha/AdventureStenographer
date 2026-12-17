@@ -24,7 +24,9 @@ Install [the portrait dependency](requirements-character.txt) into the web
 service's Python environment. Include `character-profiles/` under the data
 directory in private backups. It holds one account-owned sheet and portrait
 per file and uses the existing HTTPS login. The sheet owner edits it, and
-DMs can read player sheets and portraits from DM Sanctum.
+DMs can read player sheets and portraits from DM Sanctum. Include
+`dm-workshop/` in private backups for DM-only Archivist drafts, stats, and
+illustrations. It is outside the shared research corpus and approved World.
 
 ## Cleanroom session investigations
 

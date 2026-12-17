@@ -219,6 +219,15 @@ function renderArchivist(chat) {
       link.append(preview);
       row.append(link);
     }
+    if (state.dmSanctum && message.draft && message.status === "completed") {
+      const draftStatus = document.createElement("p");
+      draftStatus.setAttribute("role", "status");
+      const save = action(`Save ${message.draft.name} to DM Sanctum`, async () => {
+        const draft = await post("/api/sanctum/drafts", {chat: chat.id, turn: index});
+        draftStatus.textContent = `Saved ${draft.name} to DM Sanctum.`;
+      });
+      row.append(save, draftStatus);
+    }
     if (message.error) row.append(empty(message.error));
     if (message.status === "stopped") row.append(empty("Stopped"));
     function detail(key, label, body) {

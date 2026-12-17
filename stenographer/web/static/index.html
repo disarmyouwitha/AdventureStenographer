@@ -42,7 +42,7 @@
         <div id="sanctum-accounts"></div>
         <p id="sanctum-status" class="muted" role="status"></p>
       </details>
-      <a href="#character">My Character</a>
+      <a id="character-link" href="#character">My Character</a>
       <button id="sign-out" class="secondary" type="button" hidden>Sign out</button>
     </div>
   </aside>
@@ -57,6 +57,14 @@
           <p class="muted" id="sanctum-character-status" role="status"></p>
         </div>
         <div id="sanctum-character-sheet"></div>
+        <section class="card dm-workshop" aria-labelledby="dm-workshop-title">
+          <div class="toolbar">
+            <h2 id="dm-workshop-title">Private Worldbuilding Drafts</h2>
+            <a href="#archivist">Open the Archivist</a>
+          </div>
+          <p id="dm-workshop-status" class="muted" role="status"></p>
+          <div id="dm-workshop-drafts"></div>
+        </section>
       </section>
       <section id="character-view" aria-labelledby="character-title" hidden>
         <div class="page-heading"><h1 id="character-title">My Character</h1></div>

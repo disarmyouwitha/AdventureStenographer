@@ -76,7 +76,7 @@ class SanctumTests(unittest.TestCase):
             research_calls = []
 
             async def fake_research(workbench, corpus, home, thread_id, prompt, _stop, save, emit, *, model, denied,
-                                    uploads=None, world_lite=False):
+                                    uploads=None, world_lite=False, dm_workshop=False):
                 self.assertTrue((corpus / "campaign.json").is_file())
                 self.assertTrue(world_lite)
                 self.assertTrue((corpus / "world-lite/index.md").is_file())
@@ -87,7 +87,11 @@ class SanctumTests(unittest.TestCase):
                 (workbench / "note.txt").write_text(prompt)
                 if thread_id is None:
                     save("thread-" + home.name)
-                emit("item/agentMessage/delta", {"delta": "Answer"})
+                text = "Answer"
+                if prompt == "Workshop a fictional scout":
+                    self.assertTrue(dm_workshop)
+                    text += '\n```sanctum-draft\n{"kind":"character","name":"Scout","description":"Future character"}\n```'
+                emit("item/agentMessage/delta", {"delta": text})
                 emit("item/completed", {"item": {"type": "commandExecution", "command": "private detail"}})
                 return "completed"
 
@@ -260,5 +264,22 @@ class SanctumTests(unittest.TestCase):
                     self.assertEqual(research_calls[-1][1], "thread-codex-admin")
                     self.assertEqual(request(server, "GET", "/api/archivist/export", admin)[2],
                                      request(server, "GET", "/api/archivist/export", dm)[2])
+                    draft_chat = ask(server, dm, "Workshop a fictional scout")
+                    saved = {"chat": draft_chat, "turn": 1}
+                    drafts_route = "/api/sanctum/drafts"
+                    self.assertEqual(request(server, "GET", drafts_route, player)[0], 403)
+                    self.assertEqual(request(server, "POST", drafts_route, player, saved)[0], 403)
+                    status, _, data = request(server, "POST", drafts_route, dm, saved)
+                    self.assertEqual(status, 200)
+                    draft = json.loads(data)
+                    self.assertEqual(draft["name"], "Scout")
+                    status, _, data = request(server, "POST", drafts_route + "/roll", dm, {"id": draft["id"]})
+                    self.assertEqual(status, 200)
+                    stats = json.loads(data)["stats"]
+                    self.assertEqual(len(stats), 6)
+                    self.assertTrue(all(3 <= value <= 18 for value in stats.values()))
+                    self.assertEqual(json.loads(request(server, "POST", drafts_route, dm, saved)[2])["stats"], stats)
+                    self.assertNotIn(b"Future character", (root / "chats/corpus/current/campaign.json").read_bytes())
                     server.accounts.set_role("keeper", "player")
+                    self.assertEqual(request(server, "GET", drafts_route, dm)[0], 403)
                     self.assertEqual(request(server, "GET", admin_path, dm)[0], 404)
