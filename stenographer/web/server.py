@@ -431,9 +431,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         account_path, _, resource = suffix[1:].partition("/")
         username = unquote(account_path[1:]) if account_path.startswith("@") else ""
-        if (not valid_username(username) or accounts.role(username) != "player"
+        if (not valid_username(username) or accounts.role(username) not in {"player", "dm"}
                 or username in BUILTINS and not self.server.membership.role(username)):
-            raise Missing("This player was not found.")
+            raise Missing("This account was not found.")
         if not resource:
             self.respond(HTTPStatus.OK, characters.get(username))
         elif resource == "portrait":

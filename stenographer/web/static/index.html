@@ -49,22 +49,23 @@
   <div class="workspace">
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
-      <section id="dm-sanctum-view" aria-labelledby="sanctum-title" hidden>
-        <div class="page-heading"><h1 id="sanctum-title">DM Sanctum</h1></div>
-        <div class="card sanctum-character-picker">
+      <section id="dm-sanctum-view" aria-labelledby="dm-sanctum-title" hidden>
+        <div class="page-heading"><h1 id="dm-sanctum-title">DM Sanctum</h1></div>
+        <a id="sanctum-profile-back" href="#dm-sanctum" hidden>All player sheets</a>
+        <div id="sanctum-character-directory" class="card sanctum-character-picker">
           <h2>Player character sheets</h2>
           <ul id="sanctum-character-players"></ul>
-          <p class="muted" id="sanctum-character-status" role="status"></p>
         </div>
+        <p class="muted" id="sanctum-character-status" role="status"></p>
         <div id="sanctum-character-sheet"></div>
-        <section class="card dm-workshop" aria-labelledby="dm-workshop-title">
-          <div class="toolbar">
-            <h2 id="dm-workshop-title">Private Worldbuilding Drafts</h2>
-            <a href="#archivist">Open the Archivist</a>
-          </div>
-          <p id="dm-workshop-status" class="muted" role="status"></p>
-          <div id="dm-workshop-drafts"></div>
-        </section>
+      </section>
+      <section id="dm-workshop-view" aria-labelledby="dm-workshop-title" hidden>
+        <div class="page-heading toolbar library-heading">
+          <h1 id="dm-workshop-title">DM Workshop</h1>
+          <a class="secondary action" href="#archivist">Open the Archivist</a>
+        </div>
+        <p id="dm-workshop-status" class="muted" role="status"></p>
+        <div id="dm-workshop-drafts"></div>
       </section>
       <section id="character-view" aria-labelledby="character-title" hidden>
         <div class="page-heading"><h1 id="character-title">My Character</h1></div>

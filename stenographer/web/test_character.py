@@ -98,7 +98,8 @@ class CharacterTests(unittest.TestCase):
                     ])
                     self.assertEqual(json.loads(request(server, "GET", sanctum + "/@faye", dm)[2]), profile)
                     self.assertEqual(request(server, "GET", sanctum + "/@faye/portrait", dm)[2], jpeg)
-                    self.assertEqual(request(server, "GET", sanctum + "/@keeper", dm)[0], 404)
+                    self.assertEqual(request(server, "GET", sanctum + "/@keeper", dm)[0], 200)
+                    self.assertEqual(request(server, "GET", sanctum + "/@unknown", dm)[0], 404)
                     self.assertEqual(request(server, "POST", sanctum + "/@faye", dm, {"fields": fields})[0], 404)
 
             with serve() as server:

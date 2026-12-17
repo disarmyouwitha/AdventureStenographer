@@ -15,7 +15,7 @@ def capture_draft(reply):
         draft = json.loads(match[1])
     except (ValueError, RecursionError):
         return
-    if not isinstance(draft, dict) or draft.get("kind") not in ("character", "item", "location"):
+    if not isinstance(draft, dict) or draft.get("kind") not in ("character", "item", "location", "event"):
         return
     name, description = draft.get("name"), draft.get("description")
     if (not isinstance(name, str) or not 1 <= len(name.strip()) <= 120

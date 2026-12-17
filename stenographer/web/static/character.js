@@ -124,17 +124,21 @@ function clearSanctumCharacters() {
   sanctumPlayerLinks.replaceChildren();
   sanctumCharacterStatus.textContent = "";
   sanctumSheet.replaceChildren();
-  byId("dm-workshop-drafts").replaceChildren();
-  byId("dm-workshop-status").textContent = "";
 }
 
 async function showSanctumCharacters(selected) {
   showView("dm-sanctum");
   clearSanctumCharacters();
   const sequence = sanctumCharacterSequence;
-  sanctumCharacterStatus.textContent = "Loading players…";
-  loadWorkshop(sequence);
+  byId("dm-sanctum-title").textContent = selected ? selected : "DM Sanctum";
+  byId("sanctum-profile-back").hidden = !selected;
+  byId("sanctum-character-directory").hidden = !!selected;
   try {
+    if (selected) {
+      await loadSanctumSheet(selected, sequence);
+      return;
+    }
+    sanctumCharacterStatus.textContent = "Loading players…";
     const {players} = await api(sanctumCharactersPath);
     if (sequence !== sanctumCharacterSequence) return;
     for (const player of players) {
@@ -143,13 +147,11 @@ async function showSanctumCharacters(selected) {
       link.href = `#dm-sanctum&player=${encodeURIComponent(player.username)}`;
       link.textContent = player.player_name || player.username;
       link.title = `@${player.username}`;
-      if (player.username === selected) link.setAttribute("aria-current", "page");
       item.append(link);
       if (player.character_name) item.append(` · ${player.character_name}`);
       sanctumPlayerLinks.append(item);
     }
     sanctumCharacterStatus.textContent = players.length ? "" : "No player accounts yet.";
-    if (selected) await loadSanctumSheet(selected, sequence);
   } catch (error) {
     if (sequence === sanctumCharacterSequence) sanctumCharacterStatus.textContent = error.message;
   }
@@ -217,25 +219,38 @@ async function loadSanctumSheet(username, sequence) {
   sanctumCharacterStatus.textContent = "Loading character sheet…";
   const sheet = await api(path);
   if (sequence !== sanctumCharacterSequence) return;
+  byId("dm-sanctum-title").textContent = sheet.fields.player_name || username;
   if (sheet.has_portrait || Object.values(sheet.fields).some(value => value != null && value !== "")) {
     renderSanctumSheet(sheet, path);
     sanctumCharacterStatus.textContent = "";
   } else {
-    sanctumCharacterStatus.textContent = "This player hasn't filled out a character sheet yet.";
+    sanctumCharacterStatus.textContent = "This account has no saved character sheet yet.";
   }
 }
 
-async function loadWorkshop(sequence) {
+let workshopSequence = 0;
+
+function clearWorkshop() {
+  workshopSequence++;
+  byId("dm-workshop-drafts").replaceChildren();
+  byId("dm-workshop-status").textContent = "";
+}
+
+async function showWorkshop() {
+  showView("dm-workshop");
+  clearWorkshop();
+  const sequence = workshopSequence;
   const status = byId("dm-workshop-status");
+  status.textContent = "Loading drafts…";
   try {
     const {drafts} = await api("/api/sanctum/drafts");
-    if (sequence !== sanctumCharacterSequence) return;
+    if (sequence !== workshopSequence) return;
     status.textContent = drafts.length ? "" : "Save a draft from an Archivist conversation to see it here.";
-    byId("dm-workshop-drafts").replaceChildren(...drafts.map(draft => {
+    const cards = drafts.map(draft => {
       const card = document.createElement("article");
       card.className = "card dm-draft";
       const name = document.createElement("h3");
-      name.textContent = `${draft.name} · ${draft.kind}`;
+      name.textContent = draft.name;
       const description = document.createElement("p");
       description.textContent = draft.description;
       card.append(name, description);
@@ -261,8 +276,19 @@ async function loadWorkshop(sequence) {
         card.append(stats, roll);
       }
       return card;
-    }));
+    });
+    for (const [kind, label] of [["character", "Characters"], ["location", "Locations"],
+                                 ["item", "Items"], ["event", "Events"]]) {
+      const section = document.createElement("section");
+      section.className = "dm-workshop-category";
+      const heading = document.createElement("h2");
+      heading.textContent = label;
+      const entries = cards.filter((_, index) => drafts[index].kind === kind);
+      section.append(heading, ...entries);
+      if (!entries.length) section.append(empty("No drafts yet."));
+      byId("dm-workshop-drafts").append(section);
+    }
   } catch (error) {
-    if (sequence === sanctumCharacterSequence) status.textContent = error.message;
+    if (sequence === workshopSequence) status.textContent = error.message;
   }
 }

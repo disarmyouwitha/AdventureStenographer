@@ -34,7 +34,7 @@ async function refreshLibrary() {
   byId("workspace-identity").textContent = data.sign_out_enabled && !data.sanctum_admin ? data.identity || "" : "";
   state.dmSanctum = data.dm_sanctum;
   byId("character-link").textContent = state.dmSanctum ? "Characters" : "My Character";
-  byId("character-link").href = state.dmSanctum ? "#dm-sanctum" : "#character";
+  byId("character-link").href = state.dmSanctum ? "#dm-workshop" : "#character";
   byId("dm-sanctum").hidden = !state.dmSanctum;
   byId("sanctum-access").hidden = !data.sanctum_admin;
   byId("sign-out").hidden = !data.sign_out_enabled;
@@ -62,6 +62,7 @@ function clearPrivateView() {
   clearArchivistView();
   clearCharacterView();
   clearSanctumCharacters();
+  clearWorkshop();
   byId("workspace-account").hidden = true;
   byId("sanctum-invite-url").value = "";
   byId("sanctum-invite-result").hidden = true;
@@ -108,7 +109,10 @@ async function loadSanctumAccounts() {
   byId("sanctum-accounts").replaceChildren(...accounts.map(account => {
     const row = document.createElement("div");
     row.className = "sanctum-role-row";
-    row.textContent = `${account.username} · ${account.role === "dm" ? "DM" : "Player"}`;
+    const link = document.createElement("a");
+    link.href = `#dm-sanctum&player=${encodeURIComponent(account.username)}`;
+    link.textContent = `${account.username} · ${account.role === "dm" ? "DM" : "Player"}`;
+    row.append(link);
     return row;
   }));
 }
@@ -313,12 +317,13 @@ function setView(view, explorerMap = null) {
   const previous = state.view;
   if (previous === "archivist" && view !== "archivist") closeArchivistStream();
   if (previous === "dm-sanctum" && view !== previous) clearSanctumCharacters();
+  if (previous === "dm-workshop" && view !== previous) clearWorkshop();
   if (previous === "explorer" && (view !== "explorer" || explorerMap !== state.explorerMap)) {
     explorerController.abort();
     explorerController = null;
   }
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "archivist", "character", "dm-sanctum"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "archivist", "character", "dm-sanctum", "dm-workshop"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
   state.explorerMap = explorerMap;
@@ -447,8 +452,10 @@ function navigate() {
     showArchivist(params.get("chat"));
   } else if (state.dmSanctum && (route === "dm-sanctum" || route.startsWith("dm-sanctum&"))) {
     showSanctumCharacters(params.get("player"));
+  } else if (state.dmSanctum && route === "dm-workshop") {
+    showWorkshop();
   } else if (route === "character") {
-    if (state.dmSanctum) location.replace("#dm-sanctum");
+    if (state.dmSanctum) location.replace("#dm-workshop");
     else showCharacter();
   } else if (route === "world-timeline") {
     showTimeline();
