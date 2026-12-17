@@ -28,7 +28,7 @@
     </nav>
     <div id="workspace-account" class="workspace-account" hidden>
       <span id="workspace-identity"></span>
-      <span id="dm-sanctum" class="muted" hidden>DM Sanctum</span>
+      <a id="dm-sanctum" href="#dm-sanctum" hidden>DM Sanctum</a>
       <details id="sanctum-access" hidden>
         <summary>Manage access</summary>
         <form id="sanctum-invite">
@@ -49,6 +49,15 @@
   <div class="workspace">
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
+      <section id="dm-sanctum-view" aria-labelledby="sanctum-title" hidden>
+        <div class="page-heading"><h1 id="sanctum-title">DM Sanctum</h1></div>
+        <div class="card sanctum-character-picker">
+          <h2>Player character sheets</h2>
+          <ul id="sanctum-character-players"></ul>
+          <p class="muted" id="sanctum-character-status" role="status"></p>
+        </div>
+        <div id="sanctum-character-sheet"></div>
+      </section>
       <section id="character-view" aria-labelledby="character-title" hidden>
         <div class="page-heading"><h1 id="character-title">My Character</h1></div>
         <form id="character-form">

@@ -31,8 +31,9 @@ async function refreshLibrary() {
   }
   state.identity = data.identity;
   byId("workspace-account").hidden = false;
-  byId("workspace-identity").textContent = data.sanctum_admin ? "DM Sanctum" : data.sign_out_enabled ? data.identity || "" : "";
-  byId("dm-sanctum").hidden = !data.dm_sanctum || data.sanctum_admin;
+  byId("workspace-identity").textContent = data.sign_out_enabled && !data.sanctum_admin ? data.identity || "" : "";
+  state.dmSanctum = data.dm_sanctum;
+  byId("dm-sanctum").hidden = !state.dmSanctum;
   byId("sanctum-access").hidden = !data.sanctum_admin;
   byId("sign-out").hidden = !data.sign_out_enabled;
   state.sessions = data.sessions;
@@ -58,6 +59,7 @@ function clearPrivateView() {
   sessionSequence++;
   clearArchivistView();
   clearCharacterView();
+  clearSanctumCharacters();
   byId("workspace-account").hidden = true;
   byId("sanctum-invite-url").value = "";
   byId("sanctum-invite-result").hidden = true;
@@ -308,12 +310,13 @@ function showView(view, explorerMap = null) {
 function setView(view, explorerMap = null) {
   const previous = state.view;
   if (previous === "archivist" && view !== "archivist") closeArchivistStream();
+  if (previous === "dm-sanctum" && view !== previous) clearSanctumCharacters();
   if (previous === "explorer" && (view !== "explorer" || explorerMap !== state.explorerMap)) {
     explorerController.abort();
     explorerController = null;
   }
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "archivist", "character"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "archivist", "character", "dm-sanctum"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
   state.explorerMap = explorerMap;
@@ -440,6 +443,8 @@ function navigate() {
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
   } else if (state.archivistEnabled && (route === "archivist" || route.startsWith("archivist&"))) {
     showArchivist(params.get("chat"));
+  } else if (state.dmSanctum && (route === "dm-sanctum" || route.startsWith("dm-sanctum&"))) {
+    showSanctumCharacters(params.get("player"));
   } else if (route === "character") {
     showCharacter();
   } else if (route === "world-timeline") {

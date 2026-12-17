@@ -31,6 +31,7 @@ class CharacterTests(unittest.TestCase):
                                  password_file=root / "htpasswd", archivist_dir=root / "chats",
                                  archivist_codex_home=root / "dm-home",
                                  archivist_player_home=root / "player-home") as server:
+                    server.membership = SimpleNamespace(role=lambda actor: "admin" if actor in {"admin", "player"} else None)
                     thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
                     thread.start()
                     try:
@@ -58,9 +59,11 @@ class CharacterTests(unittest.TestCase):
                       "description": "Raised by crows."}
             with serve() as server:
                 cookies = {}
-                for user in ("faye", "ash"):
+                for user in ("faye", "ash", "keeper"):
                     server.accounts.join(server.accounts.invite(), user, "fixture", "fixture")
                     cookies[user] = server.signin.start(user, None).split(";", 1)[0]
+                server.accounts.set_role("keeper", "dm")
+                admin = server.signin.start("admin", None).split(";", 1)[0]
                 faye, ash = cookies["faye"], cookies["ash"]
                 self.assertEqual(request(server, "GET", "/api/character")[0], 401)
                 self.assertEqual(request(server, "POST", "/api/character", faye, {"fields": fields},
@@ -81,6 +84,22 @@ class CharacterTests(unittest.TestCase):
                 self.assertEqual(json.loads(request(server, "GET", "/api/character", ash)[2])["fields"], {})
                 self.assertEqual(request(server, "GET", "/api/character/portrait?user=faye", ash)[0], 404)
                 self.assertEqual(request(server, "POST", "/api/character", faye, {"fields": fields})[0], 409)
+                sanctum = "/api/sanctum/characters"
+                for route in (sanctum, sanctum + "/@faye", sanctum + "/@faye/portrait"):
+                    self.assertEqual(request(server, "GET", route)[0], 401)
+                    self.assertEqual(request(server, "GET", route, ash)[0], 403)
+                for dm in (admin, cookies["keeper"]):
+                    status, _, body = request(server, "GET", sanctum, dm)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(json.loads(body)["players"], [
+                        {"username": "ash", "player_name": "", "character_name": ""},
+                        {"username": "faye", "player_name": "Faye", "character_name": "Bracken"},
+                        {"username": "player", "player_name": "", "character_name": ""},
+                    ])
+                    self.assertEqual(json.loads(request(server, "GET", sanctum + "/@faye", dm)[2]), profile)
+                    self.assertEqual(request(server, "GET", sanctum + "/@faye/portrait", dm)[2], jpeg)
+                    self.assertEqual(request(server, "GET", sanctum + "/@keeper", dm)[0], 404)
+                    self.assertEqual(request(server, "POST", sanctum + "/@faye", dm, {"fields": fields})[0], 404)
 
             with serve() as server:
                 restored = json.loads(request(server, "GET", "/api/character", faye)[2])

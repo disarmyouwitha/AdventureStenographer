@@ -36,6 +36,7 @@ from ..contracts.worker import JOB_API, MAX_AUDIO_BYTES
 
 
 INVESTIGATION_API = "/api/investigation-worker"
+SANCTUM_CHARACTERS = "/api/sanctum/characters"
 
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent.parent
@@ -252,11 +253,15 @@ class Handler(BaseHTTPRequestHandler):
                 if self.sanctum_admin(actor):
                     self.respond(HTTPStatus.OK, {"accounts": self.server.accounts.users()})
                 return
+            path = urlsplit(self.path).path
+            if path == SANCTUM_CHARACTERS or path.startswith(SANCTUM_CHARACTERS + "/"):
+                self.sanctum_characters(actor, path.removeprefix(SANCTUM_CHARACTERS))
+                return
             identity = SANCTUM_IDENTITIES.get(actor, actor) if self.server.sanctum else actor
             if self.path == "/api/character":
                 self.respond(HTTPStatus.OK, self.server.characters.get(actor))
                 return
-            if urlsplit(self.path).path == "/api/character/portrait":
+            if path == "/api/character/portrait":
                 self.send_data(HTTPStatus.OK, self.server.characters.portrait(actor), "image/jpeg")
                 return
             if self.path == "/api/identity":
@@ -378,6 +383,35 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(HTTPStatus.BAD_REQUEST, {"error": str(error)})
         except (DatabaseError, OSError):
             self.respond(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Could not read the local library."})
+
+    def sanctum_characters(self, actor, suffix):
+        accounts = self.server.accounts
+        if accounts is None or accounts.role(actor) != "dm":
+            self.respond(HTTPStatus.FORBIDDEN, {"error": "Only DMs can view player character sheets."})
+            return
+        characters = self.server.characters
+        if not suffix:
+            players = [row["username"] for row in accounts.users() if row["role"] == "player"]
+            if self.server.membership.role("player"):
+                players.append("player")
+            result = []
+            for username in sorted(players):
+                fields = characters.get(username)["fields"]
+                result.append({"username": username, "player_name": fields.get("player_name", ""),
+                               "character_name": fields.get("character_name", "")})
+            self.respond(HTTPStatus.OK, {"players": result})
+            return
+        account_path, _, resource = suffix[1:].partition("/")
+        username = unquote(account_path[1:]) if account_path.startswith("@") else ""
+        if (not valid_username(username) or accounts.role(username) != "player"
+                or username in BUILTINS and not self.server.membership.role(username)):
+            raise Missing("This player was not found.")
+        if not resource:
+            self.respond(HTTPStatus.OK, characters.get(username))
+        elif resource == "portrait":
+            self.send_data(HTTPStatus.OK, characters.portrait(username), "image/jpeg")
+        else:
+            raise Missing("This character resource was not found.")
 
     def sanctum_admin(self, actor):
         if actor == "admin":

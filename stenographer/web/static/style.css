@@ -265,3 +265,18 @@ dialog::backdrop { background: #20282066; }
   .character-layout { grid-template-columns: minmax(0, 1fr); }
   .portrait-frame { width: min(100%, 200px); }
 }
+
+#dm-sanctum { font-weight: 700; }
+.sanctum-character-picker { max-width: 510px; margin-bottom: 14px; }
+#sanctum-character-players { margin: 0; padding-inline-start: 1.2rem; }
+#sanctum-character-players li + li { margin-top: 6px; }
+#sanctum-character-players a { color: var(--accent-dark); }
+#sanctum-character-players a[aria-current="page"] { font-weight: 700; }
+#sanctum-character-status:empty { display: none; }
+#sanctum-character-sheet h2 { font-size: 1.35rem; }
+#sanctum-character-sheet h3 { margin-top: 5px; }
+#sanctum-character-sheet p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sanctum-portrait { max-width: min(100%, 220px); max-height: 260px; border-radius: 8px; object-fit: contain; }
+.sanctum-sheet-stats { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 5px 14px; margin: 0; }
+.sanctum-sheet-stats dt { color: var(--muted); }
+.sanctum-sheet-stats dd { margin: 0; overflow-wrap: anywhere; }

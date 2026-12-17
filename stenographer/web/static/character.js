@@ -112,3 +112,112 @@ characterForm.addEventListener("submit", async event => {
     if (sequence === characterSequence) characterFields.disabled = false;
   }
 });
+
+const sanctumPlayerLinks = byId("sanctum-character-players");
+const sanctumCharacterStatus = byId("sanctum-character-status");
+const sanctumSheet = byId("sanctum-character-sheet");
+const sanctumCharactersPath = "/api/sanctum/characters";
+let sanctumCharacterSequence = 0;
+
+function clearSanctumCharacters() {
+  sanctumCharacterSequence++;
+  sanctumPlayerLinks.replaceChildren();
+  sanctumCharacterStatus.textContent = "";
+  sanctumSheet.replaceChildren();
+}
+
+async function showSanctumCharacters(selected) {
+  showView("dm-sanctum");
+  clearSanctumCharacters();
+  const sequence = sanctumCharacterSequence;
+  sanctumCharacterStatus.textContent = "Loading players…";
+  try {
+    const {players} = await api(sanctumCharactersPath);
+    if (sequence !== sanctumCharacterSequence) return;
+    for (const player of players) {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = `#dm-sanctum&player=${encodeURIComponent(player.username)}`;
+      link.textContent = player.player_name || player.username;
+      link.title = `@${player.username}`;
+      if (player.username === selected) link.setAttribute("aria-current", "page");
+      item.append(link);
+      if (player.character_name) item.append(` · ${player.character_name}`);
+      sanctumPlayerLinks.append(item);
+    }
+    sanctumCharacterStatus.textContent = players.length ? "" : "No player accounts yet.";
+    if (selected) await loadSanctumSheet(selected, sequence);
+  } catch (error) {
+    if (sequence === sanctumCharacterSequence) sanctumCharacterStatus.textContent = error.message;
+  }
+}
+
+function renderSanctumSheet(sheet, path) {
+  const fields = sheet.fields;
+  const summary = document.createElement("article");
+  summary.className = "card";
+  const title = document.createElement("h2");
+  title.textContent = fields.character_name || "Character sheet";
+  summary.append(title);
+  if (sheet.has_portrait) {
+    const portrait = document.createElement("img");
+    portrait.className = "sanctum-portrait";
+    portrait.alt = "Character portrait";
+    portrait.src = `${path}/portrait?v=${sheet.version}`;
+    summary.append(portrait);
+  }
+  const groups = [
+    ["Character details", [
+      ["player_name", "Player name"], ["pronouns", "Pronouns"], ["ancestry", "Species or ancestry"],
+      ["character_class", "Class or subclass"], ["background", "Background"], ["alignment", "Alignment"],
+      ["level", "Level"],
+    ]],
+    ["Stats", [
+      ["armor_class", "Armor class"], ["max_hp", "Maximum hit points"],
+      ["str", "Strength"], ["dex", "Dexterity"], ["con", "Constitution"],
+      ["int", "Intelligence"], ["wis", "Wisdom"], ["cha", "Charisma"],
+    ]],
+  ];
+  for (const [heading, entries] of groups) {
+    const list = document.createElement("dl");
+    list.className = "sanctum-sheet-stats";
+    for (const [key, label] of entries) {
+      if (fields[key] == null || fields[key] === "") continue;
+      const term = document.createElement("dt");
+      const value = document.createElement("dd");
+      term.textContent = label;
+      value.textContent = fields[key];
+      list.append(term, value);
+    }
+    if (list.childElementCount) {
+      const label = document.createElement("h3");
+      label.textContent = heading;
+      summary.append(label, list);
+    }
+  }
+  for (const [key, label] of [
+    ["description", "Description and backstory"], ["equipment", "Equipment and magic items"],
+    ["spells", "Spells and abilities"], ["notes", "Notes"],
+  ]) {
+    if (!fields[key]) continue;
+    const heading = document.createElement("h3");
+    const prose = document.createElement("p");
+    heading.textContent = label;
+    prose.textContent = fields[key];
+    summary.append(heading, prose);
+  }
+  sanctumSheet.replaceChildren(summary);
+}
+
+async function loadSanctumSheet(username, sequence) {
+  const path = `${sanctumCharactersPath}/@${encodeURIComponent(username)}`;
+  sanctumCharacterStatus.textContent = "Loading character sheet…";
+  const sheet = await api(path);
+  if (sequence !== sanctumCharacterSequence) return;
+  if (sheet.has_portrait || Object.values(sheet.fields).some(value => value != null && value !== "")) {
+    renderSanctumSheet(sheet, path);
+    sanctumCharacterStatus.textContent = "";
+  } else {
+    sanctumCharacterStatus.textContent = "This player hasn't filled out a character sheet yet.";
+  }
+}

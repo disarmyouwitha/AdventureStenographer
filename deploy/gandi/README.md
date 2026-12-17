@@ -23,7 +23,8 @@ The installed unit and drop-ins are authoritative for a running host. Use `syste
 Install [the portrait dependency](requirements-character.txt) into the web
 service's Python environment. Include `character-profiles/` under the data
 directory in private backups. It holds one account-owned sheet and portrait
-per file and uses the existing HTTPS login.
+per file and uses the existing HTTPS login. The sheet owner edits it, and
+DMs can read player sheets and portraits from DM Sanctum.
 
 ## Cleanroom session investigations
 
