@@ -33,7 +33,7 @@ async function refreshLibrary() {
   byId("workspace-account").hidden = false;
   byId("workspace-identity").textContent = data.sign_out_enabled && !data.sanctum_admin ? data.identity || "" : "";
   state.dmSanctum = data.dm_sanctum;
-  byId("character-link").textContent = state.dmSanctum ? "Characters" : "My Character";
+  byId("character-link").textContent = state.dmSanctum ? "DM Workshop" : "My Character";
   byId("character-link").href = state.dmSanctum ? "#dm-workshop" : "#character";
   byId("dm-sanctum").hidden = !state.dmSanctum;
   byId("sanctum-access").hidden = !data.sanctum_admin;
