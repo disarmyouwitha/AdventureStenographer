@@ -451,7 +451,9 @@ function navigate() {
   } else if (state.archivistEnabled && (route === "archivist" || route.startsWith("archivist&"))) {
     showArchivist(params.get("chat"));
   } else if (state.dmSanctum && (route === "dm-sanctum" || route.startsWith("dm-sanctum&"))) {
-    showSanctumCharacters(params.get("player"));
+    const username = params.get("player");
+    if (username) showSanctumProfile(username);
+    else location.replace("#dm-workshop");
   } else if (state.dmSanctum && route === "dm-workshop") {
     showWorkshop();
   } else if (route === "character") {

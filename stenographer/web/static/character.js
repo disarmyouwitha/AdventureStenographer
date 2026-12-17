@@ -113,7 +113,6 @@ characterForm.addEventListener("submit", async event => {
   }
 });
 
-const sanctumPlayerLinks = byId("sanctum-character-players");
 const sanctumCharacterStatus = byId("sanctum-character-status");
 const sanctumSheet = byId("sanctum-character-sheet");
 const sanctumCharactersPath = "/api/sanctum/characters";
@@ -121,37 +120,17 @@ let sanctumCharacterSequence = 0;
 
 function clearSanctumCharacters() {
   sanctumCharacterSequence++;
-  sanctumPlayerLinks.replaceChildren();
   sanctumCharacterStatus.textContent = "";
   sanctumSheet.replaceChildren();
 }
 
-async function showSanctumCharacters(selected) {
+async function showSanctumProfile(username) {
   showView("dm-sanctum");
   clearSanctumCharacters();
   const sequence = sanctumCharacterSequence;
-  byId("dm-sanctum-title").textContent = selected ? selected : "DM Sanctum";
-  byId("sanctum-profile-back").hidden = !selected;
-  byId("sanctum-character-directory").hidden = !!selected;
+  byId("dm-sanctum-title").textContent = username;
   try {
-    if (selected) {
-      await loadSanctumSheet(selected, sequence);
-      return;
-    }
-    sanctumCharacterStatus.textContent = "Loading players…";
-    const {players} = await api(sanctumCharactersPath);
-    if (sequence !== sanctumCharacterSequence) return;
-    for (const player of players) {
-      const item = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = `#dm-sanctum&player=${encodeURIComponent(player.username)}`;
-      link.textContent = player.player_name || player.username;
-      link.title = `@${player.username}`;
-      item.append(link);
-      if (player.character_name) item.append(` · ${player.character_name}`);
-      sanctumPlayerLinks.append(item);
-    }
-    sanctumCharacterStatus.textContent = players.length ? "" : "No player accounts yet.";
+    await loadSanctumSheet(username, sequence);
   } catch (error) {
     if (sequence === sanctumCharacterSequence) sanctumCharacterStatus.textContent = error.message;
   }

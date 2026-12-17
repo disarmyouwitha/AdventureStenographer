@@ -267,10 +267,6 @@ dialog::backdrop { background: #20282066; }
 }
 
 #dm-sanctum { font-weight: 700; }
-.sanctum-character-picker { max-width: 510px; margin-bottom: 14px; }
-#sanctum-character-players { margin: 0; padding-inline-start: 1.2rem; }
-#sanctum-character-players li + li { margin-top: 6px; }
-#sanctum-character-players a { color: var(--accent-dark); }
 #sanctum-character-status:empty { display: none; }
 #sanctum-character-sheet h2 { font-size: 1.35rem; }
 #sanctum-character-sheet h3 { margin-top: 5px; }
@@ -283,6 +279,5 @@ dialog::backdrop { background: #20282066; }
 #dm-workshop-drafts { display: grid; gap: 10px; }
 .dm-draft p { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-#sanctum-profile-back { display: inline-block; margin-bottom: 14px; color: var(--accent-dark); }
 #sanctum-accounts a { color: var(--accent-dark); overflow-wrap: anywhere; }
 .dm-workshop-category { display: grid; gap: 10px; margin-block: 8px 16px; }
