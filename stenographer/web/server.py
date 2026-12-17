@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .access import Membership, valid_username
 from .audio import AUDIO_TYPES, attach_audio, byte_range, recording_path
 from .campaign import Campaign
+from .character import CharacterProfiles, PROFILE_REQUEST_BYTES
 from .jobs import Jobs
 from .library import Conflict, Library, Missing, require_id
 from .signin import SignIn
@@ -44,6 +45,7 @@ FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/character.js": ("character.js", "text/javascript; charset=utf-8"),
     "/archivist.js": ("archivist.js", "text/javascript; charset=utf-8"),
     "/campaign-explorer": ("campaign-explorer.html", "text/html; charset=utf-8"),
     "/campaign-explorer.css": ("campaign-explorer.css", "text/css; charset=utf-8"),
@@ -73,6 +75,7 @@ class LocalServer(ThreadingHTTPServer):
         self.library = library
         self.data_dir = Path(data_dir).expanduser()
         self.maps_dir = self.data_dir / "campaign-maps"
+        self.characters = CharacterProfiles(self.data_dir / "character-profiles")
         self.jobs = Jobs(library, self.data_dir / "audio-jobs", wav_mp3_kbps)
         self.membership = Membership(library) if invite_only else None
         self.sanctum = archivist_player_home is not None
@@ -250,6 +253,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(HTTPStatus.OK, {"accounts": self.server.accounts.users()})
                 return
             identity = SANCTUM_IDENTITIES.get(actor, actor) if self.server.sanctum else actor
+            if self.path == "/api/character":
+                self.respond(HTTPStatus.OK, self.server.characters.get(actor))
+                return
+            if urlsplit(self.path).path == "/api/character/portrait":
+                self.send_data(HTTPStatus.OK, self.server.characters.portrait(actor), "image/jpeg")
+                return
             if self.path == "/api/identity":
                 self.respond(HTTPStatus.OK, {"identity": identity})
                 return
@@ -712,6 +721,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/archivist" or self.path.startswith("/api/archivist/"):
                 if self.operator_required(role):
                     self.archivist_request(actor)
+                return
+            if self.path == "/api/character":
+                self.respond(HTTPStatus.OK, self.server.characters.save(actor, self.read_object(PROFILE_REQUEST_BYTES)))
                 return
             if self.server.accounts and self.path == "/api/sanctum/invite":
                 self.sanctum_request(actor)

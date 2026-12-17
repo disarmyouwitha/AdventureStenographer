@@ -57,6 +57,7 @@ async function refreshLibrary() {
 function clearPrivateView() {
   sessionSequence++;
   clearArchivistView();
+  clearCharacterView();
   byId("workspace-account").hidden = true;
   byId("sanctum-invite-url").value = "";
   byId("sanctum-invite-result").hidden = true;
@@ -312,7 +313,7 @@ function setView(view, explorerMap = null) {
     explorerController = null;
   }
   state.view = view;
-  for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "archivist"]) {
+  for (const name of ["library", "upload", "queue", "transcript", "review", "explorer", "world-timeline", "archivist", "character"]) {
     byId(`${name}-view`).hidden = name !== view;
   }
   state.explorerMap = explorerMap;
@@ -439,6 +440,8 @@ function navigate() {
     openSession(id, citation, params.get("view") === "analysis", params.get("q"));
   } else if (state.archivistEnabled && (route === "archivist" || route.startsWith("archivist&"))) {
     showArchivist(params.get("chat"));
+  } else if (route === "character") {
+    showCharacter();
   } else if (route === "world-timeline") {
     showTimeline();
   } else if (route === "queue" && state.operatorEnabled) {

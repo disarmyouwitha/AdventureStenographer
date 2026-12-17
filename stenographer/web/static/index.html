@@ -10,6 +10,7 @@
   <script src="/app.js" defer></script>
   <script src="/campaign-explorer.js" defer></script>
   <script src="/archivist.js" defer></script>
+  <script src="/character.js" defer></script>
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
@@ -22,6 +23,7 @@
     <nav id="site-menu" class="workspace-nav" aria-label="Menu">
       <a href="#campaign-explorer">Campaign Explorer</a>
       <a id="archivist-link" href="#archivist" hidden>The Archivist</a>
+      <a href="#character">My Character</a>
       <a href="#library">Sessions <span id="session-count"></span></a>
       <a id="queue-link" href="#queue" hidden>Queue <span id="queue-count"></span></a>
     </nav>
@@ -47,6 +49,62 @@
   <div class="workspace">
     <main id="main">
       <p id="notice" class="notice" role="status" hidden></p>
+      <section id="character-view" aria-labelledby="character-title" hidden>
+        <div class="page-heading"><h1 id="character-title">My Character</h1></div>
+        <form id="character-form">
+          <fieldset id="character-fields" disabled>
+            <legend class="sr-only">Character sheet</legend>
+            <div class="character-layout">
+              <div class="card character-portrait">
+                <div class="portrait-frame">
+                  <img id="character-portrait" alt="Character portrait" hidden>
+                  <span id="character-no-portrait">No portrait yet</span>
+                </div>
+                <label for="character-file">Character portrait</label>
+                <input type="file" id="character-file" accept="image/jpeg,image/png,image/webp" aria-describedby="character-portrait-hint">
+                <small class="muted" id="character-portrait-hint">JPG, PNG or WebP · up to 5 MB</small>
+                <button class="secondary" type="button" id="character-remove-portrait" hidden>Remove portrait</button>
+              </div>
+              <div class="card">
+                <div class="character-grid">
+                  <label>Player name <input name="player_name" autocomplete="off" maxlength="80"></label>
+                  <label>Character name <input name="character_name" autocomplete="off" maxlength="120"></label>
+                  <label>Pronouns <input name="pronouns" maxlength="60"></label>
+                  <label>Species or ancestry <input name="ancestry" maxlength="80"></label>
+                  <label>Class or subclass <input name="character_class" maxlength="100"></label>
+                  <label>Background <input name="background" maxlength="100"></label>
+                  <label>Alignment <input name="alignment" maxlength="60"></label>
+                  <label>Level <input name="level" type="number" min="1" max="99" inputmode="numeric"></label>
+                </div>
+                <label>Description and backstory <textarea name="description" rows="4" maxlength="4000"></textarea></label>
+              </div>
+            </div>
+            <details class="card character-details">
+              <summary>Stats</summary>
+              <div class="character-grid">
+                <label>Armor class <input name="armor_class" type="number" min="0" max="99" inputmode="numeric"></label>
+                <label>Maximum hit points <input name="max_hp" type="number" min="1" max="9999" inputmode="numeric"></label>
+              </div>
+              <div class="character-abilities">
+                <label>STR <input name="str" type="number" min="1" max="30" inputmode="numeric" aria-label="Strength"></label>
+                <label>DEX <input name="dex" type="number" min="1" max="30" inputmode="numeric" aria-label="Dexterity"></label>
+                <label>CON <input name="con" type="number" min="1" max="30" inputmode="numeric" aria-label="Constitution"></label>
+                <label>INT <input name="int" type="number" min="1" max="30" inputmode="numeric" aria-label="Intelligence"></label>
+                <label>WIS <input name="wis" type="number" min="1" max="30" inputmode="numeric" aria-label="Wisdom"></label>
+                <label>CHA <input name="cha" type="number" min="1" max="30" inputmode="numeric" aria-label="Charisma"></label>
+              </div>
+            </details>
+            <details class="card character-details">
+              <summary>Equipment, spells and notes</summary>
+              <label>Equipment and magic items <textarea name="equipment" rows="3" maxlength="4000"></textarea></label>
+              <label>Spells and abilities <textarea name="spells" rows="3" maxlength="4000"></textarea></label>
+              <label>Notes <textarea name="notes" rows="3" maxlength="4000"></textarea></label>
+            </details>
+            <button class="primary" type="submit">Save character</button>
+          </fieldset>
+          <p class="muted" id="character-status" role="status"></p>
+        </form>
+      </section>
       <section id="library-view" aria-labelledby="library-title" hidden>
         <div class="page-heading toolbar library-heading">
           <h1 id="library-title">Sessions</h1>
