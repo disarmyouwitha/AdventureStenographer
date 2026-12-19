@@ -58,8 +58,38 @@
       <section id="dm-workshop-view" aria-labelledby="dm-workshop-title" hidden>
         <div class="page-heading toolbar library-heading">
           <h1 id="dm-workshop-title">DM Workshop</h1>
+          <button id="dm-workshop-new" class="primary" type="button">New draft</button>
           <a class="secondary action" href="#archivist">Open the Archivist</a>
         </div>
+        <form id="dm-workshop-editor" class="card" hidden>
+          <h2 id="dm-workshop-editor-title">New draft</h2>
+          <div class="dm-workshop-fields">
+            <label>Category
+              <select name="kind">
+                <option value="character">Character</option>
+                <option value="location">Location</option>
+                <option value="item">Item</option>
+                <option value="event">Event</option>
+              </select>
+            </label>
+            <label>Name <input name="name" required maxlength="120"></label>
+          </div>
+          <label>Description <textarea name="description" required maxlength="6000" rows="6"></textarea></label>
+          <fieldset id="dm-workshop-scores" class="dm-workshop-scores">
+            <legend>Ability scores (optional)</legend>
+            <label>STR <input name="STR" type="number" min="3" max="18"></label>
+            <label>DEX <input name="DEX" type="number" min="3" max="18"></label>
+            <label>CON <input name="CON" type="number" min="3" max="18"></label>
+            <label>INT <input name="INT" type="number" min="3" max="18"></label>
+            <label>WIS <input name="WIS" type="number" min="3" max="18"></label>
+            <label>CHA <input name="CHA" type="number" min="3" max="18"></label>
+          </fieldset>
+          <div class="toolbar">
+            <button class="primary" type="submit">Save draft</button>
+            <button id="dm-workshop-cancel" class="secondary" type="button">Cancel</button>
+          </div>
+          <p id="dm-workshop-editor-status" class="muted" role="status"></p>
+        </form>
         <p id="dm-workshop-status" class="muted" role="status"></p>
         <div id="dm-workshop-drafts"></div>
       </section>

@@ -278,6 +278,24 @@ dialog::backdrop { background: #20282066; }
 
 #dm-workshop-drafts { display: grid; gap: 10px; }
 .dm-draft p { white-space: pre-wrap; overflow-wrap: anywhere; }
+#dm-workshop-editor { display: grid; gap: 12px; margin-bottom: 16px; }
+#dm-workshop-editor label { display: grid; gap: 4px; }
+#dm-workshop-editor input, #dm-workshop-editor select, #dm-workshop-editor textarea {
+  width: 100%;
+  background: white;
+  border: 1px solid #adb3a6;
+  border-radius: 6px;
+  padding: 8px;
+  color: inherit;
+}
+#dm-workshop-editor textarea { resize: vertical; }
+#dm-workshop-scores { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 6px; }
+.dm-workshop-fields, .dm-workshop-scores:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 8px;
+}
+#dm-workshop-editor-status:empty { display: none; }
 
 #sanctum-accounts a { color: var(--accent-dark); overflow-wrap: anywhere; }
 .dm-workshop-category { display: grid; gap: 10px; margin-block: 8px 16px; }

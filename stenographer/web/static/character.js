@@ -208,9 +208,80 @@ async function loadSanctumSheet(username, sequence) {
 }
 
 let workshopSequence = 0;
+let editingDraft;
+const workshopEditor = byId("dm-workshop-editor");
+const workshopScores = byId("dm-workshop-scores");
+const workshopEditorStatus = byId("dm-workshop-editor-status");
+const workshopAbilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+
+function closeWorkshopEditor() {
+  editingDraft = undefined;
+  workshopEditor.hidden = true;
+  workshopEditor.reset();
+  workshopEditorStatus.textContent = "";
+  for (const control of workshopEditor.elements) control.disabled = false;
+}
+
+function showWorkshopScores() {
+  workshopScores.hidden = workshopEditor.elements.kind.value !== "character";
+  workshopScores.disabled = workshopScores.hidden;
+}
+
+function openWorkshopEditor(draft) {
+  closeWorkshopEditor();
+  editingDraft = draft && {...draft};
+  const fields = workshopEditor.elements;
+  byId("dm-workshop-editor-title").textContent = draft ? "Edit draft" : "New draft";
+  fields.kind.value = draft?.kind ?? "character";
+  fields.name.value = draft?.name ?? "";
+  fields.description.value = draft?.description ?? "";
+  for (const key of workshopAbilities) fields[key].value = draft?.stats?.[key] ?? "";
+  showWorkshopScores();
+  workshopEditor.hidden = false;
+  fields.name.focus();
+}
+
+byId("dm-workshop-new").addEventListener("click", () => openWorkshopEditor());
+byId("dm-workshop-cancel").addEventListener("click", () => {
+  closeWorkshopEditor();
+  byId("dm-workshop-new").focus();
+});
+workshopEditor.elements.kind.addEventListener("change", showWorkshopScores);
+workshopEditor.addEventListener("submit", async event => {
+  event.preventDefault();
+  const fields = workshopEditor.elements;
+  const payload = {kind: fields.kind.value, name: fields.name.value, description: fields.description.value};
+  if (payload.kind === "character" && workshopAbilities.some(key => fields[key].value)) {
+    if (workshopAbilities.some(key => !fields[key].value)) {
+      workshopEditorStatus.textContent = "Enter all six ability scores or leave them blank.";
+      return;
+    }
+    payload.stats = Object.fromEntries(workshopAbilities.map(key => [key, fields[key].valueAsNumber]));
+  }
+  if (editingDraft) {
+    payload.id = editingDraft.id;
+    payload.revision = editingDraft.revision;
+  }
+  const sequence = workshopSequence;
+  byId("dm-workshop-new").disabled = true;
+  for (const control of fields) control.disabled = true;
+  workshopEditorStatus.textContent = "Saving…";
+  try {
+    await post(`/api/sanctum/drafts/${payload.id ? "update" : "create"}`, payload);
+    if (sequence === workshopSequence) await showWorkshop();
+  } catch (error) {
+    if (sequence !== workshopSequence) return;
+    for (const control of fields) control.disabled = false;
+    showWorkshopScores();
+    byId("dm-workshop-new").disabled = false;
+    workshopEditorStatus.textContent = error.message;
+  }
+});
 
 function clearWorkshop() {
   workshopSequence++;
+  closeWorkshopEditor();
+  byId("dm-workshop-new").disabled = false;
   byId("dm-workshop-drafts").replaceChildren();
   byId("dm-workshop-status").textContent = "";
 }
@@ -250,19 +321,32 @@ async function showWorkshop() {
         image.loading = "lazy";
         card.append(image);
       }
+      const actions = document.createElement("div");
+      actions.className = "toolbar";
+      actions.append(action("Edit", () => {
+        if (!byId("dm-workshop-new").disabled) openWorkshopEditor(draft);
+      }));
+      actions.append(action("Delete", async () => {
+        if (!window.confirm(`Delete “${draft.name}” from DM Workshop?`)) return;
+        await post("/api/sanctum/drafts/delete", {id: draft.id, revision: draft.revision});
+        if (sequence === workshopSequence) await showWorkshop();
+      }));
       if (draft.kind === "character") {
         const stats = document.createElement("p");
         function update(values) {
-          stats.textContent = ["STR", "DEX", "CON", "INT", "WIS", "CHA"]
+          stats.textContent = workshopAbilities
             .map(key => `${key} ${values?.[key] ?? "–"}`).join(" · ");
         }
         update(draft.stats);
         const roll = action("Roll ability scores", async () => {
           const saved = await post("/api/sanctum/drafts/roll", {id: draft.id});
+          Object.assign(draft, saved);
           update(saved.stats);
         });
-        card.append(stats, roll);
+        card.append(stats);
+        actions.append(roll);
       }
+      card.append(actions);
       return card;
     });
     for (const [kind, label] of [["character", "Characters"], ["location", "Locations"],

@@ -403,6 +403,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_data(HTTPStatus.OK, content, mime)
             else:
                 raise Missing("Draft not found.")
+        elif path in ("/api/sanctum/drafts/create", "/api/sanctum/drafts/update"):
+            data = self.read_object(96 * 1024)
+            editing = path.endswith("/update")
+            self.respond(HTTPStatus.OK if editing else HTTPStatus.CREATED, workshop.write(data, editing=editing))
+        elif path == "/api/sanctum/drafts/delete":
+            workshop.delete(self.read_object())
+            self.respond(HTTPStatus.OK, {"deleted": True})
         elif path == "/api/sanctum/drafts/roll":
             data = self.read_object()
             self.respond(HTTPStatus.OK, workshop.roll(data.get("id")))
@@ -784,7 +791,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.operator_required(role):
                     self.archivist_request(actor)
                 return
-            if self.path in ("/api/sanctum/drafts", "/api/sanctum/drafts/roll"):
+            if self.path in ("/api/sanctum/drafts", "/api/sanctum/drafts/roll", "/api/sanctum/drafts/create",
+                             "/api/sanctum/drafts/update", "/api/sanctum/drafts/delete"):
                 self.workshop_request(actor, self.path)
                 return
             if self.path == "/api/character":
