@@ -38,7 +38,7 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
   let tileIndex=0;
   const root = ctx.levelGroups.get("surface")!;
   // Sample one shoreline for all the render tiles, including the Golden Coast.
-  const coastTint = options?.regional && !options.bakeOnly && !s.reefs?.length
+  const coastTint = options?.regional && !options.bakeOnly
     ? buildCoastTint(s) : undefined;
   const detail = ctx.highRes && !options?.overview ? 1.5 : 1;
   // Finer Plains raster preserves narrow branching rivers, and the local town
@@ -244,7 +244,7 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
       flatShading: false,
     });
     if (ctx.highRes) detailGroundMaterial(material);
-    if (options?.regional) blendOceanFloor(material, s.size, coastTint, harbor);
+    if (options?.regional) blendOceanFloor(material, s.size, coastTint, harbor, Boolean(s.reefs?.length));
     if (!outer && (coastTint || harbor)) material.addEventListener("dispose", () => {
       coastTint?.dispose();
       harbor?.texture.dispose();
@@ -297,10 +297,13 @@ function buildCoastTint(s: ReliefSpec, limits?: Bounds, falloff = 9) {
   const w = x1 - x0, d = z1 - z0, width = 128, height = Math.round(width * d / w);
   const dx = w / width, dz = d / height, diagonal = Math.hypot(dx, dz);
   const distance = new Float32Array(width * height);
+  const tint = new Uint8Array(distance.length * 2);
   for (let z = 0; z < height; z++) {
     for (let x = 0; x < width; x++) {
-      const y = sample(s, x0 + (x + 0.5) * dx, z0 + (z + 0.5) * dz).y;
-      distance[z * width + x] = y >= 0 ? 0 : Infinity;
+      const terrain = sample(s, x0 + (x + 0.5) * dx, z0 + (z + 0.5) * dz);
+      const index = z * width + x;
+      distance[index] = terrain.y >= 0 ? 0 : Infinity;
+      tint[index * 2 + 1] = Math.round(255 * (terrain.reefCoverage ?? 0));
     }
   }
   for (const step of [1, -1]) {
@@ -314,8 +317,8 @@ function buildCoastTint(s: ReliefSpec, limits?: Bounds, falloff = 9) {
       if (x < width - 1) distance[i] = Math.min(distance[i], distance[row + 1] + diagonal);
     }
   }
-  const tint = Uint8Array.from(distance, value => Math.round(255 * Math.exp(-value / falloff)));
-  const texture = new T.DataTexture(tint, width, height, T.RedFormat);
+  for (let i = 0; i < distance.length; i++) tint[i * 2] = Math.round(255 * Math.exp(-distance[i] / falloff));
+  const texture = new T.DataTexture(tint, width, height, T.RGFormat);
   texture.minFilter = texture.magFilter = T.LinearFilter;
   texture.needsUpdate = true;
   return texture;
@@ -324,12 +327,12 @@ function buildCoastTint(s: ReliefSpec, limits?: Bounds, falloff = 9) {
 // Regional meshes share the world ocean. Feather submerged shading while
 // retaining geometry, shoreline silhouettes and cached terrain attributes.
 function blendOceanFloor(material: T.MeshStandardMaterial, size: Vec2, coastTint?: T.DataTexture,
-  harbor?: { bounds: Bounds; texture: T.DataTexture }) {
+  harbor?: { bounds: Bounds; texture: T.DataTexture }, reefAware = false) {
   const compile = material.onBeforeCompile;
   const detailKey = material.customProgramCacheKey();
   const localEye = new T.Vector3();
   material.transparent = true;
-  if (harbor) {
+  if (harbor || reefAware) {
     material.onBeforeRender = (_renderer, _scene, camera, _geometry, mesh) => {
       mesh.worldToLocal(camera.getWorldPosition(localEye));
     };
@@ -348,6 +351,10 @@ float edgeFade = smoothstep(0., 12., min(distanceToEdge.x, distanceToEdge.y));
 float depthFade = ${coastTint ? "smoothstep(.035, .32, coastTint)" : "smoothstep(-7.5, -3., oceanFloorPoint.y)"};
 float coastFade = smoothstep(-2., -.2, oceanFloorPoint.y);
 ${harbor ? "coastFade = mix(coastFade, 1. - harborSeabed, harborWeight);" : ""}
+${reefAware ? `
+depthFade = mix(depthFade, smoothstep(-7.5, -3., oceanFloorPoint.y), reefWeight);
+coastFade = mix(smoothstep(-.08, 0., oceanFloorPoint.y), coastFade, reefWeight);
+` : ""}
 diffuseColor.a *= mix(edgeFade * depthFade, 1., coastFade);
 if (diffuseColor.a <= .001) discard;
 #include <opaque_fragment>`);
@@ -356,16 +363,20 @@ if (diffuseColor.a <= .001) discard;
       shader.uniforms.deepSeaColor = { value: colors.ocean };
       shader.uniforms.shallowSeaColor = { value: colors.shallow };
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform sampler2D coastTintMap;\nuniform vec3 deepSeaColor;\nuniform vec3 shallowSeaColor;")
+        .replace("#include <common>", "#include <common>\nuniform sampler2D coastTintMap;\nuniform vec3 deepSeaColor;\nuniform vec3 shallowSeaColor;\nuniform vec3 localEye;")
         .replace("#include <color_fragment>", `#include <color_fragment>
-float coastTint = ${coastTint ? "texture2D(coastTintMap, .5 + oceanFloorPoint.xz / (2. * reliefHalfSize)).r" : ".55"};
-float seabed = ${coastTint ? "1. - smoothstep(-1.2, -.35, oceanFloorPoint.y)" : "0."};
-float waterTint = coastTint;
-${harbor ? `
 // Use the point where the view ray crosses the sea surface so the same water
 // tint continues across both shallow and deep parts of the harbor mouth.
+${harbor || reefAware ? `
 float eyeHeight = max(.001, localEye.y);
 vec2 waterPoint = mix(localEye.xz, oceanFloorPoint.xz, eyeHeight / (eyeHeight + max(0., -oceanFloorPoint.y)));
+` : ""}
+vec2 shoreSample = texture2D(coastTintMap, .5 + ${reefAware ? "waterPoint" : "oceanFloorPoint.xz"} / (2. * reliefHalfSize)).rg;
+float coastTint = shoreSample.r;
+float reefWeight = ${reefAware ? "smoothstep(.015, .35, shoreSample.g)" : "0."};
+float seabed = ${reefAware ? "1. - smoothstep(-.32, -.06, oceanFloorPoint.y)" : "1. - smoothstep(-1.2, -.35, oceanFloorPoint.y)"};
+float waterTint = coastTint;
+${harbor ? `
 vec2 fromHarborEdge = min(waterPoint - harborBounds.xy, harborBounds.zw - waterPoint);
 float harborWeight = smoothstep(0., ${harborFeather.toFixed(1)}, min(fromHarborEdge.x, fromHarborEdge.y));
 float harborSeabed = 1. - smoothstep(-.08, 0., oceanFloorPoint.y);
@@ -373,23 +384,25 @@ if (harborWeight > 0.) {
     vec2 harborUV = (waterPoint - harborBounds.xy) / (harborBounds.zw - harborBounds.xy);
     float surfaceTint = ${coastTint ? "texture2D(coastTintMap, .5 + waterPoint / (2. * reliefHalfSize)).r" : "coastTint"};
     coastTint = mix(coastTint, surfaceTint, harborWeight);
-    waterTint = mix(coastTint, texture2D(harborTintMap, harborUV).r, .75 * harborWeight);
+    float localTint = texture2D(harborTintMap, harborUV).r;
+    waterTint = mix(coastTint, ${reefAware ? "max(coastTint, localTint)" : "localTint"}, .75 * harborWeight);
     seabed = mix(seabed, harborSeabed, harborWeight);
 }` : ""}
+seabed *= 1. - reefWeight;
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(deepSeaColor, shallowSeaColor, waterTint), seabed);`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0., 1., 0.), seabed));`);
     }
+    if (harbor || reefAware) shader.uniforms.localEye = { value: localEye };
     if (harbor) {
       const { x0, z0, x1, z1 } = harbor.bounds;
       shader.uniforms.harborBounds = { value: new T.Vector4(x0, z0, x1, z1) };
       shader.uniforms.harborTintMap = { value: harbor.texture };
-      shader.uniforms.localEye = { value: localEye };
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>",
-        "#include <common>\nuniform vec4 harborBounds;\nuniform sampler2D harborTintMap;\nuniform vec3 localEye;");
+        "#include <common>\nuniform vec4 harborBounds;\nuniform sampler2D harborTintMap;");
     }
   };
-  material.customProgramCacheKey = () => detailKey + "-ocean-floor-" + Boolean(coastTint) + "-" + Boolean(harbor);
+  material.customProgramCacheKey = () => detailKey + "-ocean-floor-" + Boolean(coastTint) + "-" + Boolean(harbor) + "-" + reefAware;
 }
 
 /** Multi-scale ground texture in local map units, including striated cliff rock. */

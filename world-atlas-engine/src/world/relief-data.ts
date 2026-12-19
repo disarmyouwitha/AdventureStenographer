@@ -625,6 +625,7 @@ export const portPlacement = register(
 );
 golden.children = [kilteraPlacement, portPlacement];
 portPlacement.coastalApron = 55;
+portPlacement.coastalInlandFade = [55, 92];
 
 // The continent sketch is not georeferenced. Align the Golden Coast by its
 // western shoreline and the Plains by their established continental map pin;

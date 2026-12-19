@@ -166,13 +166,9 @@ function buildDetails(root: T.Group, ctx: SceneBuildContext, s: ReliefSpec) {
       const [lx, , lz] = xy(port, [x, z]);
       a.boat(lx, 0.1, lz, length, heading, false);
     }
-    for (const [x, y] of [
-      [400, 513],
-      [119, 111],
-    ]) {
-      const [lx, , lz] = xy(port, [x, y]);
-      a.tower(lx, height([x, y]), lz, 3, 9);
-    }
+    const harborIsland: Vec2 = [400, 513];
+    const [islandX, , islandZ] = xy(port, harborIsland);
+    a.tower(islandX, height(harborIsland), islandZ, 3, 9);
   }
   if (id === "matangi-bay") {
     // The supplied drawing explicitly marks destroyed buildings with X and reinforced buildings with O.

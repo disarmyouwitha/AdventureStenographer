@@ -52,6 +52,8 @@ export interface ReliefPlacement {
   feather?: number; // fraction of the local half extent used for edge blending
   // Extra room around a coastal crop for its shore to meet the parent's coast.
   coastalApron?: number;
+  // Shore distances in child units where inland terrain returns to the parent.
+  coastalInlandFade?: Vec2;
   // Extend a cropped map beyond its printed edges where features are cut off.
   padding?: readonly [west: number, east: number, north: number, south: number];
 }
@@ -276,9 +278,15 @@ function waterwayDistances(s:ReliefSpec,p:Vec2){
 function sampleNested(s: ReliefSpec, x: number, z: number): ReliefSample {
   for (const child of s.children ?? []) {
     const [cx, , cz] = unplaceReliefPoint(child, [x, 0, z]);
-    const weight = placementWeight(child, cx, cz);
+    let weight = placementWeight(child, cx, cz);
     if (!weight) continue;
     const t = sample(child.source, cx, cz);
+    if (t.land && child.coastalInlandFade) {
+      const [start, end] = child.coastalInlandFade;
+      const f = clamp((t.shore - start) / (end - start), 0, 1);
+      weight *= 1 - f * f * (3 - 2 * f);
+      if (!weight) continue;
+    }
     if (!t.land && child.mode !== "patch" && t.sourceId === child.source.id)
       continue;
     const projected = {
@@ -314,7 +322,10 @@ function sampleNested(s: ReliefSpec, x: number, z: number): ReliefSample {
           const f = clamp((distance - radius) / blend, 0, 1);
           roadWeight = Math.max(roadWeight, 1 - f * f * (3 - 2 * f));
         }
-        y += (base.y - y) * roadWeight;
+        // Fade out the regional road grade before the detailed harbor takes
+        // over, so the inner edge of the blend cannot form a step.
+        const gradeFade = clamp((1 - weight) / 0.18, 0, 1);
+        y += (base.y - y) * roadWeight * gradeFade * gradeFade * (3 - 2 * gradeFade);
       }
       coast = {
         sourceId: projected.sourceId,

@@ -142,7 +142,7 @@ test("continuous world overview uses one ocean and both regional frames", async 
   assert.equal(c.ticks.length,1);
 });
 test("harbor terrain tapers beyond both map edges while retaining the dock approaches", async () => {
-  const { archipelago, anutaPlacement, goldenPlacement, matangiPlacement, portPlacement } =
+  const { archipelago, anutaPlacement, golden, goldenPlacement, matangiPlacement, portPlacement } =
     await import("../dist/atlas/world/relief-data.js");
   const { composeReliefPlacement, placeReliefPoint, placementWeight, sample } =
     await import("../dist/atlas/engine/terrain-math.js");
@@ -163,6 +163,13 @@ test("harbor terrain tapers beyond both map edges while retaining the dock appro
     assert.ok(height(dock) > 0, harbor.source.id + " dock reaches shore");
     assert.ok(height(water) < 0, harbor.source.id + " navigation channel stays open");
   }
+  const waterfrontHeight = z => {
+    const point = xy(portPlacement.source, [720, z]);
+    const [x, , localZ] = placeReliefPoint(portPlacement, point);
+    return sample(golden, x, localZ).y;
+  };
+  assert.ok(Math.abs(waterfrontHeight(1248) - waterfrontHeight(1246)) < 0.02,
+    "Port La Furèh's waterfront grade blends into the inland road approach");
 });
 test("reef shelf remains submerged and grades into the sea", async () => {
   const {archipelago} = await import("../dist/atlas/world/relief-data.js");
