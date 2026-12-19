@@ -51,6 +51,34 @@ export function decodeTerrainBake(bytes) {
     return result;
 }
 const cache = new Map();
+async function terrainResponse(url) {
+    let storage;
+    try {
+        storage = await globalThis.caches?.open("world-atlas-terrain");
+        const stored = await storage?.match(url);
+        if (stored)
+            return stored;
+    }
+    catch (e) {
+        console.warn("Browser terrain storage unavailable.", e);
+    }
+    const response = await fetch(url);
+    if (storage && response.ok) {
+        try {
+            await storage.put(url, response.clone());
+            // Keep only the current version of this region's terrain.
+            const filename = url.pathname.split("/").pop();
+            for (const old of await storage.keys()) {
+                if (old.url !== url.href && new URL(old.url).pathname.endsWith("/bakes/" + filename))
+                    await storage.delete(old);
+            }
+        }
+        catch (e) {
+            console.warn("Unable to retain terrain in browser storage.", e);
+        }
+    }
+    return response;
+}
 export function loadTerrainBake(id) {
     if (id !== "tanarius" && id !== "anuta-archipelago")
         return Promise.resolve(undefined);
@@ -58,7 +86,7 @@ export function loadTerrainBake(id) {
     if (!request) {
         request = (async () => {
             try {
-                const response = await fetch(new URL("../bakes/" + id + ".bin.gz", import.meta.url));
+                const response = await terrainResponse(new URL("../bakes/" + id + ".bin.gz", import.meta.url));
                 if (!response.ok)
                     throw Error("HTTP " + response.status);
                 const compressed = new Uint8Array(await response.arrayBuffer());
