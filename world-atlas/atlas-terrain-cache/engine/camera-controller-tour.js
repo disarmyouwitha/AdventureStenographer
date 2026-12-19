@@ -173,9 +173,10 @@ export class CameraController {
                 this.tourCaption =
                     this.tour.captions[Math.min(this.tour.captions.length - 1, Math.floor(t * this.tour.captions.length))];
                 if (t >= 1) {
-                    this.cancel();
                     if (this.home)
-                        this.jump(this.home);
+                        this.animate(this.home, this.elevation, 1.6);
+                    else
+                        this.cancel();
                 }
             }
             return;
