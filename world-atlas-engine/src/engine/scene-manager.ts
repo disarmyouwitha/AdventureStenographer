@@ -8,10 +8,18 @@ import type {
   CameraView,
 } from "./types.js";
 export const v = (p: Vec3) => new THREE.Vector3(...p);
+type PreparedScene = {
+  definition: SceneLocation;
+  root: THREE.Group;
+  levels: Map<string, THREE.Group>;
+  roofs: THREE.Group;
+  ticks: ((time: number) => void)[];
+};
 export class SceneManager {
   readonly scene = new THREE.Scene();
   private root?: THREE.Group;
   private generation = 0;
+  private residents = new Map<string, Promise<PreparedScene>>();
   private levels = new Map<string, THREE.Group>();
   private levelRay = new THREE.Raycaster();
   private roofs?: THREE.Group;
@@ -53,10 +61,33 @@ export class SceneManager {
   async load(definition: SceneLocation): Promise<boolean> {
     const request = ++this.generation;
     if (this.definition?.id === definition.id && this.definition.sceneKey === definition.sceneKey) return true;
+    const prepared = await this.prepare(definition);
+    if (request !== this.generation) return false;
+    this.activate(prepared);
+    return true;
+  }
+  private key(definition: SceneLocation) {
+    return definition.id + ":" + definition.sceneKey;
+  }
+  hasPrepared(definition: SceneLocation) {
+    return this.residents.has(this.key(definition));
+  }
+  prepare(definition: SceneLocation): Promise<PreparedScene> {
+    const key = this.key(definition);
+    let prepared = this.residents.get(key);
+    if (!prepared) {
+      prepared = this.build(definition);
+      this.residents.set(key, prepared);
+      void prepared.catch(() => {
+        if (this.residents.get(key) === prepared) this.residents.delete(key);
+      });
+    }
+    return prepared;
+  }
+  private async build(definition: SceneLocation): Promise<PreparedScene> {
     const load = this.loaders[definition.sceneKey];
     if (!load) throw Error("No scene builder: " + definition.sceneKey);
     const builder = await load();
-    if (request !== this.generation) return false;
     const root = new THREE.Group();
     root.name = definition.id;
     const levels = new Map<string, THREE.Group>();
@@ -84,6 +115,9 @@ export class SceneManager {
       disposeGroup(root);
       throw e;
     }
+    return { definition, root, levels, roofs, ticks };
+  }
+  private activate({definition, root, levels, roofs, ticks}: PreparedScene) {
     this.release();
     this.root = root;
     this.levels = levels;
@@ -118,7 +152,6 @@ export class SceneManager {
     this.visibility = "isolated";
     this.roofVisible = false;
     this.refresh();
-    return true;
   }
   // A continent-size shadow map cannot resolve buildings when the camera is
   // zoomed into a tiny registered town. Reframe the light, not the terrain.
@@ -146,12 +179,27 @@ export class SceneManager {
   private release() {
     if (this.root) {
       this.scene.remove(this.root);
-      disposeGroup(this.root);
+      // The coarse preview is temporary. Detailed roots are retained for fast
+      // entry and exit, with only the active root attached to the renderer.
+      if (this.definition?.sceneKey === "world-preview") {
+        this.residents.delete(this.key(this.definition));
+        disposeGroup(this.root);
+      }
     }
     this.root = undefined;
-    this.levels.clear();
+    this.levels = new Map();
     this.roofs = undefined;
     this.ticks = [];
+  }
+  setHighResolution(enabled: boolean) {
+    const size = Math.min(enabled ? 4096 : 2048, this.renderer.capabilities.maxTextureSize);
+    const shadow = this.sun.shadow;
+    if (shadow.mapSize.x !== size) {
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.mapSize.set(size, size);
+    }
+    this.renderer.shadowMap.needsUpdate = true;
   }
   get active(): SceneLocation | undefined {
     return this.definition;

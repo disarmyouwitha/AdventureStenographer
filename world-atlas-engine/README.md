@@ -75,3 +75,20 @@ lightweight overview before detailed terrain arrives. Terrain URLs are
 independent of the viewer revision; browser Cache Storage retains bakes.
 The original baseline URL is reused only when the raw terrain hash matches;
 all changed data gets a content-addressed URL.
+
+The detailed world and prepared interior geometry stay resident for repeat visits.
+Kiltera and Anuta prewarm their linked interiors in the background; direct
+interior links prewarm the world. Portal travel uses an approach animation and
+brief cross-dissolve into the destination's local camera frame. The interior
+models retain their own coordinate systems because their scale and depth have
+not been surveyed. Existing links, floor selection and the return breadcrumbs
+work across these transitions.
+
+HighRes graphics is an opt-in mode. It raises the rendering resolution within
+a pixel budget, increases shadow resolution, and uses the locked Three.js
+ambient-occlusion and subtle bloom effects when floating-point render targets are supported.
+Standard rendering remains the default.
+
+Staging compares existing immutable files before publishing. Identical terrain
+with different gzip compression keeps the existing file, and an unexpected
+immutable collision stops publication before the entry document changes.

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CameraController } from "./engine/camera-controller.js";
 import { SceneManager, v } from "./engine/scene-manager.js";
+import { RenderQuality } from "./engine/render-quality.js";
 import type {
   AreaLocation,
   Location,
@@ -66,7 +67,7 @@ type Marker = {
   area?: AreaLocation;
 };
 let markers: Marker[] = [];
-let manualRevision = 0, scopeCheckAt = 0;
+let manualRevision = 0, scopeCheckAt = 0, preparingTransition = false;
 function focusedScene(): SceneLocation | undefined {
   return activeLocation.kind === "area" ? registry.scene(activeLocation.sceneId) : activeLocation.kind === "scene" ? activeLocation : undefined;
 }
@@ -113,6 +114,55 @@ const manager = new SceneManager(
   renderer,
   builderLoaders,
 );
+const quality = new RenderQuality(renderer, manager.scene, cameraController.camera,
+  enabled => manager.setHighResolution(enabled));
+const qualityToggle = $<HTMLButtonElement>("highRes");
+qualityToggle.onclick = async () => {
+  qualityToggle.disabled = true;
+  try {
+    await quality.setEnabled(!quality.enabled);
+    qualityToggle.setAttribute("aria-pressed", String(quality.enabled));
+  } finally {
+    qualityToggle.disabled = false;
+  }
+};
+
+/** Blend the outgoing frame over the newly activated scene's moving camera. */
+function captureScene() {
+  $("scene-transition")?.remove();
+  quality.draw();
+  const image = document.createElement("canvas");
+  image.id = "scene-transition";
+  image.width = renderer.domElement.width;
+  image.height = renderer.domElement.height;
+  image.getContext("2d")?.drawImage(renderer.domElement, 0, 0);
+  stage.append(image);
+  return image;
+}
+function revealScene(image: HTMLCanvasElement) {
+  quality.draw();
+  const fade = image.animate([{opacity: 1}, {opacity: 0}], {
+    duration: 420, easing: "ease-in-out", fill: "forwards",
+  });
+  fade.onfinish = () => image.remove();
+}
+
+// Prepare relevant interiors only after the currently visible scene has rendered.
+// Direct links to an interior also warm the world for its eventual exit.
+function warmConnectedScene(def: SceneLocation) {
+  const target = def.id === "kiltera" ? registry.scene("kiltera-mill")
+    : def.id === "anuta-island" ? registry.scene("hotochito")
+    : def.id === "kiltera-mill" || def.id === "hotochito" ? registry.scene("world")
+    : undefined;
+  if (!target || manager.hasPrepared(target)) return;
+  const token = seq;
+  const warm = () => {
+    if (token !== seq || preparingTransition || manager.hasPrepared(target)) return;
+    void manager.prepare(target).catch(error => console.warn("Unable to warm " + target.id, error));
+  };
+  if ("requestIdleCallback" in window) window.requestIdleCallback(warm, {timeout: 1000});
+  else setTimeout(warm, 250);
+}
 function updateControls() {
   const mode = cameraController?.mode ?? "explore";
   for (const id of ["explore", "fly", "top"]) {
@@ -464,23 +514,14 @@ async function open(next: Route, portalView?: CameraView) {
   const from = ready ? focusedScene() : undefined;
   const enteringWindmill = from?.id === "kiltera" && def.id === "kiltera-mill";
   const leavingWindmill = from?.id === "kiltera-mill" && def.id === "kiltera";
+  const enteringDrydocks = from?.id === "anuta-island" && def.id === "hotochito";
   const surfacingAtHotochito = from?.id === "hotochito" && loc.id === "mount-hotochito";
-  if (from && (enteringWindmill || leavingWindmill)) {
-    manualRevision = cameraController.interactionRevision;
-    if (enteringWindmill)
-      cameraController.animate(windmillExteriorView(from), 0, 0.85);
-    else
-      cameraController.animate(scaleView(manager.overview(from.home), 1.65), manager.elevation(), 0.75);
-    while (token === seq && cameraController.transitioning)
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    if (token !== seq) return;
-  }
+  preparingTransition = false;
   $("detail-loading").hidden = true;
   $("detail-loading").textContent = " · Loading terrain detail…";
-  ready = false;
-  activeLocation = loc;
-  selected = loc.kind === "area" ? loc : undefined;
   if (loc.kind === "catalog") {
+    activeLocation = loc;
+    selected = undefined;
     route = next;
     crumbs(loc);
     renderCatalog(loc);
@@ -492,14 +533,41 @@ async function open(next: Route, portalView?: CameraView) {
   const root = rootScene(def);
   const surface = !!surfaceAtlas.root(def.id);
   const same = manager.active?.id === root.id;
+  const preview = def.id === "world" && !manager.active && !manager.hasPrepared(root);
+  const initialScene = preview ? {...root, sceneKey: "world-preview"} : root;
+  const crossing = !!from && !same;
+  let outgoing: HTMLCanvasElement | undefined;
   manualRevision = cameraController.interactionRevision;
-  if (!same) {
+  if (!same && !crossing) {
     $("loading").textContent = "Loading " + root.name + "…";
     $("loading").classList.remove("hidden");
   }
   try {
-    const preview = def.id === "world" && !same;
-    const initialScene = preview ? {...root, sceneKey: "world-preview"} : root;
+    // Build detached geometry while the outgoing scene is still live. Cached
+    // roots retain their geometry/materials and need no rebuild on return.
+    preparingTransition = true;
+    const prepared = manager.prepare(initialScene);
+    if (from && (enteringWindmill || leavingWindmill || enteringDrydocks || surfacingAtHotochito)) {
+      if (enteringWindmill)
+        cameraController.animate(windmillExteriorView(from), 0, 0.85);
+      else if (enteringDrydocks) {
+        const mountain = registry.get("mount-hotochito");
+        if (mountain.kind === "area")
+          cameraController.animate(scaleView(focusView(from, mountain.focus), 0.45), 0, 0.85);
+      } else {
+        const factor = leavingWindmill ? 1.65 : 1.35;
+        cameraController.animate(scaleView(manager.overview(from.home), factor), manager.elevation(), 0.75);
+      }
+      while (token === seq && cameraController.transitioning)
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    if (token !== seq) return;
+    await prepared;
+    if (token !== seq) return;
+    if (crossing) outgoing = captureScene();
+    ready = false;
+    activeLocation = loc;
+    selected = loc.kind === "area" ? loc : undefined;
     if (!(await manager.load(initialScene)) || token !== seq) return;
     const level = surface ? root.defaultLevel : selected?.levelId ??
       (def.levels.some((l) => l.id === next.level) ? next.level! : def.defaultLevel);
@@ -526,9 +594,9 @@ async function open(next: Route, portalView?: CameraView) {
     } else {
       if (!same) {
         cameraController.setScene(def, elevation);
-        if (enteringWindmill) {
+        if (enteringWindmill || enteringDrydocks) {
           const destination = manager.overview(def.home);
-          cameraController.jump(scaleView(destination, 1.65), elevation);
+          cameraController.jump(scaleView(destination, enteringWindmill ? 1.65 : 1.35), elevation);
           cameraController.animate(destination, elevation, 1);
         } else if (selected) cameraController.jump(selected.focus, elevation);
         else if (manager.visibility !== "isolated") cameraController.jump(manager.overview(def.home), elevation);
@@ -546,24 +614,32 @@ async function open(next: Route, portalView?: CameraView) {
     ready = true;
     writeRoute(route, true);
     $("loading").classList.add("hidden");
+    if (outgoing) revealScene(outgoing);
     if (preview) {
       $("detail-loading").hidden = false;
       requestAnimationFrame(() => requestAnimationFrame(() => void fillWorldDetail(root, token)));
-    }
+    } else warmConnectedScene(def);
   } catch (e) {
+    outgoing?.remove();
     if (token !== seq) return;
     console.error(e);
     $("loading").textContent =
       "Could not load scene. Reload the page to try again.";
+    $("loading").classList.remove("hidden");
+  } finally {
+    if (token === seq) preparingTransition = false;
   }
 }
 async function fillWorldDetail(root: SceneLocation, token: number) {
   if (token !== seq || manager.active?.sceneKey !== "world-preview") return;
   try {
+    await manager.prepare(root);
+    if (token !== seq) return;
     const loaded = await manager.load(root);
     if (!loaded || token !== seq) return;
     if (focusedScene()) refreshSceneUI(focusedScene()!);
     $("detail-loading").hidden = true;
+    if (focusedScene()) warmConnectedScene(focusedScene()!);
   } catch (error) {
     if (token !== seq) return;
     $("detail-loading").textContent = "Detailed terrain unavailable. Select a region to retry.";
@@ -789,7 +865,7 @@ const canvas = renderer.domElement;
 canvas.addEventListener("wheel", (event) => {
   const scene = manager.active;
   // OrbitControls applies the wheel input before this listener runs.
-  if (event.deltaY <= 0 || !event.defaultPrevented || !ready || !scene) return;
+  if (event.deltaY <= 0 || !event.defaultPrevented || !ready || preparingTransition || !scene) return;
   const distance = cameraController.controls.getDistance();
   if (scene.id === "hotochito" && distance >= 0.9 * cameraController.controls.maxDistance) {
     const exit = registry.portalsFrom(scene.id).find((portal) => portal.id === "drydock-surface");
@@ -855,7 +931,7 @@ window.addEventListener("hashchange", () => {
 });
 window.addEventListener("resize", () => {
   cameraController.resize();
-  renderer.setSize(innerWidth, innerHeight);
+  quality.resize();
 });
 let last = performance.now(),
   total = 0;
@@ -881,7 +957,7 @@ function render(now: number) {
         c.position.y = Math.max(c.position.y, Math.max(0, ground) + 0.035);
       }
       manager.followSurfaceLight(controls.target, distance);
-      if (cameraController.mode === "explore" && !cameraController.transitioning && cameraController.interactionRevision !== manualRevision && now > scopeCheckAt) {
+      if (!preparingTransition && cameraController.mode === "explore" && !cameraController.transitioning && cameraController.interactionRevision !== manualRevision && now > scopeCheckAt) {
         scopeCheckAt = now + 220;
         const current = focusedScene()!;
         const point = controls.target.toArray() as Vec3;
@@ -891,10 +967,11 @@ function render(now: number) {
           selected = undefined; activeLocation = def; route.id = id;
           cameraController.setScene(surfaceAtlas.scene(def), 0, { preservePose: true, surfaceRoot: manager.active });
           writeRoute(route, true); crumbs(def); refreshSceneUI(def);
+          warmConnectedScene(def);
         }
       }
     }
-    renderer.render(manager.scene, cameraController.camera);
+    quality.draw();
     const ang = Math.atan2(
       c.position.x - controls.target.x,
       c.position.z - controls.target.z,
@@ -937,7 +1014,7 @@ function render(now: number) {
       m.el.style.left = x + "px";
       m.el.style.top = y + "px";
     }
-  } else if (ready) renderer.render(manager.scene, cameraController.camera);
+  } else if (ready) quality.draw();
   requestAnimationFrame(render);
 }
 void open(readRoute());
