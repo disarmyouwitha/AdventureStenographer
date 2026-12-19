@@ -631,7 +631,7 @@ const plainsRiverContinuation = [
 tanarius.rivers.push(plainsRiverContinuation);
 tanarius.riverWidths.push(plains.riverWidth * plainsPlacement.scale);
 tanarius.regionalRiverValleys = [{ line: plainsRiverContinuation, width: 9, bankHeight: 0.25 }];
-tanarius.regionalTransitions = [{ placement: plainsPlacement, width: 17 }];
+tanarius.regionalTransitions = [{ placement: plainsPlacement, width: 17, preserveNorth: true }];
 
 export const reliefs = Object.fromEntries([anuta, tanarius, archipelago, golden, plains, port, matangi, milltown].map((s) => [s.id, s]));
 //# sourceMappingURL=relief-data.js.map

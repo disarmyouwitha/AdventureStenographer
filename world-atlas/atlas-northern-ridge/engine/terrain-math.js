@@ -330,7 +330,12 @@ export function sampleBase(s, x, z) {
         if (f >= 1) continue;
         const regional = sampleBase(placement.source, ex, ez);
         const edgeHeight = (placement.elevation ?? 0) + regional.y * placement.scale;
-        y += (edgeHeight - y) * (1 - f * f * (3 - 2 * f));
+        // Preserve the original northern mountain chain, gradually blending the
+        // transition into the western, eastern and southern plains below it.
+        const north = transition.preserveNorth
+            ? clamp((cz + d / 2 - d * 0.08) / (d * 0.28), 0, 1)
+            : 1;
+        y += (edgeHeight - y) * (1 - f * f * (3 - 2 * f)) * north * north * (3 - 2 * north);
     }
     // Maintain a low, broad valley along an illustrative downstream extension.
     for (const valley of s.regionalRiverValleys ?? []) {
