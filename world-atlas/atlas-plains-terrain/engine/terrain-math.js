@@ -317,6 +317,27 @@ export function sampleBase(s, x, z) {
         }
     }
     y += high + second * 0.15;
+    // Regional relief edges inherit a gradual transition into the continent.
+    // Match the nearest authored edge, then fade into the continental relief.
+    for (const transition of s.regionalTransitions ?? []) {
+        const placement = transition.placement;
+        const [cx, , cz] = unplaceReliefPoint(placement, [x, 0, z]);
+        const [w, d] = placement.source.size;
+        const ex = clamp(cx, -w / 2, w / 2), ez = clamp(cz, -d / 2, d / 2);
+        const outside = Math.hypot(cx - ex, cz - ez);
+        const edge = outside || Math.min(w / 2 - Math.abs(cx), d / 2 - Math.abs(cz));
+        const f = clamp(edge * placement.scale / transition.width, 0, 1);
+        if (f >= 1) continue;
+        const regional = sampleBase(placement.source, ex, ez);
+        const edgeHeight = (placement.elevation ?? 0) + regional.y * placement.scale;
+        y += (edgeHeight - y) * (1 - f * f * (3 - 2 * f));
+    }
+    // Maintain a low, broad valley along an illustrative downstream extension.
+    for (const valley of s.regionalRiverValleys ?? []) {
+        const distance = pathDistance(p, valley.line, false, valley.width / s.scale) * s.scale;
+        const f = clamp(distance / valley.width, 0, 1);
+        y = Math.min(y, valley.bankHeight + (y - valley.bankHeight) * f * f * (3 - 2 * f));
+    }
     // Building sites use a level core with gently graded natural slopes, not a rectangular patch.
     for (const g of s.grading ?? []) {
         const dist = Math.hypot(p[0] - g.center[0], p[1] - g.center[1]) * s.scale;

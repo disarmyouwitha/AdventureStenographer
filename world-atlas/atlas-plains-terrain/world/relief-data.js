@@ -619,5 +619,19 @@ milltown.inheritedGround = (x, z) => {
 };
 plains.children = [milltownPlacement];
 tanarius.children = [goldenPlacement, plainsPlacement];
+
+// The regional map shows the river leaving its southern edge. The GM has not
+// supplied a downstream route, so continue it through an illustrative valley
+// toward the southern coast without implying surveyed geography.
+const plainsRiverExit = plains.rivers[0].slice(-4).map(point => childMapPoint(tanarius, plainsPlacement, point));
+const plainsRiverContinuation = [
+    ...plainsRiverExit,
+    [654, 637], [660, 663], [678, 694], [674, 727], [663, 757], [664, 789], [665, 830],
+];
+tanarius.rivers.push(plainsRiverContinuation);
+tanarius.riverWidths.push(plains.riverWidth * plainsPlacement.scale);
+tanarius.regionalRiverValleys = [{ line: plainsRiverContinuation, width: 9, bankHeight: 0.25 }];
+tanarius.regionalTransitions = [{ placement: plainsPlacement, width: 17 }];
+
 export const reliefs = Object.fromEntries([anuta, tanarius, archipelago, golden, plains, port, matangi, milltown].map((s) => [s.id, s]));
 //# sourceMappingURL=relief-data.js.map

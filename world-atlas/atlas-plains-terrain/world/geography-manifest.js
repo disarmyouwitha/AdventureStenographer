@@ -136,7 +136,7 @@ const reliefNodes = Object.values(reliefs).map((s) => {
                             : s.id === "anuta-island"
                                 ? "Volcanic Hotochito, its oceanward-breached crater, north cliffs, Lake Anuta lookout towers, Matangi Jungle and Hutuna fishing village. Volcano depicts a scenic pre-/during-eruption state; the later eruption changed its shape. Matangi remains the separate post-battle reference."
                                 : s.id === "central-plains"
-                                    ? "The Central Plains of Aetherland, as corrected by the GM. Original map fixes locations; the illustration clarifies the wooded eastern region, lake outflows, farmland and outposts. Milltown and the river share one heightfield at every scale."
+                                    ? "The Central Plains of Aetherland, as corrected by the GM. Original map fixes locations; the illustration clarifies the wooded eastern region, lake outflows, farmland and outposts. Milltown and the river share one heightfield at every scale. The downstream river continuation beyond the drawing is illustrative."
                                     : s.id === "port-la-fureh"
                                         ? "Regional map extent, not an island boundary. Layout follows the DM drawing; terrain heights and architecture are illustrative."
                                         : "Terrain reconstruction based on the original DM drawing. Layout follows the map; elevations, vegetation and architecture are artistic interpretations.",
