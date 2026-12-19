@@ -18,7 +18,7 @@ export function buildRelief(ctx, s, options) {
     // Finer Plains raster preserves narrow branching rivers, and the local town
     // renders a wider surround so the river continues past its authored boundary.
     const surround = s.id === "milltown" ? 2.35 : 1;
-    const n = s.id === "central-plains" ? 380 : s.id === "milltown" ? 400 : s.id === "tanarius" ? 300 : 214, m = Math.max(100, Math.ceil((n * s.size[1]) / s.size[0]));
+    const n = options?.overview ? 112 : s.id === "central-plains" ? 380 : s.id === "milltown" ? 400 : s.id === "tanarius" ? 300 : 214, m = Math.max(100, Math.ceil((n * s.size[1]) / s.size[0]));
     function bounds(p) {
         const b = placementBounds(p);
         const corners = [
@@ -61,7 +61,7 @@ export function buildRelief(ctx, s, options) {
                         " / " +
                         b.child.source.id);
             }
-        region.river = riverRefinement(s, region, outer);
+        region.river = options?.overview ? undefined : riverRefinement(s, region, outer);
         const g = refinedTerrainGeometry(region, tiles);
         addReliefMesh(g, region, outer);
         for (const tile of tiles) {
@@ -92,7 +92,7 @@ export function buildRelief(ctx, s, options) {
         z1: (s.size[1] * surround) / 2,
         nx: n,
         nz: m,
-    }, s.children ?? []);
+    }, options?.overview ? [] : s.children ?? []);
     function addReliefMesh(g, region, outer) {
         const pos = g.attributes.position, boundary = [];
         for (let i = 0; i < pos.count; i++) {
@@ -206,8 +206,10 @@ export function buildRelief(ctx, s, options) {
         addOceanWater(root, ctx, s.size[0] * (localWater ? surround : 8),
             s.size[1] * (localWater ? surround : 8));
     }
-    buildForests(root, s, () => true, surround);
-    if (s.reefs?.length) buildSubmergedReefs(root, s);
+    if (!options?.overview) {
+        buildForests(root, s, () => true, surround);
+        if (s.reefs?.length) buildSubmergedReefs(root, s);
+    }
     return {
         root,
         height: (p) => {

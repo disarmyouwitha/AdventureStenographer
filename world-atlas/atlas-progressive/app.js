@@ -55,7 +55,7 @@ function surfacePoint(def, point) {
     return surfaceAtlas.point(def.id, point);
 }
 const cameraController = new CameraController(renderer.domElement, updateControls, () => ready &&
-    activeLocation.kind !== "catalog" && n.id !== "world" &&
+    activeLocation.kind !== "catalog" &&
     !dialog.open &&
     !atlasDialog.open);
 const manager = new SceneManager(cameraController.camera, renderer, builderLoaders);
@@ -352,6 +352,7 @@ $("factions").onclick = () => {
 async function open(next, portalView) {
     const previousId = route.id, previousVisibility = route.visibility;
     const token = ++seq;
+    $("detail-loading").hidden = true;
     ready = false;
     const loc = registry.get(next.id);
     activeLocation = loc;
@@ -374,7 +375,9 @@ async function open(next, portalView) {
         $("loading").classList.remove("hidden");
     }
     try {
-        if (!(await manager.load(root)) || token !== seq)
+        const preview = def.id === "world" && !same;
+        const initialScene = preview ? { ...root, sceneKey: "world-preview" } : root;
+        if (!(await manager.load(initialScene)) || token !== seq)
             return;
         const level = surface ? root.defaultLevel : selected?.levelId ??
             (def.levels.some((l) => l.id === next.level) ? next.level : def.defaultLevel);
@@ -417,6 +420,11 @@ async function open(next, portalView) {
         ready = true;
         writeRoute(route, true);
         $("loading").classList.add("hidden");
+        if (preview) {
+            $("detail-loading").hidden = false;
+            // Paint the overview before requesting the larger terrain assets.
+            requestAnimationFrame(() => requestAnimationFrame(() => fillWorldDetail(root, token)));
+        }
     }
     catch (e) {
         if (token !== seq)
@@ -424,6 +432,19 @@ async function open(next, portalView) {
         console.error(e);
         $("loading").textContent =
             "Could not load scene. Reload the page to try again.";
+    }
+}
+async function fillWorldDetail(root, token) {
+    if (token !== seq || manager.active?.sceneKey !== "world-preview") return;
+    try {
+        const loaded = await manager.load(root);
+        if (!loaded || token !== seq) return;
+        if (focusedScene()) refreshSceneUI(focusedScene());
+        $("detail-loading").hidden = true;
+    } catch (error) {
+        if (token !== seq) return;
+        $("detail-loading").textContent = "Detailed terrain unavailable. Select a region to retry.";
+        console.warn("Detailed world terrain could not be loaded.", error);
     }
 }
 $("explore").onclick = () => {
@@ -558,7 +579,7 @@ $("mapOpen").onclick = $("mapThumb").onclick = () => {
 function atlasResults() {
     const q = $("atlasSearch").value.trim().toLowerCase();
     const results = [...registry.nodes.values()].filter((n) => n.canonical !== "demo" &&
-        n.kind !== "catalog" &&
+        n.kind !== "catalog" && n.id !== "world" &&
         (q
             ? (n.name +
                 " " +

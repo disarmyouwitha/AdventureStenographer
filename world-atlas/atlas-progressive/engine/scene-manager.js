@@ -46,7 +46,7 @@ export class SceneManager {
     }
     async load(definition) {
         const request = ++this.generation;
-        if (this.definition?.id === definition.id)
+        if (this.definition?.id === definition.id && this.definition.sceneKey === definition.sceneKey)
             return true;
         const load = this.loaders[definition.sceneKey];
         if (!load)

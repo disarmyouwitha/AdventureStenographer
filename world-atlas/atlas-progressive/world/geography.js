@@ -8,7 +8,7 @@ import { addOceanWater, buildRelief, xy, sample, placementGroup, } from "../engi
 import { settlement } from "../engine/settlement.js";
 import { buildKilteraExterior } from "./kiltera.js";
 import { reliefs, port, matangi } from "./relief-data.js";
-export function buildWorld(ctx, bakes) {
+export function buildWorld(ctx, bakes, overview = false) {
     const root = ctx.levelGroups.get("surface");
     const ocean = new T.Mesh(new T.PlaneGeometry(12000, 12000), new T.MeshStandardMaterial({
         color: "#174b62", roughness: 1,
@@ -20,16 +20,18 @@ export function buildWorld(ctx, bakes) {
     for (const placement of worldSurface.children) {
         const group = placementGroup(root, placement, "world region");
         const regionalContext = { ...ctx, levelGroups: new Map([["surface", group]]) };
-        buildGeography(regionalContext, placement.source.id, bakes[placement.source.id], true);
+        buildGeography(regionalContext, placement.source.id, bakes[placement.source.id], true, overview);
     }
 }
-export function buildGeography(ctx, id, bake, regional = false) {
+export function buildGeography(ctx, id, bake, regional = false, overview = false) {
     const s = reliefs[id];
-    const { root } = buildRelief(ctx, s, { bake, regional });
+    const { root } = buildRelief(ctx, s, { bake, regional, overview });
     if (id === "tanarius")
         buildPoliticalLayer(root, s, tanariusPolitics);
-    buildDetails(root, ctx, s);
-    batchStaticMeshes(root);
+    if (!overview) {
+        buildDetails(root, ctx, s);
+        batchStaticMeshes(root);
+    }
 }
 function buildDetails(root, ctx, s) {
     const id = s.id;
