@@ -31,6 +31,10 @@ export class CameraController {
             minDistance: 6,
             maxDistance: 230,
             maxPolarAngle: Math.PI * 0.485,
+            mouseButtons: { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN },
+            touches: { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE },
+            screenSpacePanning: false,
+            zoomToCursor: true,
         });
         this.controls.addEventListener("start", () => {
             this.interactionRevision++;
@@ -74,7 +78,6 @@ export class CameraController {
         const extent = options?.surfaceRoot ?? def;
         this.controls.maxDistance = extent.maxDistance ?? 230;
         this.controls.minDistance = this.surface ? 0.065 : 6;
-        this.controls.zoomToCursor = this.surface;
         this.camera.near = this.surface ? 0.035 : 0.12;
         this.camera.far = Math.max(420, (extent.maxDistance ?? 230) * 2.4);
         this.camera.updateProjectionMatrix();
