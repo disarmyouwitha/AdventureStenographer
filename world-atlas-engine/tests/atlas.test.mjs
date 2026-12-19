@@ -49,16 +49,11 @@ test("native-reference map pins lie within their map images", () => {
     );
 });
 test("island to underground and city to interior are navigable", () => {
-  assert.equal(
-    registry.portalsFrom("anuta-island").find((p) => p.id === "anuta-drydocks")
-      .to.locationId,
-    "hotochito",
-  );
-  assert.ok(
-    registry
-      .portalsFrom("hotochito")
-      .some((p) => p.to.locationId === "anuta-island"),
-  );
+  const entrance = registry.portalsFrom("anuta-island").find((p) => p.id === "anuta-drydocks");
+  assert.equal(entrance.to.locationId, "hotochito");
+  assert.equal(entrance.showSceneMarker, false);
+  const exit = registry.portalsFrom("hotochito").find((p) => p.id === "drydock-surface");
+  assert.equal(exit.to.locationId, registry.get("hotochito").parentId);
   assert.equal(registry.scene("kiltera-mill").levels.length, 3);
   assert.ok(
     registry

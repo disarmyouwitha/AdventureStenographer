@@ -69,6 +69,7 @@ export interface Portal {
   to: { locationId: string; levelId?: string; view?: CameraView };
   kind: "stairs" | "ladder" | "door" | "waterway" | "transition";
   listInLocations?: boolean;
+  showSceneMarker?: boolean;
 }
 export interface SceneBuildContext {
   root: Group;

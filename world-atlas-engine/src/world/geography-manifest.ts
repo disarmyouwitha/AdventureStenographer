@@ -329,14 +329,18 @@ const area = (
   };
 };
 const areas: AreaLocation[] = [
-  area(
-    anuta,
-    "mount-hotochito",
-    "Mount Hotochito",
-    [506, 427],
-    "The volcanic peak above the underground drydocks. The supplied atlas pin marks this location; the absolute relationship between the surface and underground elevations is not known.",
-    "North",
-  ),
+  {
+    ...area(
+      anuta,
+      "mount-hotochito",
+      "Mount Hotochito",
+      [506, 427],
+      "The volcanic peak above the underground drydocks. The supplied atlas pin marks this location; the absolute relationship between the surface and underground elevations is not known.",
+      "North",
+    ),
+    // Keep the floating label on the near slope, below the header on arrival.
+    anchor: anchor(anuta, [478, 485], 2),
+  },
   area(
     anuta,
     "lake-anuta",
@@ -720,13 +724,10 @@ export const geographyPortals: Portal[] = [
     "matangi-bay",
     childMapPoint(anuta, matangiPlacement, [500, 740]),
   ),
-  link(
-    anuta,
-    [506, 427],
-    "anuta-drydocks",
-    "Drydocks beneath Mt. Hotochito",
-    "hotochito",
-  ),
+  {
+    ...link(anuta, [506, 427], "anuta-drydocks", "Drydocks beneath Mt. Hotochito", "hotochito"),
+    showSceneMarker: false,
+  },
   link(
     plains,
     [651, 751],
@@ -820,9 +821,9 @@ export const geographyPortals: Portal[] = [
   },
   {
     id: "drydock-surface",
-    name: "Zoom out to Anuta Island",
+    name: "Zoom out to Mount Hotochito",
     kind: "transition",
     from: { sceneId: "hotochito", levelId: "dock", anchor: [0, 4, 56] },
-    to: { locationId: "anuta-island" },
+    to: { locationId: "mount-hotochito" },
   },
 ];

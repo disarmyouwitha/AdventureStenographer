@@ -374,7 +374,7 @@ function refreshSceneUI(def: SceneLocation) {
       .portalsFrom(def.id)
       .some(
         (p) =>
-          p.from.mapAnchor &&
+          p.showSceneMarker !== false && p.from.mapAnchor &&
           area.mapAnchor &&
           Math.hypot(
             p.from.mapAnchor[0] - area.mapAnchor[0],
@@ -390,7 +390,7 @@ function refreshSceneUI(def: SceneLocation) {
     const b = createLocationButton(portal.name, fn);
     if (!portal.listInLocations) b.classList.add("portaltext");
     $(portal.listInLocations ? "locations" : "portals").append(b);
-    if (def.id !== "kiltera-mill" || portal.kind !== "stairs")
+    if (portal.showSceneMarker !== false && (def.id !== "kiltera-mill" || portal.kind !== "stairs"))
       marker(portal.name, portal.from.anchor, portal.from.levelId, fn, undefined, def);
   }
   // Unregistered child scenes still appear in the directory; portals alone carry map coordinates.
@@ -465,6 +465,7 @@ async function open(next: Route, portalView?: CameraView) {
   const from = ready ? focusedScene() : undefined;
   const enteringWindmill = from?.id === "kiltera" && def.id === "kiltera-mill";
   const leavingWindmill = from?.id === "kiltera-mill" && def.id === "kiltera";
+  const surfacingAtHotochito = from?.id === "hotochito" && loc.id === "mount-hotochito";
   if (from && (enteringWindmill || leavingWindmill)) {
     manualRevision = cameraController.interactionRevision;
     if (enteringWindmill)
@@ -517,6 +518,9 @@ async function open(next: Route, portalView?: CameraView) {
       cameraController.setScene(viewDef, 0, { preservePose: same || leavingWindmill, surfaceRoot: root });
       if (leavingWindmill) {
         cameraController.jump(windmillExteriorView(def), 0);
+        cameraController.animate(destination, 0, 1.35);
+      } else if (surfacingAtHotochito) {
+        cameraController.jump(scaleView(destination, 0.6), 0);
         cameraController.animate(destination, 0, 1.35);
       } else if (same) cameraController.animate(destination, 0, 1.65);
       else cameraController.jump(destination, 0);
@@ -784,13 +788,17 @@ function selectFloor(level: string) {
 floorSelect.onchange = () => selectFloor(floorSelect.value);
 const canvas = renderer.domElement;
 canvas.addEventListener("wheel", (event) => {
-  const mill = manager.active;
+  const scene = manager.active;
   // OrbitControls applies the wheel input before this listener runs.
-  if (event.deltaY <= 0 || !event.defaultPrevented || !ready ||
-    mill?.id !== "kiltera-mill" || manager.visibility !== "isolated") return;
-  const floorDistance = v(mill.home.position).distanceTo(v(mill.home.target));
-  if (cameraController.controls.getDistance() >= 1.45 * floorDistance)
-    navigate({ id: mill.id });
+  if (event.deltaY <= 0 || !event.defaultPrevented || !ready || !scene) return;
+  const distance = cameraController.controls.getDistance();
+  if (scene.id === "hotochito" && distance >= 0.9 * cameraController.controls.maxDistance) {
+    const exit = registry.portalsFrom(scene.id).find((portal) => portal.id === "drydock-surface");
+    if (exit) traverse(exit);
+  } else if (scene.id === "kiltera-mill" && manager.visibility === "isolated") {
+    const floorDistance = v(scene.home.position).distanceTo(v(scene.home.target));
+    if (distance >= 1.45 * floorDistance) navigate({ id: scene.id });
+  }
 }, { passive: true });
 const canPickFloor = () => ready && manager.active?.defaultVisibility === "exploded" &&
   manager.visibility === "exploded";
