@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { CameraController } from "./engine/camera-controller.js";
 import { SceneManager, v } from "./engine/scene-manager.js";
 import { RenderQuality } from "./engine/render-quality.js";
+import { releaseHighResTerrainBakes } from "./engine/terrain-bake.js";
 import type {
   AreaLocation,
   Location,
@@ -118,11 +119,41 @@ const quality = new RenderQuality(renderer, manager.scene, cameraController.came
   enabled => manager.setHighResolution(enabled));
 const qualityToggle = $<HTMLButtonElement>("highRes");
 qualityToggle.onclick = async () => {
+  const enabled = !quality.enabled;
+  const token = seq;
+  const definition = manager.active?.sceneKey === "world-preview" ? registry.scene("world") : manager.active;
   qualityToggle.disabled = true;
+  qualityToggle.textContent = enabled ? "Preparing HighRes…" : "Returning to standard…";
+  let outgoing: HTMLCanvasElement | undefined;
   try {
-    await quality.setEnabled(!quality.enabled);
-    qualityToggle.setAttribute("aria-pressed", String(quality.enabled));
+    if (definition) await manager.prepare(definition, enabled);
+    if (token !== seq) return;
+    await quality.setEnabled(enabled);
+    if (token !== seq) {
+      await quality.setEnabled(!enabled);
+      return;
+    }
+    if (definition) outgoing = captureScene();
+    if (!(await manager.changeGeometryQuality(enabled, definition))) {
+      outgoing?.remove();
+      await quality.setEnabled(manager.geometryHighRes);
+      return;
+    }
+    if (focusedScene()) refreshSceneUI(focusedScene()!);
+    if (outgoing) revealScene(outgoing);
+    $("detail-loading").hidden = true;
+    if (focusedScene()) warmConnectedScene(focusedScene()!);
+  } catch (error) {
+    console.error("Could not switch Atlas detail", error);
+    outgoing?.remove();
+    await quality.setEnabled(manager.geometryHighRes);
   } finally {
+    if (!manager.geometryHighRes) {
+      manager.releaseHighRes();
+      releaseHighResTerrainBakes();
+    }
+    qualityToggle.setAttribute("aria-pressed", String(manager.geometryHighRes));
+    qualityToggle.textContent = "HighRes graphics";
     qualityToggle.disabled = false;
   }
 };
@@ -634,7 +665,7 @@ async function fillWorldDetail(root: SceneLocation, token: number) {
   if (token !== seq || manager.active?.sceneKey !== "world-preview") return;
   try {
     await manager.prepare(root);
-    if (token !== seq) return;
+    if (token !== seq || manager.active?.sceneKey !== "world-preview") return;
     const loaded = await manager.load(root);
     if (!loaded || token !== seq) return;
     if (focusedScene()) refreshSceneUI(focusedScene()!);

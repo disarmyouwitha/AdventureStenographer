@@ -19,10 +19,11 @@ for (const path of await files("dist/atlas")) {
   if (path.endsWith(".map") || path.startsWith("bakes/")) continue;
   hash.update(path).update("\0").update(await readFile(join("dist/atlas", path))).update("\0");
 }
-const {terrainVersions} = await import("../dist/atlas/terrain-versions.js");
+const {terrainVersions, highResTerrainVersions} = await import("../dist/atlas/terrain-versions.js");
+const terrainReleases = new Set([...Object.values(terrainVersions), ...Object.values(highResTerrainVersions)]);
 const revision = "atlas-" + hash.digest("hex").slice(0, 16);
 for (const entry of await readdir("dist")) {
-  if (/^atlas-[a-f0-9]{16}$/.test(entry) && entry !== revision && !Object.values(terrainVersions).includes(entry))
+  if (/^atlas-[a-f0-9]{16}$/.test(entry) && entry !== revision && !terrainReleases.has(entry))
     await rm(join("dist", entry), { recursive: true, force: true });
 }
 await cp("dist/atlas", join("dist", revision), { recursive: true, force: true, filter: source => !source.endsWith("/bakes") && !source.endsWith(".map") });

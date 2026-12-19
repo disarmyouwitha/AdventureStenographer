@@ -10,6 +10,7 @@ import type {
 export const v = (p: Vec3) => new THREE.Vector3(...p);
 type PreparedScene = {
   definition: SceneLocation;
+  highRes: boolean;
   root: THREE.Group;
   levels: Map<string, THREE.Group>;
   roofs: THREE.Group;
@@ -20,6 +21,7 @@ export class SceneManager {
   private root?: THREE.Group;
   private generation = 0;
   private residents = new Map<string, Promise<PreparedScene>>();
+  private highRes = false;
   private levels = new Map<string, THREE.Group>();
   private levelRay = new THREE.Raycaster();
   private roofs?: THREE.Group;
@@ -34,7 +36,7 @@ export class SceneManager {
   constructor(
     private camera: THREE.PerspectiveCamera,
     private renderer: THREE.WebGLRenderer,
-    private loaders: Record<string, () => Promise<SceneBuilder>>,
+    private loaders: Record<string, (highRes?: boolean) => Promise<SceneBuilder>>,
   ) {
     this.scene.background = new THREE.Color("#142426");
     this.scene.fog = new THREE.FogExp2("#142426", 0.0036);
@@ -58,25 +60,25 @@ export class SceneManager {
     rim.position.set(50, 22, -70);
     this.scene.add(rim);
   }
-  async load(definition: SceneLocation): Promise<boolean> {
+  async load(definition: SceneLocation, highRes = this.highRes): Promise<boolean> {
     const request = ++this.generation;
-    if (this.definition?.id === definition.id && this.definition.sceneKey === definition.sceneKey) return true;
-    const prepared = await this.prepare(definition);
+    if (this.definition?.id === definition.id && this.definition.sceneKey === definition.sceneKey && highRes === this.highRes) return true;
+    const prepared = await this.prepare(definition, highRes);
     if (request !== this.generation) return false;
     this.activate(prepared);
     return true;
   }
-  private key(definition: SceneLocation) {
-    return definition.id + ":" + definition.sceneKey;
+  private key(definition: SceneLocation, highRes = this.highRes) {
+    return definition.id + ":" + definition.sceneKey + (highRes ? ":high" : ":standard");
   }
   hasPrepared(definition: SceneLocation) {
     return this.residents.has(this.key(definition));
   }
-  prepare(definition: SceneLocation): Promise<PreparedScene> {
-    const key = this.key(definition);
+  prepare(definition: SceneLocation, highRes = this.highRes): Promise<PreparedScene> {
+    const key = this.key(definition, highRes);
     let prepared = this.residents.get(key);
     if (!prepared) {
-      prepared = this.build(definition);
+      prepared = this.build(definition, highRes);
       this.residents.set(key, prepared);
       void prepared.catch(() => {
         if (this.residents.get(key) === prepared) this.residents.delete(key);
@@ -84,10 +86,10 @@ export class SceneManager {
     }
     return prepared;
   }
-  private async build(definition: SceneLocation): Promise<PreparedScene> {
+  private async build(definition: SceneLocation, highRes = false): Promise<PreparedScene> {
     const load = this.loaders[definition.sceneKey];
     if (!load) throw Error("No scene builder: " + definition.sceneKey);
-    const builder = await load();
+    const builder = await load(highRes);
     const root = new THREE.Group();
     root.name = definition.id;
     const levels = new Map<string, THREE.Group>();
@@ -104,6 +106,7 @@ export class SceneManager {
     const ticks: ((t: number) => void)[] = [];
     try {
       builder({
+        highRes,
         root,
         levelGroups: levels,
         roofs,
@@ -115,15 +118,16 @@ export class SceneManager {
       disposeGroup(root);
       throw e;
     }
-    return { definition, root, levels, roofs, ticks };
+    return { definition, highRes, root, levels, roofs, ticks };
   }
-  private activate({definition, root, levels, roofs, ticks}: PreparedScene) {
+  private activate({definition, highRes, root, levels, roofs, ticks}: PreparedScene) {
     this.release();
     this.root = root;
     this.levels = levels;
     this.roofs = roofs;
     this.ticks = ticks;
     this.definition = definition;
+    this.highRes = highRes;
     const outdoors =
       definition.defaultLevel === "surface" && !definition.underground;
     const fog = this.scene.fog as THREE.FogExp2;
@@ -203,6 +207,30 @@ export class SceneManager {
   }
   get active(): SceneLocation | undefined {
     return this.definition;
+  }
+  get geometryHighRes() { return this.highRes; }
+  async changeGeometryQuality(highRes: boolean, definition = this.definition) {
+    if (!definition) {
+      this.highRes = highRes;
+      if (!highRes) this.releaseHighRes();
+      return true;
+    }
+    const level = this.currentLevel, visibility = this.visibility, roof = this.roofVisible;
+    if (!(await this.load(definition, highRes))) return false;
+    if (definition.levels.some(entry => entry.id === level)) this.setLevel(level);
+    this.setVisibility(visibility);
+    this.setRoof(roof);
+    if (!highRes) this.releaseHighRes();
+    return true;
+  }
+  releaseHighRes() {
+    for (const [key, prepared] of this.residents) {
+      if (!key.endsWith(":high")) continue;
+      this.residents.delete(key);
+      void prepared.then(scene => {
+        if (scene.root !== this.root) disposeGroup(scene.root);
+      }, () => {});
+    }
   }
   setLayer(id: string, visible: boolean) {
     const layer = this.root?.getObjectByName("layer:" + id);

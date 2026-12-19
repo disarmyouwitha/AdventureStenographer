@@ -1,4 +1,4 @@
-import { terrainVersions } from "../terrain-versions.js";
+import { terrainVersions, highResTerrainVersions } from "../terrain-versions.js";
 // Lossless precomputed terrain attributes. The mesh topology remains authored.
 export interface TerrainBakeTile { heights:Float32Array; colors:Float32Array; boundaryNormals:Float32Array; }
 export type TerrainBake=readonly TerrainBakeTile[];
@@ -27,6 +27,10 @@ export function decodeTerrainBake(bytes:Uint8Array):TerrainBake{
   if(at!==words)throw Error("Unexpected trailing terrain data");return result;
 }
 const cache=new Map<string,Promise<TerrainBake|undefined>>();
+/** Drop the optional detailed decoded attributes, keeping immutable disk cache entries. */
+export function releaseHighResTerrainBakes() {
+  for (const key of cache.keys()) if (key.startsWith("highres-")) cache.delete(key);
+}
 const storageName = "world-atlas-terrain";
 async function terrainStorage(): Promise<Cache | undefined> {
   try { return await globalThis.caches?.open(storageName); }
@@ -66,18 +70,19 @@ async function getTerrain(url: URL): Promise<TerrainBake> {
   }
   return result;
 }
-export function loadTerrainBake(id:string):Promise<TerrainBake|undefined>{
+export function loadTerrainBake(id:string, highRes = false):Promise<TerrainBake|undefined>{
   if(id!=="tanarius"&&id!=="anuta-archipelago")return Promise.resolve(undefined);
-  let request=cache.get(id);
+  const key = (highRes ? "highres-" : "") + id;
+  let request=cache.get(key);
   if(!request){
     request=(async()=>{
       try{
-        const version = terrainVersions[id];
-        const url = new URL(version ? "../../" + version + "/bakes/" + id + ".bin.gz" : "../bakes/" + id + ".bin.gz", import.meta.url);
+        const version = (highRes ? highResTerrainVersions : terrainVersions)[id];
+        const url = new URL(version ? "../../" + version + "/bakes/" + key + ".bin.gz" : "../bakes/" + key + ".bin.gz", import.meta.url);
         return await getTerrain(url);
       }catch(e){console.warn("Terrain cache unavailable for "+id+"; using procedural generation.",e);return undefined;}
     })();
-    cache.set(id,request);
-    void request.then(result => { if (!result && cache.get(id) === request) cache.delete(id); });
+    cache.set(key,request);
+    void request.then(result => { if (!result && cache.get(key) === request) cache.delete(key); });
   }return request;
 }

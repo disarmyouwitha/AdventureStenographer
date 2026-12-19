@@ -12,7 +12,7 @@ import {
 
 export const buildHotochito: SceneBuilder = (ctx) => {
   const root = ctx.levelGroups.get("dock")!;
-  const a = createAssets(root, plan);
+  const a = createAssets(root, plan, 38229, ctx.highRes);
   const {
     P,
     random,

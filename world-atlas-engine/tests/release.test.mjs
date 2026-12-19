@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { terrainVersions } from "../dist/atlas/terrain-versions.js";
+import { terrainVersions, highResTerrainVersions } from "../dist/atlas/terrain-versions.js";
 
 test("source-only build stages a complete Ranna release and preserves old assets", async () => {
   const target = await mkdtemp(join(tmpdir(), "world-atlas-release-"));
@@ -21,6 +21,9 @@ test("source-only build stages a complete Ranna release and preserves old assets
     assert.ok((await stat(join(target, entry, "app.js"))).size > 0);
     for (const [id, version] of Object.entries(terrainVersions)) {
       assert.ok((await stat(join(target, version, "bakes", id + ".bin.gz"))).size > 0);
+      const highResVersion = highResTerrainVersions[id];
+      assert.notEqual(highResVersion, version);
+      assert.ok((await stat(join(target, highResVersion, "bakes", "highres-" + id + ".bin.gz"))).size > 0);
     }
     for (const name of ["three.module.js", "three.core.js", "OrbitControls.js", "LICENSE"]) {
       assert.ok((await stat(join(target, "vendor", name))).size > 0);

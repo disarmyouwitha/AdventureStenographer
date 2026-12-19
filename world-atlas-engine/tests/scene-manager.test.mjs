@@ -10,6 +10,36 @@ const scene = (id, sceneKey = id) => ({
   levels: [{ id: "surface", name: "Surface", elevation: 0, kind: "surface" }],
 });
 
+test("high-detail geometry is lazy, and switching back restores the resident standard scene", async () => {
+  const built = [];
+  const manager = new SceneManager(new THREE.PerspectiveCamera(), {shadowMap: {}}, {
+    world: async highRes => ({root, highRes: contextHighRes}) => {
+      assert.equal(highRes, contextHighRes);
+      built.push(highRes);
+      root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, highRes ? 4 : 1),
+        new THREE.MeshBasicMaterial()));
+    },
+  });
+  const world = scene("world");
+  await manager.load(world);
+  const original = manager.scene.getObjectByName("world");
+  assert.deepEqual(built, [false]);
+  assert.equal(manager.geometryHighRes, false);
+  await manager.prepare(world, true);
+  assert.equal(manager.scene.getObjectByName("world"), original);
+  await manager.changeGeometryQuality(true);
+  const upgraded = manager.scene.getObjectByName("world");
+  let disposed = false;
+  upgraded.children.find(child => child.isMesh).geometry.addEventListener("dispose", () => { disposed = true; });
+  assert.notEqual(upgraded, original);
+  assert.equal(manager.geometryHighRes, true);
+  await manager.changeGeometryQuality(false);
+  assert.equal(manager.scene.getObjectByName("world"), original);
+  assert.equal(manager.geometryHighRes, false);
+  assert.ok(disposed);
+  assert.deepEqual(built, [false, true]);
+});
+
 test("preparing a portal retains the exterior and returning uses the same geometry", async () => {
   const built = new Map();
   const loader = id => async () => ({ root }) => {

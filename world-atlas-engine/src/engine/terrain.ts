@@ -31,13 +31,14 @@ const colors = {
   rock: new T.Color("#66665b"),
   snow: new T.Color("#d8d9c6"),
 };
-export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {bake?:TerrainBake;recordBake?:(tile:TerrainBakeTile)=>void; regional?: boolean; overview?: boolean}) {
+export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {bake?:TerrainBake;recordBake?:(tile:TerrainBakeTile)=>void; bakeOnly?: boolean; regional?: boolean; overview?: boolean}) {
   let tileIndex=0;
   const root = ctx.levelGroups.get("surface")!;
+  const detail = ctx.highRes && !options?.overview ? 1.5 : 1;
   // Finer Plains raster preserves narrow branching rivers, and the local town
   // renders a wider surround so the river continues past its authored boundary.
   const surround = s.id === "milltown" ? 2.35 : 1;
-  const n = options?.overview ? 112 : s.id === "central-plains" ? 380 : s.id === "milltown" ? 400 : s.id === "tanarius" ? 300 : 214,
+  const n = Math.round(detail * (options?.overview ? 112 : s.id === "central-plains" ? 380 : s.id === "milltown" ? 400 : s.id === "tanarius" ? 300 : 214)),
     m = Math.max(100, Math.ceil((n * s.size[1]) / s.size[0]));
   // Recursively refine the overview at every registered child, including
   // grandchildren. Each patch is clipped to its parent and replaces its cells.
@@ -101,12 +102,12 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
     addReliefMesh(g, region, outer);
     for (const tile of tiles) {
       const p = tile.child;
-      const ref =
+      const ref = detail * (
         p.source.flatHeight !== undefined
           ? 96
           : p.source.id === "central-plains"
             ? 380
-            : p.source.id === "milltown" ? 300 : 214;
+            : p.source.id === "milltown" ? 300 : 214);
       const step = (p.source.size[0] * p.scale) / ref;
       // Integer refinement aligns patch-edge vertices exactly with parent cells.
       const subX = alignedSubdivision(region, tile, Math.max(1, Math.ceil(dx / step))),
@@ -221,13 +222,19 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
       for(let j=0;j<boundary.length;j++){const i=boundary[j];boundaryNormals.set([normal.getX(i),normal.getY(i),normal.getZ(i)],j*3);}
       options.recordBake({heights,colors:cs,boundaryNormals});
     }
+    if (options?.bakeOnly) {
+      g.dispose();
+      return;
+    }
+    const material = new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 1,
+      flatShading: false,
+    });
+    if (ctx.highRes) detailGroundMaterial(material);
     const terrain = new T.Mesh(
       g,
-      new T.MeshStandardMaterial({
-        vertexColors: true,
-        roughness: 1,
-        flatShading: false,
-      }),
+      material,
     );
     terrain.receiveShadow = true;
     terrain.userData.reliefSurface = true;
@@ -246,16 +253,16 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
   backdrop.rotation.x = -Math.PI / 2;
   backdrop.position.y =
     s.id === "milltown" ? -3 : s.id === "central-plains" ? -0.7 : -8.1;
-    if (!options?.regional) root.add(backdrop);
+  if (!options?.regional && !options?.bakeOnly) root.add(backdrop);
     else { backdrop.geometry.dispose(); backdrop.material.dispose(); }
-    if (!options?.regional) {
+    if (!options?.regional && !options?.bakeOnly) {
         const localWater = s.id === "central-plains" || s.id === "milltown";
         addOceanWater(root, ctx, s.size[0] * (localWater ? surround : 8),
             s.size[1] * (localWater ? surround : 8));
     }
-    if (!options?.overview) {
-        buildForests(root, s, () => true, surround);
-        if (s.reefs?.length) buildSubmergedReefs(root, s);
+    if (!options?.overview && !options?.bakeOnly) {
+        buildForests(root, s, () => true, surround, ctx.highRes);
+        if (s.reefs?.length) buildSubmergedReefs(root, s, ctx.highRes);
     }
     return {
         root,
@@ -265,8 +272,41 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
         },
     };
 }
+/** Multi-scale ground texture in local map units, including striated cliff rock. */
+function detailGroundMaterial(material: T.MeshStandardMaterial) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 terrainPoint; varying vec3 terrainNormal;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nterrainPoint = position; terrainNormal = normal;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+varying vec3 terrainPoint;
+varying vec3 terrainNormal;
+float groundHash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float groundNoise(vec2 p) {
+    vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(groundHash(i),groundHash(i+vec2(1.,0.)),f.x),
+      mix(groundHash(i+vec2(0.,1.)),groundHash(i+1.),f.x),f.y);
+}
+float groundGrain(vec2 p) {
+    float fade=1.-smoothstep(.45,1.6,max(length(dFdx(p)),length(dFdy(p))));
+    return (groundNoise(p)-.5)*fade;
+}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+float landDetail = smoothstep(-.1,.25,terrainPoint.y);
+vec2 soil = terrainPoint.xz;
+float broad = groundGrain(soil*.9);
+float speckle = groundGrain(soil*16.);
+float grit = groundGrain(soil*54.);
+float slope = 1.-smoothstep(.4,.85,abs(normalize(terrainNormal).y));
+float strata = groundGrain(vec2(terrainPoint.x*2.+terrainPoint.z*.5,terrainPoint.y*11.));
+float detail = (broad*.26 + speckle*.24 + grit*.25 + slope*strata*.45) * landDetail;
+diffuseColor.rgb *= 1.+detail;`);
+  };
+  material.customProgramCacheKey = () => "atlas-ground-highres-v1";
+}
 type ReefInstance = {x:number; y:number; z:number; sx:number; sy:number; sz:number; angle:number; color:string; tilt?:number};
-function buildSubmergedReefs(root: T.Group, s: ReliefSpec) {
+function buildSubmergedReefs(root: T.Group, s: ReliefSpec, highRes = false) {
     const random = rng(s.seed + 1), dummy = new T.Object3D();
     const rocks: ReefInstance[] = [], coral: ReefInstance[] = [], branches: ReefInstance[] = [];
     const palette = ["#649b8d", "#5c8f9f", "#8f8d9c", "#b09e91", "#729b9e"];
@@ -314,9 +354,9 @@ function buildSubmergedReefs(root: T.Group, s: ReliefSpec) {
         });
         root.add(mesh);
     }
-    deposit(rocks, new T.IcosahedronGeometry(1, 0));
-    deposit(coral, new T.IcosahedronGeometry(1, 1));
-    deposit(branches, new T.CylinderGeometry(0.53, 1, 1, 5));
+    deposit(rocks, new T.IcosahedronGeometry(1, highRes ? 1 : 0));
+    deposit(coral, new T.IcosahedronGeometry(1, highRes ? 2 : 1));
+    deposit(branches, new T.CylinderGeometry(0.53, 1, 1, highRes ? 9 : 5));
 }
 export function addOceanWater(root: T.Group, ctx: SceneBuildContext, width: number, depth: number) {
     const water = new T.Mesh(new T.PlaneGeometry(width, depth), new T.ShaderMaterial({
@@ -324,7 +364,20 @@ export function addOceanWater(root: T.Group, ctx: SceneBuildContext, width: numb
         depthWrite: false,
         uniforms: { time: { value: 0 } },
         vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `varying vec2 p;uniform float time;void main(){float v=sin(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);float v2=sin(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);float w=pow(max(0.,v*.66+v2*.34),6.);gl_FragColor=vec4(mix(vec3(.09,.33,.39),vec3(.65,.85,.78),w*.24),.16+w*.15);}`,
+        fragmentShader: ctx.highRes ? `
+varying vec2 p;
+uniform float time;
+void main() {
+    float swell=sin(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);
+    float crossWave=sin(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);
+    float fineFade=1.-smoothstep(.06,.25,max(length(dFdx(p)),length(dFdy(p))));
+    float ripple=sin(p.x*13.+p.y*8.+sin(p.y*1.7-time)*2.+time*2.5)*fineFade;
+    float glint=pow(max(0.,swell*.52+crossWave*.28+ripple*.20),7.);
+    float streak=pow(max(0.,swell*.64+crossWave*.36),3.);
+    vec3 water=mix(vec3(.055,.27,.34),vec3(.44,.68,.68),streak*.34);
+    water=mix(water,vec3(.78,.95,.9),glint*.8);
+    gl_FragColor=vec4(water,.14+streak*.11+glint*.25);
+}` : `varying vec2 p;uniform float time;void main(){float v=sin(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);float v2=sin(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);float w=pow(max(0.,v*.66+v2*.34),6.);gl_FragColor=vec4(mix(vec3(.09,.33,.39),vec3(.65,.85,.78),w*.24),.16+w*.15);}`,
     }));
     water.rotation.x = -Math.PI / 2;
     water.position.y = 0;
@@ -351,8 +404,9 @@ function buildForests(
   s: ReliefSpec,
   accept: (x: number, z: number) => boolean = () => true,
   surround = 1,
+  highRes = false,
 ) {
-  buildForest(root, s, accept, surround);
+  buildForest(root, s, accept, surround, highRes);
   for (const child of s.children ?? []) {
     const group = placementGroup(root, child, "forest");
     buildForests(group, child.source, (x, z) => {
@@ -360,7 +414,7 @@ function buildForests(
       const ground = sample(s, px, pz);
       return placementWeight(child, x, z) > 0.999 && ground.y > 0.05 &&
         (!ground.woodSourceId || ground.woodSourceId !== s.id) && accept(px, pz);
-    });
+    }, 1, highRes);
   }
 }
 function buildForest(
@@ -368,6 +422,7 @@ function buildForest(
   s: ReliefSpec,
   accept: (x: number, z: number) => boolean,
   surround = 1,
+  highRes = false,
 ) {
   if ((!s.woods?.length && !s.inheritedGround) || s.treeCount === 0) return;
   const count = Math.round(
@@ -389,16 +444,19 @@ function buildForest(
       trees.push({ x, y: v.y, z, size: 0.75 + random() * 1.1 });
   }
   const trunk = new T.InstancedMesh(
-    new T.CylinderGeometry(0.09, 0.13, 1, 5),
+    new T.CylinderGeometry(0.09, 0.13, 1, highRes ? 10 : 5),
     new T.MeshStandardMaterial({ color: 0x65513c }),
     trees.length,
   );
   const canopy = new T.InstancedMesh(
-    new T.IcosahedronGeometry(0.65, 0),
+    highRes ? treeCrown() : new T.IcosahedronGeometry(0.65, 0),
     new T.MeshStandardMaterial({ color: 0x336f40, roughness: 1 }),
     trees.length,
   );
   const dummy = new T.Object3D();
+  const secondary = highRes ? new T.InstancedMesh(
+    treeCrown(), canopy.material, trees.length * 2,
+  ) : undefined;
   trees.forEach((p, i) => {
     dummy.position.set(p.x, p.y + p.size * 0.42, p.z);
     dummy.scale.setScalar(p.size);
@@ -417,18 +475,33 @@ function buildForest(
         0.24 + random() * 0.14,
       ),
     );
+    if (secondary) {
+      const angle = i * 2.399963;
+      for (let lobe = 0; lobe < 2; lobe++) {
+        const a = angle + Math.PI * lobe;
+        dummy.position.set(p.x + Math.cos(a) * p.size * .33,
+          p.y + p.size * (1.02 + lobe * .22), p.z + Math.sin(a) * p.size * .33);
+        dummy.scale.set(p.size * .65, p.size * .78, p.size * .65);
+        dummy.updateMatrix();
+        secondary.setMatrixAt(i * 2 + lobe, dummy.matrix);
+        secondary.setColorAt(i * 2 + lobe, new T.Color().setHSL(
+          .29 + .03 * Math.sin(i), .48, .25 + .05 * lobe,
+        ));
+      }
+    }
   });
   root.add(trunk, canopy);
+  if (secondary) root.add(secondary);
   if (s.forestStyle === "tropical") {
     // Palm crowns punctuate the dense jungle without duplicating tree placement.
     const palmCount = Math.ceil(trees.length / 10),
       stems = new T.InstancedMesh(
-        new T.CylinderGeometry(0.06, 0.12, 1, 7),
+        new T.CylinderGeometry(0.06, 0.12, 1, highRes ? 12 : 7),
         new T.MeshStandardMaterial({ color: 0x78604b }),
         palmCount,
       );
     const fronds = new T.InstancedMesh(
-      new T.SphereGeometry(1, 8, 4),
+        new T.SphereGeometry(1, highRes ? 18 : 8, highRes ? 10 : 4),
       new T.MeshStandardMaterial({ color: 0x427e35, roughness: 1 }),
       palmCount * 7,
     );
@@ -457,4 +530,15 @@ function buildForest(
     }
     root.add(stems, fronds);
   }
+}
+function treeCrown() {
+  const geometry = new T.IcosahedronGeometry(.65, 1);
+  const points = geometry.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i), y = points.getY(i), z = points.getZ(i);
+    const radius = 1 + .15 * Math.sin(x * 13 + z * 9) * Math.cos(y * 11 - z * 7);
+    points.setXYZ(i, x * radius, y * radius, z * radius);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
 }

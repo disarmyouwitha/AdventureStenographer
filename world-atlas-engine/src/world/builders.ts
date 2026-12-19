@@ -1,9 +1,9 @@
 import type { SceneBuilder } from "../engine/types.js";
 import {loadTerrainBake} from "../engine/terrain-bake.js";
 // Scene implementations are lazy loaded rather than bundled into the engine.
-export const builderLoaders: Record<string, () => Promise<SceneBuilder>> = {
+export const builderLoaders: Record<string, (highRes?: boolean) => Promise<SceneBuilder>> = {
   "world-preview": () => import("./geography.js").then(m => ctx => m.buildWorld(ctx, {}, true)),
-  world: () => Promise.all([import("./geography.js"), loadTerrainBake("tanarius"), loadTerrainBake("anuta-archipelago")])
+  world: (highRes) => Promise.all([import("./geography.js"), loadTerrainBake("tanarius", highRes), loadTerrainBake("anuta-archipelago", highRes)])
     .then(([m, tanarius, archipelago]) => ctx => m.buildWorld(ctx, {tanarius, "anuta-archipelago": archipelago})),
   ...Object.fromEntries(
     [
@@ -17,8 +17,8 @@ export const builderLoaders: Record<string, () => Promise<SceneBuilder>> = {
       "matangi-bay",
     ].map((id) => [
       id,
-      () =>
-        Promise.all([import("./geography.js"),loadTerrainBake(id)]).then(
+      (highRes?: boolean) =>
+        Promise.all([import("./geography.js"),loadTerrainBake(id, highRes)]).then(
           ([m,bake]) => ((ctx) => m.buildGeography(ctx,id,bake)) as SceneBuilder,
         ),
     ]),

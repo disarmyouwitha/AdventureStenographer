@@ -1,18 +1,17 @@
 import * as T from "three";
 import { rng } from "./terrain.js";
 import type { SceneBuildContext } from "./types.js";
-const mat = (c: number) =>
-  new T.MeshStandardMaterial({ color: c, roughness: 0.88 });
+import { architectureMaterial } from "./architectural-textures.js";
 export function settlement(root: T.Group, ctx: SceneBuildContext, seed = 31) {
   const rnd = rng(seed);
-  const stone = [0xd1c6ac, 0xc0b69d, 0xb3a38a, 0xe2d0b1].map(mat);
-  const roofs = [0x9e5136, 0x865043, 0x9c7654, 0x5b7274, 0x777264].map(mat);
-  const wood = mat(0x694c35),
-    iron = mat(0x2c3635),
-    canvas = mat(0xe6d4ad);
+  const stone = [0xd1c6ac, 0xc0b69d, 0xb3a38a, 0xe2d0b1].map(c => architectureMaterial(ctx, c, "masonry"));
+  const roofs = [0x9e5136, 0x865043, 0x9c7654, 0x5b7274, 0x777264].map(c => architectureMaterial(ctx, c, "tiles"));
+  const wood = architectureMaterial(ctx, 0x694c35, "timber"),
+    iron = new T.MeshStandardMaterial({color: 0x2c3635, roughness: .88}),
+    canvas = architectureMaterial(ctx, 0xe6d4ad, "fabric");
   const unitBox = new T.BoxGeometry(1, 1, 1);
-  const unitCyl = new T.CylinderGeometry(1, 1, 1, 12);
-  const unitCone = new T.ConeGeometry(1, 1, 12);
+  const unitCyl = new T.CylinderGeometry(1, 1, 1, ctx.highRes ? 32 : 12);
+  const unitCone = new T.ConeGeometry(1, 1, ctx.highRes ? 40 : 12);
   const shape = new T.Shape();
   shape.moveTo(-0.5, 0);
   shape.lineTo(0.5, 0);
@@ -123,14 +122,36 @@ export function settlement(root: T.Group, ctx: SceneBuildContext, seed = 31) {
       g,
     );
     box(w * 0.24, h + 0.85, 0, 0.48, 1.7, 0.55, stone[2], 0, g);
+    if (ctx.highRes) {
+      box(w * .24, h + 1.68, 0, .72, .17, .75, stone[1], 0, g);
+      box(w * .24, h + 1.78, 0, .32, .04, .34, iron, 0, g);
+      for (const side of [-1, 1]) {
+        box(side * w * .51, h - .06, 0, .15, .19, d + .48, wood, 0, g);
+        if (side === 1) box(0, h + Math.min(w,d) * .39, 0, .15, .14, d + .55, roofs[0], 0, g);
+        for (const end of [-1, 1]) {
+          box(side * (w / 2 + .025), h * .67, end * d * .22, .05, .8, .8, wood, 0, g);
+          box(side * (w / 2 + .06), h * .67, end * d * .22, .04, .62, .58, iron, 0, g);
+          box(side * (w / 2 + .09), h * .67 - .36, end * d * .22, .18, .12, .96, stone[1], 0, g);
+        }
+      }
+    }
     const ny = Math.max(1, Math.floor(w / 2.4));
     for (let i = 0; i < ny; i++) {
       const xv = (w * (i + 1)) / (ny + 1) - w / 2;
       box(xv, h * 0.72, d / 2 + 0.018, 0.62, 0.8, 0.05, wood, 0, g);
       box(xv, h * 0.72, -d / 2 - 0.018, 0.62, 0.8, 0.05, iron, 0, g);
       box(xv, h * 0.72, d / 2 + 0.051, 0.065, 0.84, 0.035, stone[0], 0, g);
+      if (ctx.highRes) for (const side of [-1, 1]) {
+        box(xv, h * .72 - .45, side * (d / 2 + .10), .86, .12, .25, stone[1], 0, g);
+        box(xv, h * .72 + .43, side * (d / 2 + .08), .84, .13, .20, stone[1], 0, g);
+      }
     }
     box(0, 0.75, d / 2 + 0.04, 0.78, 1.5, 0.09, wood, 0, g);
+    if (ctx.highRes) {
+      for (const side of [-1,1]) box(side * .43,.8,d / 2 + .08,.11,1.6,.14,stone[1],0,g);
+      box(0,1.6,d / 2 + .10,1,.14,.19,stone[1],0,g);
+      box(0,.08,d / 2 + .24,1.1,.16,.55,stone[2],0,g);
+    }
     if (style === "fortified") {
       for (let i = 0; i < 5; i++)
         box(
@@ -171,7 +192,7 @@ export function settlement(root: T.Group, ctx: SceneBuildContext, seed = 31) {
     g.rotation.y = angle;
     root.add(g);
     const body = new T.Mesh(
-      new T.CylinderGeometry(r * 0.72, r, h, 16),
+      new T.CylinderGeometry(r * 0.72, r, h, ctx.highRes ? 40 : 16),
       stone[0],
     );
     body.position.y = h / 2;
@@ -183,13 +204,22 @@ export function settlement(root: T.Group, ctx: SceneBuildContext, seed = 31) {
     cap.scale.set(r * 0.94, 4.5, r * 0.94);
     cap.castShadow = true;
     g.add(cap);
+    if (ctx.highRes) {
+      for (const fraction of [.045,.32,.64,.95]) {
+        const bandRadius = r * (1 - fraction * .28);
+        cylinder(0,h*fraction,0,bandRadius+.10,.15,stone[1],g);
+      }
+      for (let j = 0; j < 3; j++)
+        for (const side of [-1,1])
+          box(side*.43,3+j*4,r*(1-j*.04)+.04,.14,1.6,.13,stone[1],0,g);
+    }
     for (let j = 0; j < 3; j++)
       box(0, 3 + j * 4, r * (1 - j * 0.04) + 0.02, 0.7, 1.25, 0.08, iron, 0, g);
     const rotor = new T.Group();
     rotor.userData.animated = true;
     rotor.position.set(0, h - 2, r * 0.9 + 0.1);
     g.add(rotor);
-    const hub = new T.Mesh(new T.SphereGeometry(0.85, 12, 8), wood);
+    const hub = new T.Mesh(new T.SphereGeometry(0.85, ctx.highRes ? 24 : 12, ctx.highRes ? 16 : 8), wood);
     rotor.add(hub);
     for (let i = 0; i < 4; i++) {
       const blade = new T.Group();
@@ -228,7 +258,7 @@ export function settlement(root: T.Group, ctx: SceneBuildContext, seed = 31) {
     g.position.set(x, y, z);
     g.rotation.y = a;
     root.add(g);
-    const hull = new T.Mesh(new T.SphereGeometry(1, 14, 8), wood);
+    const hull = new T.Mesh(new T.SphereGeometry(1, ctx.highRes ? 36 : 14, ctx.highRes ? 20 : 8), wood);
     hull.scale.set(len * 0.18, len * 0.08, len * 0.5);
     g.add(hull);
     box(0, len * 0.045, 0, len * 0.29, 0.12, len * 0.72, stone[2], 0, g);

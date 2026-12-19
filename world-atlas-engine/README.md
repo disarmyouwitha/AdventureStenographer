@@ -84,10 +84,15 @@ models retain their own coordinate systems because their scale and depth have
 not been surveyed. Existing links, floor selection and the return breadcrumbs
 work across these transitions.
 
-HighRes graphics is an opt-in mode. It raises the rendering resolution within
-a pixel budget, increases shadow resolution, and uses the locked Three.js
-ambient-occlusion and subtle bloom effects when floating-point render targets are supported.
-Standard rendering remains the default.
+HighRes graphics is an opt-in mode. It builds alternate geometry with finer
+terrain, higher-poly vegetation and furnishings, richer procedural architectural
+and interior textures, and denser curved building primitives. It also raises
+render resolution within a pixel budget, increases shadow resolution, and
+uses the locked Three.js ambient-occlusion and bloom effects when supported.
+Its separate, content-addressed terrain bakes download and cache only when
+HighRes is requested. The standard scene remains resident for instant restoration,
+and disabling HighRes releases upgraded scene geometry and decoded terrain arrays.
+Standard mode is the default and retains its existing terrain and assets.
 
 Staging compares existing immutable files before publishing. Identical terrain
 with different gzip compression keeps the existing file, and an unexpected

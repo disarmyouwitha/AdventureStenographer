@@ -8,6 +8,7 @@ export function createAssets(
   root: THREE.Group,
   plan: PlanFrame,
   initialSeed = 38229,
+  highRes = false,
 ) {
   let seed = initialSeed;
   function rng() {
@@ -24,6 +25,44 @@ export function createAssets(
     other: THREE.MeshStandardMaterialParameters = {},
   ) {
     return new THREE.MeshStandardMaterial({ color: c, roughness, ...other });
+  }
+  // Separate the extra surface detail generator from layout randomness. The
+  // same furniture, stock and ship wreckage remain in the same places.
+  let surfaceSeed = 52349;
+  function surfaceRandom() {
+    surfaceSeed = (Math.imul(1664525, surfaceSeed) + 1013904223) >>> 0;
+    return surfaceSeed / 4294967296;
+  }
+  function materialTexture(kind: "stone" | "wood" | "cloth" | "metal") {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1024;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#e9e9e9";
+    context.fillRect(0, 0, 1024, 1024);
+    const count = kind === "wood" ? 2200 : 18000;
+    for (let i = 0; i < count; i++) {
+      const x = surfaceRandom() * 1024, y = surfaceRandom() * 1024;
+      const value = Math.round(135 + surfaceRandom() * 120);
+      context.fillStyle = `rgba(${value},${value},${value},${0.08 + surfaceRandom() * 0.2})`;
+      if (kind === "wood")
+        context.fillRect(x, y, 1 + surfaceRandom() * 2, 12 + surfaceRandom() * 90);
+      else if (kind === "metal")
+        context.fillRect(x, y, 2 + surfaceRandom() * 18, 0.7);
+      else
+        context.fillRect(x, y, 1 + surfaceRandom() * (kind === "stone" ? 7 : 2), 1 + surfaceRandom() * 3);
+    }
+    if (kind === "cloth") {
+      context.fillStyle = "rgba(42,42,42,.15)";
+      for (let i = 0; i < 1024; i += 5) {
+        context.fillRect(i, 0, .8, 1024);
+        context.fillRect(0, i, 1024, .8);
+      }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+    return texture;
   }
   const wallM = mat("#b8a58a"),
     capM = mat("#c9b08a"),
@@ -45,10 +84,51 @@ export function createAssets(
       "#c9bc9e",
     ],
     woodColors = ["#705032", "#80593a", "#926b42", "#99734a", "#63442c"];
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1),
-    cylGeo = new THREE.CylinderGeometry(1, 1, 1, 12),
-    icoGeo = new THREE.IcosahedronGeometry(1, 0),
-    octGeo = new THREE.IcosahedronGeometry(1, 1);
+  if (highRes) {
+    const stone = materialTexture("stone"), wood = materialTexture("wood"),
+      cloth = materialTexture("cloth"), metal = materialTexture("metal");
+    for (const [materials, texture, bump] of [
+      [[wallM, capM, rockM], stone, 0.09],
+      [[woodM, darkWood, lightWood], wood, 0.035],
+      [[linen, straw], cloth, 0.018],
+      [[iron, brass], metal, 0.025],
+    ] as const)
+      for (const material of materials) {
+        material.map = texture;
+        material.bumpMap = texture;
+        material.bumpScale = bump;
+      }
+  }
+  function beveledBox() {
+    const face = new THREE.Shape();
+    face.moveTo(-.45, -.45);
+    face.lineTo(.45, -.45);
+    face.lineTo(.45, .45);
+    face.lineTo(-.45, .45);
+    face.closePath();
+    const geometry = new THREE.ExtrudeGeometry(face, {
+      depth: .9, bevelThickness: .05, bevelSize: .05, bevelSegments: 2, steps: 1,
+    });
+    geometry.translate(0, 0, -.45);
+    return geometry;
+  }
+  function rockGeometry(detail: number) {
+    const geometry = new THREE.IcosahedronGeometry(1, detail);
+    if (highRes) {
+      const vertices = geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+        const uneven = 1 + .07 * Math.sin(x * 11 + y * 5) * Math.cos(z * 9 - y * 8);
+        vertices.setXYZ(i, x * uneven, y * uneven, z * uneven);
+      }
+      geometry.computeVertexNormals();
+    }
+    return geometry;
+  }
+  const boxGeo = highRes ? beveledBox() : new THREE.BoxGeometry(1, 1, 1),
+    cylGeo = new THREE.CylinderGeometry(1, 1, 1, highRes ? 36 : 12),
+    icoGeo = rockGeometry(highRes ? 2 : 0),
+    octGeo = rockGeometry(highRes ? 3 : 1);
   const batches = new Map<
     string,
     {
@@ -137,9 +217,10 @@ export function createAssets(
   }
   function makeFloorTexture() {
     const can = document.createElement("canvas");
-    can.width = 512;
-    can.height = 512;
+    can.width = highRes ? 2048 : 512;
+    can.height = can.width;
     let ctx = can.getContext("2d")!;
+    if (highRes) ctx.scale(4, 4);
     ctx.fillStyle = "#8f816c";
     ctx.fillRect(0, 0, 512, 512);
     for (let row = 0; row < 8; row++) {
@@ -160,6 +241,20 @@ export function createAssets(
             rng() > 0.5 ? "rgba(255,239,205,.065)" : "rgba(45,36,31,.075)";
           ctx.fillRect(xx, yy, random(2, 12), random(1, 4));
         }
+        if (highRes) {
+          for (let n = 0; n < 225; n++) {
+            const xx = a + 2 + surfaceRandom() * 60, yy = b + 2 + surfaceRandom() * 60;
+            ctx.fillStyle = surfaceRandom() > .5 ? "rgba(242,230,199,.18)" : "rgba(54,45,38,.16)";
+            ctx.fillRect(xx, yy, .3 + surfaceRandom() * 1.7, .3 + surfaceRandom() * 1.2);
+          }
+          ctx.strokeStyle = "rgba(79,65,53,.23)";
+          ctx.lineWidth = .35;
+          ctx.beginPath();
+          ctx.moveTo(a + 3, b + 5 + surfaceRandom() * 50);
+          ctx.lineTo(a + 21, b + 7 + surfaceRandom() * 50);
+          ctx.lineTo(a + 36, b + 5 + surfaceRandom() * 50);
+          if (surfaceRandom() > .62) ctx.stroke();
+        }
       }
     }
     const t = new THREE.CanvasTexture(can);
@@ -170,7 +265,7 @@ export function createAssets(
     return t;
   }
   const floorTex = makeFloorTexture(),
-    floorM = mat("#f4e6cf", 0.99, { map: floorTex }),
+    floorM = mat("#f4e6cf", 0.99, { map: floorTex, ...(highRes ? { bumpMap: floorTex, bumpScale: .065 } : {}) }),
     sideM = mat("#776655");
   function floor(points: readonly Vec2[], y = 0.5) {
     const shape = new THREE.Shape();
@@ -270,9 +365,10 @@ export function createAssets(
           0,
           pick(stoneColors),
         );
-    for (let k = 0; k < 12; k++) {
-      let a = (Math.PI * k) / 12,
-        b = (Math.PI * (k + 1)) / 12;
+    const segments = highRes ? 28 : 12;
+    for (let k = 0; k < segments; k++) {
+      let a = (Math.PI * k) / segments,
+        b = (Math.PI * (k + 1)) / segments;
       let A = V(p.x + r * Math.cos(a), base + straight + r * Math.sin(a), p.z),
         B = V(p.x + r * Math.cos(b), base + straight + r * Math.sin(b), p.z);
       beam(A, B, 0.82, 1.15, capM);
@@ -308,12 +404,29 @@ export function createAssets(
       ]);
     }
   }
+  const barrelGeo = highRes ? new THREE.LatheGeometry([
+    new THREE.Vector2(.51, -.75), new THREE.Vector2(.56, -.65),
+    new THREE.Vector2(.63, -.35), new THREE.Vector2(.66, 0),
+    new THREE.Vector2(.63, .35), new THREE.Vector2(.56, .65),
+    new THREE.Vector2(.51, .75),
+  ], 36) : undefined;
   function barrel(x: number, z: number, s = 1, y = 0.58) {
-    cyl(x, y + 0.75 * s, z, 0.56 * s, 1.5 * s, darkWood);
-    cyl(x, y + 0.75 * s, z, 0.64 * s, 1.25 * s, woodM);
+    if (barrelGeo) inst(barrelGeo, woodM, V(x, y + .75 * s, z), [s, s, s]);
+    else {
+      cyl(x, y + 0.75 * s, z, 0.56 * s, 1.5 * s, darkWood);
+      cyl(x, y + 0.75 * s, z, 0.64 * s, 1.25 * s, woodM);
+    }
     cyl(x, y + 1.51 * s, z, 0.51 * s, 0.08 * s, lightWood);
     for (let dy of [0.25, 1.19])
       cyl(x, y + dy * s, z, 0.66 * s, 0.12 * s, iron);
+    if (highRes) {
+      for (let i = 0; i < 6; i++) {
+        const q = (i - 2.5) * .17 * s;
+        box(x + q, y + 1.558 * s, z, .012 * s, .012 * s,
+          2 * Math.sqrt((.50 * s) ** 2 - q * q), darkWood);
+      }
+      cyl(x, y + .75 * s, z, .67 * s, .08 * s, iron);
+    }
   }
   function crate(x: number, z: number, s = 1, r = 0, y = 0.58) {
     box(x, y + s * 0.46, z, s, s * 0.92, s, woodM, r, pick(woodColors));
@@ -332,6 +445,13 @@ export function createAssets(
       );
     }
     box(x, y + s * 0.98, z, s * 1.04, 0.08 * s, 0.11 * s, darkWood, r);
+    if (highRes) {
+      for (let i = -1; i <= 1; i++) {
+        const offset = i * s * .23;
+        box(x + Math.cos(r) * offset, y + s * .925, z - Math.sin(r) * offset,
+          .012 * s, .012 * s, s * .91, darkWood, r);
+      }
+    }
   }
   function stock(px: number, pz: number, n = 4) {
     let p = P(px, pz);
@@ -449,8 +569,18 @@ export function createAssets(
         let a = tr(0, 0.97, tz),
           b = tr(sign * width * 0.32 * f, 1.75, tz),
           c = tr(sign * width * 0.5 * f, 2.75, tz);
-        beam(a, b, 0.26, 0.26, woodM);
-        beam(b, c, 0.24, 0.24, lightWood);
+        if (highRes) {
+          const rib = new THREE.CatmullRomCurve3([a, b, c]);
+          const points = rib.getPoints(5);
+          for (let i = 1; i < points.length; i++)
+            beam(points[i - 1], points[i], .24, .24, i < 3 ? woodM : lightWood);
+          // Visible iron fastening heads on the join between the lower and
+          // upper frames, repeated through the same instancing batches.
+          inst(icoGeo, iron, b, [.095, .095, .095]);
+        } else {
+          beam(a, b, 0.26, 0.26, woodM);
+          beam(b, c, 0.24, 0.24, lightWood);
+        }
         if (k > 0 && (!broken || rng() > 0.25)) {
           let prev = tz - (length * 0.84) / (count - 1),
             f2 = Math.pow(
@@ -464,6 +594,8 @@ export function createAssets(
             0.22,
             darkWood,
           );
+          if (highRes)
+            beam(tr(sign * width * .32 * f2, 1.75, prev), b, .16, .18, woodM);
         }
       }
     }
@@ -537,13 +669,13 @@ export function createAssets(
     box(p.x, 1.1, p.z, 0.26, 1.1, 0.26, iron);
     cyl(p.x, 1.72, p.z, 0.34, 0.18, iron);
     let m = addMesh(
-      new THREE.IcosahedronGeometry(0.26, 1),
+      new THREE.IcosahedronGeometry(0.26, highRes ? 3 : 1),
       flameM,
       V(p.x, 2.05, p.z),
     );
     m.scale.y = 1.7;
     const g = addMesh(
-      new THREE.SphereGeometry(0.58, 10, 8),
+      new THREE.SphereGeometry(0.58, highRes ? 24 : 10, highRes ? 16 : 8),
       glowM,
       V(p.x, 1.97, p.z),
     );

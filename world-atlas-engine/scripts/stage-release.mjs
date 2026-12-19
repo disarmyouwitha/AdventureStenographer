@@ -10,7 +10,7 @@ const target = resolve(process.argv[2] ?? "../world-atlas");
 const html = await readFile("dist/index.html", "utf8");
 const entry = html.match(/src="(atlas-[a-f0-9]{16})\/app\.js"/)?.[1];
 if (!entry) throw Error("Build the atlas before staging.");
-const { terrainVersions } = await import("../dist/atlas/terrain-versions.js");
+const { terrainVersions, highResTerrainVersions } = await import("../dist/atlas/terrain-versions.js");
 await mkdir(target, { recursive: true });
 async function stageImmutable(source, destination) {
   await mkdir(destination, { recursive: true });
@@ -37,7 +37,7 @@ async function stageImmutable(source, destination) {
       throw Error("Immutable release collision: " + to);
   }
 }
-for (const dir of new Set([entry, ...Object.values(terrainVersions)])) {
+for (const dir of new Set([entry, ...Object.values(terrainVersions), ...Object.values(highResTerrainVersions)])) {
   await stageImmutable(join("dist", dir), join(target, dir));
 }
 for (const asset of ["maps", "vendor", "reference.webp"]) {

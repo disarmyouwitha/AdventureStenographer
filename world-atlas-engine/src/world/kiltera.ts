@@ -194,20 +194,39 @@ export function buildMillInterior(ctx: SceneBuildContext) {
   for (const level of ["cellar", "ground", "mill"]) {
     const g = ctx.levelGroups.get(level)!;
     const a = settlement(g, ctx, level.length * 23);
+    const woodLight = ctx.highRes ? a.wood.clone() : a.wood;
+    if (ctx.highRes) woodLight.color.setHex(0x926b42);
     a.cylinder(0, -0.25, 0, 6.2, 0.5, a.stone[1]);
-    for (let i = 0; i < 18; i++) {
-      const ang = (i * Math.PI) / 9;
-      if (i === 3 || i === 4) continue;
-      a.box(
-        Math.cos(ang) * 5.9,
-        2.0,
-        Math.sin(ang) * 5.9,
-        0.65,
-        4,
-        2.06,
-        a.stone[i % 4],
-        -ang,
-      );
+    if (ctx.highRes) {
+      // Preserve the open cutaway arc but render individual stone courses.
+      const stones = 36, rows = 7;
+      for (let row = 0; row < rows; row++) for (let i = 0; i < stones; i++) {
+        if (i >= 6 && i < 10) continue;
+        const ang = (i + (row % 2 ? .3 : 0)) * Math.PI * 2 / stones;
+        a.box(Math.cos(ang) * 5.9, (row + .5) * 4 / rows,
+          Math.sin(ang) * 5.9, .65, 4 / rows - .025, 1.04,
+          a.stone[(i * 3 + row) % 4], -ang);
+      }
+      for (let i = 0; i < 22; i++) {
+        const x = (i - 10.5) * .49;
+        const length = 2 * Math.sqrt(Math.max(0, 5.5 ** 2 - x ** 2));
+        a.box(x, .04, 0, .47, .08, length, i % 3 === 0 ? a.wood : woodLight);
+      }
+    } else {
+      for (let i = 0; i < 18; i++) {
+        const ang = (i * Math.PI) / 9;
+        if (i === 3 || i === 4) continue;
+        a.box(
+          Math.cos(ang) * 5.9,
+          2.0,
+          Math.sin(ang) * 5.9,
+          0.65,
+          4,
+          2.06,
+          a.stone[i % 4],
+          -ang,
+        );
+      }
     }
     for (let i = 0; i < 8; i++)
       a.box(-3.2, 0.18 + i * 0.41, 2.6 - i * 0.55, 1.35, 0.34, 0.65, a.wood);
@@ -233,6 +252,14 @@ export function buildMillInterior(ctx: SceneBuildContext) {
           cog,
         );
       }
+      if (ctx.highRes) {
+        // Carved wood spokes and a metal collar turn with the existing gear.
+        for (let i = 0; i < 8; i++) {
+          const ang = i * Math.PI / 4;
+          a.box(Math.cos(ang), .21, Math.sin(ang), 1.45, .16, .19, woodLight, -ang, cog);
+        }
+        a.cylinder(0, .2, 0, .45, .24, a.stone[2], cog);
+      }
       ctx.addTick((t) => (cog.rotation.y = t * 0.4));
     } else {
       for (let i = 0; i < 5; i++)
@@ -244,7 +271,7 @@ export function buildMillInterior(ctx: SceneBuildContext) {
     batchStaticMeshes(g);
   }
   const a = settlement(ctx.roofs, ctx, 13);
-  const r = new T.Mesh(new T.ConeGeometry(6.5, 5, 18), a.roofs[0]);
+  const r = new T.Mesh(new T.ConeGeometry(6.5, 5, ctx.highRes ? 48 : 18), a.roofs[0]);
   r.position.y = 14.5;
   ctx.roofs.add(r);
 }

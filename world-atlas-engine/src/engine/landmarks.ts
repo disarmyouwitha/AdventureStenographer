@@ -3,33 +3,36 @@ import * as T from "three";
 import { settlement } from "./settlement.js";
 import { rng } from "./terrain-math.js";
 import type { SceneBuildContext } from "./types.js";
-const mat = (color: number) =>
-  new T.MeshStandardMaterial({ color, roughness: 0.88 });
+import { architectureMaterial } from "./architectural-textures.js";
 export type Ground = (x: number, z: number) => number;
 export function landmarks(root: T.Group, ctx: SceneBuildContext, seed = 42) {
+  const mat = (color: number) => new T.MeshStandardMaterial({ color, roughness: 0.88 });
+  const masonry = (color: number) => architectureMaterial(ctx, color, "masonry");
+  const timber = (color: number) => architectureMaterial(ctx, color, "timber");
+  const tiles = (color: number) => architectureMaterial(ctx, color, "tiles");
   const a = settlement(root, ctx, seed),
     random = rng(seed + 7);
-  const stone = mat(0xd1c0a2),
-    light = mat(0xf0ddbe),
-    mortar = mat(0xa39178);
-  const plaster = mat(0xe6cf9e),
-    dark = mat(0x594332),
+  const stone = masonry(0xd1c0a2),
+    light = masonry(0xf0ddbe),
+    mortar = masonry(0xa39178);
+  const plaster = architectureMaterial(ctx, 0xe6cf9e, "plaster"),
+    dark = timber(0x594332),
     iron = mat(0x313a38),
-    door = mat(0x6e492b),
+    door = timber(0x6e492b),
     water = mat(0x32969e);
-  const red = mat(0xa6543a),
-    red2 = mat(0x864536),
-    blue = mat(0x496b82),
-    blue2 = mat(0x395468),
+  const red = tiles(0xa6543a),
+    red2 = tiles(0x864536),
+    blue = tiles(0x496b82),
+    blue2 = tiles(0x395468),
     gold = mat(0xb4a05b),
     wheat = mat(0xb6a044),
     soil = mat(0x84663d),
     crop = mat(0x69863d);
-  const canvas = [mat(0xe0c7a0), mat(0xb85a3e), mat(0x738e60), mat(0xdba449)];
-  const cone = new T.ConeGeometry(1, 1, 16),
-    sphere = new T.SphereGeometry(1, 12, 8);
-  const wheelRim = new T.TorusGeometry(1, 0.065, 6, 24),
-    wheelSpoke = new T.CylinderGeometry(0.055, 0.055, 1, 5);
+  const canvas = [0xe0c7a0, 0xb85a3e, 0x738e60, 0xdba449].map(c => architectureMaterial(ctx, c, "fabric"));
+  const cone = new T.ConeGeometry(1, 1, ctx.highRes ? 40 : 16),
+    sphere = new T.SphereGeometry(1, ctx.highRes ? 28 : 12, ctx.highRes ? 18 : 8);
+  const wheelRim = new T.TorusGeometry(1, 0.065, ctx.highRes ? 12 : 6, ctx.highRes ? 64 : 24),
+    wheelSpoke = new T.CylinderGeometry(0.055, 0.055, 1, ctx.highRes ? 12 : 5);
   function group(
     name: string,
     x: number,
@@ -267,6 +270,26 @@ export function landmarks(root: T.Group, ctx: SceneBuildContext, seed = 42) {
         B(g, xx, h * 0.6 + 0.6, zz, 0.13, 0.86, 0.76, dark);
     }
     B(g, 0, 1.4, d / 2 + 0.07, 1.02, 1.62, 0.17, door);
+    if (ctx.highRes) {
+      for (const side of [-1, 1]) {
+        const zz = side * (d / 2 + .11);
+        for (let i = 0; i < floors; i++)
+          for (const end of [-1, 1]) {
+            const cx = end * w * .26, cy = .6 + i * floorh + floorh * .57;
+            B(g,cx,cy-.52,zz,.95,.12,.37,stone);
+            B(g,cx,cy+.51,zz,.89,.14,.22,dark);
+            for (const shutter of [-1, 1])
+              B(g,cx+shutter*.49,cy,zz,.21,.87,.12,door);
+          }
+      }
+      B(g,0,.44,d / 2+.26,1.34,.25,.66,stone);
+      for (const side of [-1,1]) {
+        B(g,side*.58,1.44,d/2+.12,.14,1.84,.21,dark);
+        if (style === "intact")
+          B(g,side * w / 2,h+.57,0,.19,.20,d+.65,dark);
+      }
+      B(g,0,2.34,d/2+.16,1.33,.22,.32,dark);
+    }
     if (style === "rebuilding") {
       for (let i = 0; i < 4; i++) {
         const zz = -d / 2 + (i * d) / 3;
@@ -281,6 +304,10 @@ export function landmarks(root: T.Group, ctx: SceneBuildContext, seed = 42) {
     } else {
       gable(g, w, d, h + 0.6, rise, roofMat);
       B(g, w * 0.25, h + rise * 0.67 + 0.8, -d * 0.22, 0.58, 2.1, 0.64, stone);
+      if (ctx.highRes) {
+        B(g,w*.25,h+rise*.67+1.89,-d*.22,.83,.18,.86,mortar);
+        B(g,w*.25,h+rise*.67+1.99,-d*.22,.36,.06,.4,iron);
+      }
     }
     return g;
   }
@@ -363,6 +390,12 @@ export function landmarks(root: T.Group, ctx: SceneBuildContext, seed = 42) {
         radius * 1.2,
       );
       C(g, tx, h + radius * 2.1, tz, 0.08, 0.75, dark);
+      if (ctx.highRes) {
+        for (const fraction of [.2,.44,.67])
+          C(g,tx,h+radius*2.1*fraction,tz,radius*1.2*(1-fraction)+.03,.075,roofMat);
+        C(g,tx,h+.10,tz,radius*1.19,.22,mortar);
+        mesh(g,sphere,gold,tx,h+radius*2.1+.38,tz,.14,.14,.14);
+      }
     }
     for (const tx of [-3, 3]) {
       B(g, tx, 4.2, 3.98, 0.83, 1.42, 0.16, iron);
@@ -576,7 +609,7 @@ export function landmarks(root: T.Group, ctx: SceneBuildContext, seed = 42) {
   }
   function lighthouse(x: number, y: number, z: number, s = 1) {
     const g = group("La Furèh Lighthouse", x, y, z, 0, s);
-    const body = new T.Mesh(new T.CylinderGeometry(1.0, 1.65, 9, 12), light);
+    const body = new T.Mesh(new T.CylinderGeometry(1.0, 1.65, 9, ctx.highRes ? 40 : 12), light);
     body.position.y = 4.5;
     body.castShadow = true;
     g.add(body);
@@ -608,7 +641,7 @@ export function landmarks(root: T.Group, ctx: SceneBuildContext, seed = 42) {
   function hut(x: number, y: number, z: number, s = 1) {
     const g = group("thatched coastal hut", x, y, z, random() * 6, s);
     C(g, 0, 1.15, 0, 1.65, 2.3, door);
-    mesh(g, cone, mat(0xc5a46a), 0, 3.05, 0, 2.1, 2.5, 2.1);
+    mesh(g, cone, architectureMaterial(ctx, 0xc5a46a, "fabric"), 0, 3.05, 0, 2.1, 2.5, 2.1);
     B(g, 0, 1, 1.64, 0.7, 1.65, 0.12, dark);
     for (const xx of [-1.1, 1.1])
       for (const zz of [-1.1, 1.1]) C(g, xx, -0.14, zz, 0.1, 1.2, dark);

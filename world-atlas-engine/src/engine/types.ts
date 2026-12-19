@@ -72,6 +72,7 @@ export interface Portal {
   markerAreaId?: string;
 }
 export interface SceneBuildContext {
+  highRes?: boolean;
   root: Group;
   levelGroups: Map<string, Group>;
   roofs: Group;
