@@ -1,14 +1,31 @@
+import * as T from "three";
+import { worldSurface } from "./surface-atlas.js";
 import { buildAnutaLandmarks, buildGoldenLandmarks, buildPlainsLandmarks, buildMilltown, } from "./regional-landmarks.js";
 import { buildPoliticalLayer } from "../engine/political-layer.js";
 import { tanariusPolitics } from "./tanarius-politics.js";
 import { batchStaticMeshes } from "../engine/instancing.js";
-import { buildRelief, xy, sample, placementGroup, } from "../engine/terrain.js";
+import { addOceanWater, buildRelief, xy, sample, placementGroup, } from "../engine/terrain.js";
 import { settlement } from "../engine/settlement.js";
 import { buildKilteraExterior } from "./kiltera.js";
 import { reliefs, port, matangi } from "./relief-data.js";
-export function buildGeography(ctx, id, bake) {
+export function buildWorld(ctx, bakes) {
+    const root = ctx.levelGroups.get("surface");
+    const ocean = new T.Mesh(new T.PlaneGeometry(12000, 12000), new T.MeshStandardMaterial({
+        color: "#174b62", roughness: 1,
+    }));
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.y = -8.2;
+    root.add(ocean);
+    addOceanWater(root, ctx, 12000, 12000);
+    for (const placement of worldSurface.children) {
+        const group = placementGroup(root, placement, "world region");
+        const regionalContext = { ...ctx, levelGroups: new Map([["surface", group]]) };
+        buildGeography(regionalContext, placement.source.id, bakes[placement.source.id], true);
+    }
+}
+export function buildGeography(ctx, id, bake, regional = false) {
     const s = reliefs[id];
-    const { root } = buildRelief(ctx, s, { bake });
+    const { root } = buildRelief(ctx, s, { bake, regional });
     if (id === "tanarius")
         buildPoliticalLayer(root, s, tanariusPolitics);
     buildDetails(root, ctx, s);

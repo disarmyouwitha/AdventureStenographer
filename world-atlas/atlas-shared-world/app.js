@@ -42,13 +42,20 @@ function rootScene(def) {
     return root ? registry.scene(root) : def;
 }
 function focusView(def, view) {
-    return surfaceAtlas.view(def.id, view);
+    const transformed = surfaceAtlas.view(def.id, view);
+    if (def.id !== "world" || innerWidth >= innerHeight) return transformed;
+    const factor = innerHeight / innerWidth;
+    return {
+        target: transformed.target,
+        position: transformed.position.map((value, index) =>
+            transformed.target[index] + (value - transformed.target[index]) * factor),
+    };
 }
 function surfacePoint(def, point) {
     return surfaceAtlas.point(def.id, point);
 }
 const cameraController = new CameraController(renderer.domElement, updateControls, () => ready &&
-    activeLocation.kind !== "catalog" &&
+    activeLocation.kind !== "catalog" && n.id !== "world" &&
     !dialog.open &&
     !atlasDialog.open);
 const manager = new SceneManager(cameraController.camera, renderer, builderLoaders);
@@ -213,7 +220,8 @@ function refreshSceneUI(def) {
     $("sceneTitle").textContent =
         def.id === "hotochito" ? "Dry Docks of Hotochito" : def.name;
     $("sceneSubtitle").textContent =
-        surfaceAtlas.root(def.id) ? "Continuous surface atlas · illustrative geography" : def.canonical === "demo"
+        def.id === "world" ? "Anuta lies far southwest of Tanarius · approximate placement"
+            : surfaceAtlas.root(def.id) ? "Continuous surface atlas · illustrative geography" : def.canonical === "demo"
             ? "Engine laboratory · non-canonical"
             : def.underground
                 ? "Beneath the mountain"
@@ -319,7 +327,7 @@ function refreshPoliticalLayer(def) {
         swatch.style.background = region.color;
         row.append(swatch, document.createTextNode(region.name));
         $("factionLegend").append(row);
-        const anchor = def.id === root.id ? root.politicalLabelAnchors?.[region.id] : undefined;
+        const anchor = def.id === "world" || def.id === "tanarius" ? root.politicalLabelAnchors?.[region.id] : undefined;
         if (anchor) {
             const el = document.createElement("span");
             el.className = "faction-label";

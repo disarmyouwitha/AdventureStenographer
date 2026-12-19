@@ -90,7 +90,7 @@ export class SceneManager {
         this.definition = definition;
         const outdoors = definition.defaultLevel === "surface" && !definition.underground;
         const fog = this.scene.fog;
-        fog.density = outdoors ? 0.00145 : 0.0036;
+        fog.density = definition.id === "world" ? 0.00014 : outdoors ? 0.00145 : 0.0036;
         // Keep original underground lighting unchanged; cover the larger outdoor terrain with sunlight.
         const extent = outdoors
             ? Math.max(85, (definition.maxDistance ?? 230) * 0.37)

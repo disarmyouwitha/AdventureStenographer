@@ -199,23 +199,13 @@ export function buildRelief(ctx, s, options) {
     backdrop.rotation.x = -Math.PI / 2;
     backdrop.position.y =
         s.id === "milltown" ? -3 : s.id === "central-plains" ? -0.7 : -8.1;
-    root.add(backdrop);
-    const water = new T.Mesh(new T.PlaneGeometry(s.id === "central-plains" || s.id === "milltown"
-        ? s.size[0] * surround
-        : s.size[0] * 8, s.id === "central-plains" || s.id === "milltown"
-        ? s.size[1] * surround
-        : s.size[1] * 8), new T.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        uniforms: { time: { value: 0 } },
-        vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `varying vec2 p;uniform float time;void main(){float v=sin(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);float v2=sin(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);float w=pow(max(0.,v*.66+v2*.34),6.);gl_FragColor=vec4(mix(vec3(.09,.33,.39),vec3(.65,.85,.78),w*.24),.16+w*.15);}`,
-    }));
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.0;
-    water.renderOrder = 1;
-    root.add(water);
-    ctx.addTick((t) => (water.material.uniforms.time.value = t));
+    if (!options?.regional) root.add(backdrop);
+    else { backdrop.geometry.dispose(); backdrop.material.dispose(); }
+    if (!options?.regional) {
+        const localWater = s.id === "central-plains" || s.id === "milltown";
+        addOceanWater(root, ctx, s.size[0] * (localWater ? surround : 8),
+            s.size[1] * (localWater ? surround : 8));
+    }
     buildForests(root, s, () => true, surround);
     const random = rng(s.seed + 1), dummy = new T.Object3D();
     if (s.reefs?.length) {
@@ -243,6 +233,20 @@ export function buildRelief(ctx, s, options) {
             return Math.max(0, sample(s, x, z).y);
         },
     };
+}
+export function addOceanWater(root, ctx, width, depth) {
+    const water = new T.Mesh(new T.PlaneGeometry(width, depth), new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { time: { value: 0 } },
+        vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec2 p;uniform float time;void main(){float v=sin(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);float v2=sin(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);float w=pow(max(0.,v*.66+v2*.34),6.);gl_FragColor=vec4(mix(vec3(.09,.33,.39),vec3(.65,.85,.78),w*.24),.16+w*.15);}`,
+    }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = 0;
+    water.renderOrder = 1;
+    root.add(water);
+    ctx.addTick(t => (water.material.uniforms.time.value = t));
 }
 /** Render an authored child in its local coordinate frame, recursively. */
 export function placementGroup(root, child, name) {

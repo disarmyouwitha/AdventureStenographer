@@ -1,3 +1,4 @@
+import { worldSurface, surfaceAtlas } from "./surface-atlas.js";
 import { tanariusPolitics } from "./tanarius-politics.js";
 import { sample, xy, childMapPoint, } from "../engine/terrain-math.js";
 import { reliefs, anuta, archipelago, anutaPlacement, goldenPlacement, plainsPlacement, matangiPlacement, kilteraPlacement, portPlacement, golden, plains, port, matangi, tanarius, milltown, milltownPlacement, } from "./relief-data.js";
@@ -28,7 +29,7 @@ const names = {
     "anuta-island": "Anuta Island",
     "anuta-archipelago": "Anuta Archipelago",
     "golden-coast": "Golden Coast of Eldoria",
-    "central-plains": "Central Plains of Tanarius",
+    "central-plains": "Central Plains of Aetherland",
     "port-la-fureh": "Port La Furèh",
     "matangi-bay": "Matangi Bay · after the battle",
     milltown: "Milltown · The Four Watermills",
@@ -135,7 +136,7 @@ const reliefNodes = Object.values(reliefs).map((s) => {
                             : s.id === "anuta-island"
                                 ? "Volcanic Hotochito, its oceanward-breached crater, north cliffs, Lake Anuta lookout towers, Matangi Jungle and Hutuna fishing village. Volcano depicts a scenic pre-/during-eruption state; the later eruption changed its shape. Matangi remains the separate post-battle reference."
                                 : s.id === "central-plains"
-                                    ? "The Central Plains of Aetherland, as titled in the Archivist reference. Original map fixes locations; the illustration clarifies the wooded eastern region, lake outflows, farmland and outposts. Milltown and the river share one heightfield at every scale."
+                                    ? "The Central Plains of Aetherland, as corrected by the GM. Original map fixes locations; the illustration clarifies the wooded eastern region, lake outflows, farmland and outposts. Milltown and the river share one heightfield at every scale."
                                     : s.id === "port-la-fureh"
                                         ? "Regional map extent, not an island boundary. Layout follows the DM drawing; terrain heights and architecture are illustrative."
                                         : "Terrain reconstruction based on the original DM drawing. Layout follows the map; elevations, vegetation and architecture are artistic interpretations.",
@@ -455,9 +456,18 @@ export const geographyNodes = [
     {
         id: "world",
         name: "World Atlas",
-        kind: "catalog",
-        canonical: "reference",
-        description: "Explore the original campaign map collections. Tanarius and Anuta are separate geographic map groups; their relative placement and distance are not established.",
+        kind: "scene",
+        sceneKey: "world",
+        canonical: "interpretation",
+        description: "Tanarius and Anuta share a continuous ocean. The GM places Anuta far southwest, comparing the separation to Hawaii and California. Distances and relative scale are illustrative.",
+        levels: [surface],
+        defaultLevel: "surface",
+        home: { position: [0, 1250, 320], target: [0, 0, 60] },
+        overhead: { position: [0, 1400, 60.1], target: [0, 0, 60] },
+        maxDistance: 4200,
+        politicalLayer: tanariusPolitics,
+        politicalLabelAnchors: Object.fromEntries(Object.entries(reliefNodes.find(node => node.id === "tanarius").politicalLabelAnchors)
+            .map(([id, point]) => [id, surfaceAtlas.point("tanarius", point)])),
     },
     ...reliefNodes,
     kiltera,
@@ -465,6 +475,13 @@ export const geographyNodes = [
     ...areas,
 ];
 export const geographyPortals = [
+    ...worldSurface.children.map(({ source, origin }) => ({
+        id: "world-" + source.id,
+        name: names[source.id],
+        kind: "transition",
+        from: { sceneId: "world", levelId: "surface", anchor: [origin[0], 12, origin[1]] },
+        to: { locationId: source.id },
+    })),
     link(tanarius, [290, 620], "tanarius-golden", "Golden Coast of Eldoria", "golden-coast", childMapPoint(tanarius, goldenPlacement, [480, 558])),
     link(tanarius, [635, 469], "tanarius-plains", "Central Plains", "central-plains", childMapPoint(tanarius, plainsPlacement, plains.center)),
     link(archipelago, childMapPoint(archipelago, anutaPlacement, [506, 427]), "archipelago-anuta", "Anuta Island", "anuta-island"),

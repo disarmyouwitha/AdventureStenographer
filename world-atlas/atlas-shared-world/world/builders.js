@@ -1,6 +1,8 @@
 import { loadTerrainBake } from "../engine/terrain-bake.js";
 // Scene implementations are lazy loaded rather than bundled into the engine.
 export const builderLoaders = {
+    world: () => Promise.all([import("./geography.js"), loadTerrainBake("tanarius"), loadTerrainBake("anuta-archipelago")])
+        .then(([m, tanarius, archipelago]) => ctx => m.buildWorld(ctx, { tanarius, "anuta-archipelago": archipelago })),
     ...Object.fromEntries([
         "tanarius",
         "anuta-archipelago",

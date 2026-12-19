@@ -55,7 +55,7 @@ header{position:absolute;z-index:3;left:32px;top:28px;max-width:65%;pointer-even
 </head>
 <body>
 <div id="stage" aria-label="Interactive three-dimensional World Atlas"><div id="film"></div></div>
-<header><div class="eyebrow">Tanarius · Cartographic Atlas</div><h1 id="sceneTitle">World Atlas</h1><p id="sceneSubtitle">Location directory</p></header>
+<header><div class="eyebrow">World · Cartographic Atlas</div><h1 id="sceneTitle">World Atlas</h1><p id="sceneSubtitle">Location directory</p></header>
 <div class="badge"><i></i><span id="modeText">Free exploration</span></div>
 <nav id="crumbs" aria-label="Location breadcrumbs"></nav>
 <aside id="side">
@@ -79,7 +79,7 @@ header{position:absolute;z-index:3;left:32px;top:28px;max-width:65%;pointer-even
 <div class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan · WASD to move</div>
 <div class="compass"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="31" fill="#0a151780" stroke="#d8b77b80"/><g id="needle"><path d="M40 11L47 40 40 36 33 40Z" fill="#e7c58e"/><path d="M40 69L33 40 40 44 47 40Z" fill="#718f90"/><path d="M11 40L40 34 69 40 40 46Z" fill="none" stroke="#bda075"/><text x="40" y="9" text-anchor="middle" fill="#efcf9b" font-size="9">N</text></g></svg></div>
 <dialog id="mapDialog"><div class="dialogtop"><strong id="mapTitle">Original campaign reference</strong><div class="map-actions"><button id="closeMap">Close</button></div></div><div id="mapReferenceOptions" role="group" aria-label="Reference type"></div><div id="mapCanvas"><img src="reference.webp" alt="Full illustrated map of the drydocks beneath Mt. Hotochito"></div><p id="mapHelp">Select a pin to explore this location.</p></dialog>
-<dialog id="atlasDialog"><div class="dialogtop"><strong>World Atlas</strong><button id="closeAtlas">Close</button></div><input type="search" id="atlasSearch" placeholder="Search locations…" aria-label="Search world locations"><div id="atlasResults"></div><button id="atlasOverview">Atlas map collections</button></dialog>
+<dialog id="atlasDialog"><div class="dialogtop"><strong>World Atlas</strong><button id="closeAtlas">Close</button></div><input type="search" id="atlasSearch" placeholder="Search locations…" aria-label="Search world locations"><div id="atlasResults"></div><button id="atlasOverview">World overview</button></dialog>
 <div class="loading" id="loading">Loading the world atlas…</div>
-<script type="module" src="atlas-c724f8fd3b41616f/app.js"></script>
+<script type="module" src="atlas-shared-world/app.js"></script>
 <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6c3a29a8d335060',t:'MTc5NzY1NDI0MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6c3a29a8d335060',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body></html>
