@@ -19,6 +19,13 @@ test("camera poses, markers, and tour paths use the same recursive geometry tran
   approx(projected.tour.points[2],surfaceAtlas.point("kiltera",def.tour.points[2]));
   approx(surfaceAtlas.point("anuta-island",local),placeReliefPoint(worldSurface.children[1],placeReliefPoint(anutaPlacement,local)));
 });
+test("Tanarius and the Anuta Archipelago open facing world north", () => {
+  for (const id of ["tanarius", "anuta-archipelago"]) {
+    const { position, target } = surfaceAtlas.scene(registry.scene(id)).home;
+    assert.equal(position[0], target[0], id);
+    assert.ok(position[2] > target[2], id);
+  }
+});
 test("manual zoom selects progressively closer reference scopes without changing geometry", () => {
   const target = surfaceAtlas.point("kiltera",[0,2,0]);
   assert.equal(surfaceAtlas.scope("world",target,300,"kiltera"),"tanarius");

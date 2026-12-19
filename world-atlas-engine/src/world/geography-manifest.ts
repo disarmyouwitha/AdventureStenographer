@@ -182,12 +182,14 @@ const reliefNodes: SceneLocation[] = Object.values(reliefs).map((s) => {
     home: {
       position:
         s.id === "tanarius"
-          ? [r * 0.27, r * 0.8, r * 0.82]
-          : s.id === "milltown"
-            ? [-r * 0.49, r * 0.84, r * 0.91]
-            : s.id === "golden-coast"
-              ? [-r * 0.33, r * 0.69, r * 0.73]
-              : [r * 0.23, r * 0.67, r * 0.68],
+          ? [0, r * 0.8, r * Math.hypot(0.27, 0.82)]
+          : s.id === "anuta-archipelago"
+            ? [0, r * 0.67, r * Math.hypot(0.23, 0.68)]
+            : s.id === "milltown"
+              ? [-r * 0.49, r * 0.84, r * 0.91]
+              : s.id === "golden-coast"
+                ? [-r * 0.33, r * 0.69, r * 0.73]
+                : [r * 0.23, r * 0.67, r * 0.68],
       target: [0, 2, 0],
     },
     overhead: {
