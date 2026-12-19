@@ -26,13 +26,18 @@ SANCTUM_IDENTITIES = {"admin": "Admin", "player": "Player"}
 
 class Archivist:
     def __init__(self, directory, codex_home, library, campaign, analysis, model=None, *,
-                 player_home=None, maps_dir=None, admin_alias=None):
+                 player_home=None, maps_dir=None, admin_alias=None, atlas=None):
         self.directory = Path(directory).expanduser().resolve()
         self.codex_home = Path(codex_home).expanduser().resolve()
         self.player_home = Path(player_home).expanduser().resolve() if player_home else None
         roots = [self.directory, self.codex_home]
         if self.player_home is not None:
             roots.append(self.player_home)
+        self.atlas = tuple(Path(path).expanduser().resolve() for path in atlas) if atlas else None
+        if self.atlas is not None:
+            if self.player_home is None or not self.atlas[0].is_dir():
+                raise ValueError("Atlas editing requires DM Sanctum and an existing Atlas checkout.")
+            roots.extend(self.atlas)
         if any(left.is_relative_to(right) or right.is_relative_to(left) for left, right in combinations(roots, 2)):
             raise ValueError("Use separate Archivist storage and Codex homes.")
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -282,6 +287,11 @@ class Archivist:
             workshop = self.player_home is not None and actor == "admin"
             if workshop:
                 research_options["dm_workshop"] = True
+            if self.atlas is not None:
+                if workshop:
+                    research_options["atlas"] = self.atlas
+                else:
+                    denied += self.atlas
             previous_images = generated_files(home, data["thread_id"])
             status = asyncio.run(research(workbench, corpus, home, data["thread_id"], prompt,
                                           stopped, save_thread, emit, model=self.model, denied=denied, **research_options))
@@ -330,6 +340,19 @@ def update_response(response, method, event):
         if method == "item/completed":
             row.update(output=(item.get("aggregatedOutput") or "")[:2400], exit_code=item.get("exitCode"))
         response["activity"] = ([entry for entry in activity if entry.get("id") != identifier] + [row])[-60:]
+    elif (method in {"item/started", "item/completed"} and item.get("type") == "mcpToolCall"
+          and item.get("server") == "world_atlas" and item.get("tool") == "publish_atlas"):
+        identifier = item.get("id")
+        running = method == "item/started"
+        content = (item.get("result") or {}).get("content", [])
+        output = ("\n".join(part.get("text", "") for part in content if part.get("type") == "text")
+                  or (item.get("error") or {}).get("message", ""))[:2400]
+        row = {"kind": "command", "id": identifier, "command": "Publish World Atlas",
+               "status": "running" if running else "completed", "output": output}
+        response["activity"] = ([entry for entry in response["activity"] if entry.get("id") != identifier] + [row])[-60:]
+        if running:
+            response["activity"] = (response["activity"] + [
+                {"kind": "update", "text": "Building and testing the World Atlas…"}])[-60:]
     elif method == "item/reasoning/summaryTextDelta":
         response["summary"] = (response.get("summary", "") + event.get("delta", ""))[:6000]
     elif method == "item/completed" and item.get("type") == "reasoning" and item.get("summary"):

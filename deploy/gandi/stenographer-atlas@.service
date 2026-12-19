@@ -1,0 +1,18 @@
+[Unit]
+Description=Test and publish one World Atlas revision
+
+[Service]
+User=ubuntu
+ExecStart=/usr/bin/python3 -I /opt/stenographer-atlas/atlas-publisher.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/stenographer-atlas/builds /var/www/ranna/world-atlas
+RuntimeMaxSec=585
+MemoryMax=600M
+UMask=0022

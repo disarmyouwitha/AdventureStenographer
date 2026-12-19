@@ -1,0 +1,12 @@
+[Unit]
+Description=Local publisher for the DM Archivist's World Atlas
+
+[Socket]
+ListenStream=/run/stenographer-atlas.sock
+SocketUser=ubuntu
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target

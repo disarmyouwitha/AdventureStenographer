@@ -33,13 +33,15 @@ class SanctumTests(unittest.TestCase):
             homes = {"admin": root / "codex-admin", "player": root / "codex-player"}
             for home in homes.values():
                 home.mkdir()
+            atlas = root / "atlas", root / "publisher.sock"
+            atlas[0].mkdir()
 
             @contextmanager
-            def serve(admin_alias=None):
+            def serve(admin_alias=None, atlas_enabled=False):
                 with LocalServer(0, library, public_origin="https://invite.test", data_dir=root, invite_only=True,
                                  password_file=passwords, archivist_dir=root / "chats",
                                  archivist_codex_home=homes["admin"], archivist_player_home=homes["player"],
-                                 archivist_admin_alias=admin_alias) as server:
+                                 archivist_admin_alias=admin_alias, archivist_atlas=atlas if atlas_enabled else None) as server:
                     server.membership = account
                     server.jobs.list = lambda: []
                     server.campaign.world = lambda through=None: world
@@ -74,9 +76,10 @@ class SanctumTests(unittest.TestCase):
                 return cookie.split(";", 1)[0]
 
             research_calls = []
+            atlas_calls = []
 
             async def fake_research(workbench, corpus, home, thread_id, prompt, _stop, save, emit, *, model, denied,
-                                    uploads=None, world_lite=False, dm_workshop=False):
+                                    uploads=None, world_lite=False, dm_workshop=False, atlas=None):
                 self.assertTrue((corpus / "campaign.json").is_file())
                 self.assertTrue(world_lite)
                 self.assertTrue((corpus / "world-lite/index.md").is_file())
@@ -84,6 +87,7 @@ class SanctumTests(unittest.TestCase):
                     self.assertNotEqual(uploads.parent, workbench)
                     self.assertEqual(list(uploads.glob("*.txt"))[0].read_bytes(), b"private upload")
                 research_calls.append((home, thread_id, denied))
+                atlas_calls.append(atlas)
                 (workbench / "note.txt").write_text(prompt)
                 if thread_id is None:
                     save("thread-" + home.name)
@@ -250,7 +254,7 @@ class SanctumTests(unittest.TestCase):
                     self.assertEqual(request(server, "GET", "/api/identity", switched)[0], 401)
                     self.assertEqual(json.loads(request(server, "GET", "/api/campaign/world", player)[2]), world)
 
-                with serve(admin_alias="Keeper") as server:
+                with serve(admin_alias="Keeper", atlas_enabled=True) as server:
                     admin = login(server, "Admin")
                     status, cookie, _ = request(server, "POST", "/login", body=keeper)
                     self.assertEqual(status, 303)
@@ -262,6 +266,10 @@ class SanctumTests(unittest.TestCase):
                     self.assertEqual(request(server, "GET", admin_path, signed_in["bard"])[0], 404)
                     ask(server, dm, "Resume the shared history", ids["Admin"])
                     self.assertEqual(research_calls[-1][1], "thread-codex-admin")
+                    self.assertEqual(atlas_calls[-1], atlas)
+                    ask(server, signed_in["bard"], "Try to edit the Atlas", invited_chats["bard"])
+                    self.assertIsNone(atlas_calls[-1])
+                    self.assertTrue(set(atlas).issubset(research_calls[-1][2]))
                     self.assertEqual(request(server, "GET", "/api/archivist/export", admin)[2],
                                      request(server, "GET", "/api/archivist/export", dm)[2])
                     draft_chat = ask(server, dm, "Workshop a fictional scout")

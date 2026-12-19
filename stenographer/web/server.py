@@ -66,7 +66,7 @@ class LocalServer(ThreadingHTTPServer):
                  data_dir, invite_only=False, wav_mp3_kbps=None,
                  investigation_token=None, investigation_state=None, password_file=None,
                  archivist_dir=None, archivist_codex_home=None, archivist_model=None, archivist_player_home=None,
-                 archivist_admin_alias=None):
+                 archivist_admin_alias=None, archivist_atlas=None):
         if invite_only and not public_origin:
             raise ValueError("Invite-only access requires a trusted authentication proxy.")
         if password_file and not invite_only:
@@ -91,7 +91,8 @@ class LocalServer(ThreadingHTTPServer):
         self.campaign = Campaign(library)
         self.archivist = (Archivist(archivist_dir, archivist_codex_home, library, self.campaign,
                                     self.analysis, archivist_model, player_home=archivist_player_home,
-                                    maps_dir=self.maps_dir, admin_alias=archivist_admin_alias) if archivist_dir else None)
+                                    maps_dir=self.maps_dir, admin_alias=archivist_admin_alias,
+                                    atlas=archivist_atlas) if archivist_dir else None)
         self.public_origin = public_origin
         self.local_origin = f"http://127.0.0.1:{self.server_port}"
         self.local_host = urlsplit(self.local_origin).netloc
@@ -911,7 +912,16 @@ def main():
                         help="Override the model used by the Archivist.")
     parser.add_argument("--archivist-admin-alias", default=os.environ.get("STENOGRAPHER_ARCHIVIST_ADMIN_ALIAS"),
                         help="Give one invited DM account the built-in Admin's Archivist history.")
+    parser.add_argument("--archivist-atlas-source", type=Path, default=os.environ.get("STENOGRAPHER_ARCHIVIST_ATLAS_SOURCE"),
+                        help="Editable Atlas source directory for the DM's Archivist.")
+    parser.add_argument("--archivist-atlas-socket", type=Path, default=os.environ.get("STENOGRAPHER_ARCHIVIST_ATLAS_SOCKET"),
+                        help="Local socket for the Atlas publishing service.")
     args = parser.parse_args()
+    atlas = None
+    if args.archivist_atlas_source or args.archivist_atlas_socket:
+        if not (args.archivist_atlas_source and args.archivist_atlas_socket and args.archivist_player_home):
+            parser.error("Atlas editing requires DM Sanctum, an Atlas source directory, and a publisher socket.")
+        atlas = args.archivist_atlas_source, args.archivist_atlas_socket
     if args.archivist_admin_alias and not (args.archivist_player_home and valid_username(args.archivist_admin_alias)):
         parser.error("The Archivist Admin alias requires DM Sanctum and a valid username.")
     if args.archivist_player_home and not (args.archivist_dir and args.archivist_codex_home and args.password_file):
@@ -991,7 +1001,7 @@ def main():
                      wav_mp3_kbps=args.wav_mp3_kbps, archivist_dir=args.archivist_dir,
                      archivist_codex_home=args.archivist_codex_home,
                      archivist_model=args.archivist_model, archivist_player_home=args.archivist_player_home,
-                     archivist_admin_alias=args.archivist_admin_alias) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
+                     archivist_admin_alias=args.archivist_admin_alias, archivist_atlas=atlas) as server, TemporaryDirectory(prefix="stenographer-launch-") as scratch:
         server.jobs.recover()
         worker = None
         if args.local_worker:

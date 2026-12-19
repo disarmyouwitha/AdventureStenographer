@@ -21,6 +21,29 @@ The chat streams answer text, tool activity with capped output, and provider-sup
 
 The launch path uses ChatGPT sign-in, clears API-key environment variables for the SDK, and refuses non-ChatGPT account types. The Archivist shares the selected ChatGPT account's Codex limits. Actual plan usage can be verified against that account's rate-limit windows. Browser chat and Codex thread state are stored separately and both should be retained for resume.
 
+## Editing the World Atlas
+
+The DM can request a live Atlas edit in any Archivist conversation and attach a
+reference image as usual. The same thread can edit the shared persistent Atlas
+source and call `publish_atlas`. The request authorizes publishing immediately
+after an automatic build and test run. A successful tool result gives the live
+revision and URL. The chat can continue to adjust the same map on the next turn.
+
+Atlas access is granted only to authenticated DM turns. The Codex sandbox can
+write the Atlas source and its own workbench. The publisher's Unix socket is
+denied inside the sandbox and the tool relay connects from the SDK host. The
+publisher accepts one fixed operation without user-supplied command arguments or
+paths. It snapshots regular files from `src/`, `public/`, and `index.html`,
+uses the locked engine and tests, and builds without network or campaign access.
+The entry document switches after its assets are installed. Previous versioned
+URLs and Nginx cache rules are retained. Temporary build files are discarded.
+
+On Ranna, follow [the Atlas publisher deployment notes](../deploy/gandi/README.md#dm-atlas-publisher).
+Back up the server-side Atlas source alongside other persistent application
+data. Coordinate manual Atlas releases with this checkout so it reflects the
+latest authored map. Chat-driven publishing updates Ranna directly. The source
+remains in the server checkout for subsequent edits.
+
 ## World Lite
 
 New conversations start with `world-lite/index.md`. Search its canonical

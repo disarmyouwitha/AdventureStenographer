@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sys
 from contextlib import aclosing
 from pathlib import Path
 
@@ -12,13 +13,28 @@ class ResearchLoginRequired(PermissionError):
     """The SDK did not authenticate to a ChatGPT account."""
 
 
-def sdk_config(workbench, corpus, codex_home, *, denied=(), uploads=None):
+def sdk_config(workbench, corpus, codex_home, *, denied=(), uploads=None, atlas=None):
     from codex_cli_bin import bundled_codex_path, bundled_path_dir
     from openai_codex import CodexConfig
 
     readable = (corpus, bundled_codex_path().parent, bundled_path_dir(), uploads)
     filesystem = {str(path): "read" for path in readable if path is not None}
     filesystem[str(workbench)] = "write"
+    mcp = ()
+    if atlas is not None:
+        source, publisher = atlas
+        filesystem[str(source)] = "write"
+        filesystem.update({path: "read" for path in ("/bin", "/usr/bin", "/usr/lib")})
+        denied = (*denied, publisher)
+        relay = INSTRUCTIONS.with_name("atlas_tool.py")
+        mcp = (
+            f'mcp_servers.world_atlas.command={json.dumps(sys.executable)}',
+            f'mcp_servers.world_atlas.args={json.dumps(["-I", str(relay), str(publisher)])}',
+            'mcp_servers.world_atlas.enabled_tools=["publish_atlas"]',
+            'mcp_servers.world_atlas.tools.publish_atlas.approval_mode="approve"',
+            'mcp_servers.world_atlas.tool_timeout_sec=600',
+            'shell_environment_policy.set.PATH="/usr/bin:/bin"',
+        )
     filesystem.update({str(path): "deny" for path in (codex_home, *denied)})
     rules = ", ".join(f"{json.dumps(path)}={json.dumps(access)}" for path, access in filesystem.items())
     return CodexConfig(
@@ -37,6 +53,7 @@ def sdk_config(workbench, corpus, codex_home, *, denied=(), uploads=None):
             'permissions.archivist.filesystem={":minimal"="read", '
             f'{rules}}}',
             'permissions.archivist.network.enabled=false',
+            *mcp,
         ),
     )
 
@@ -48,7 +65,8 @@ def event_data(event):
     return payload if isinstance(payload, dict) else {}
 
 
-async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *, model=None, denied=(), uploads=None, world_lite=False, dm_workshop=False):
+async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, save_thread, emit, *,
+                   model=None, denied=(), uploads=None, world_lite=False, dm_workshop=False, atlas=None):
     from openai_codex import ApprovalMode, AsyncCodex
     from openai_codex.types import ReasoningEffort, ReasoningSummary
 
@@ -67,6 +85,11 @@ async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, sa
         options["developer_instructions"] += "\nStart with world-records.jsonl for targeted name and alias searches."
     if dm_workshop:
         options["developer_instructions"] += "\n" + INSTRUCTIONS.with_name("DM_WORKSHOP.md").read_text(encoding="utf-8")
+    if atlas is not None:
+        options["developer_instructions"] += (
+            "\n" + INSTRUCTIONS.with_name("DM_ATLAS.md").read_text(encoding="utf-8")
+            + f"\nThe editable World Atlas project is at {atlas[0]}."
+        )
     if uploads is not None:
         options["developer_instructions"] += (
             f"\nThis conversation's attachments are at {uploads}. List that directory to find the files. "
@@ -83,7 +106,7 @@ async def research(workbench, corpus, codex_home, thread_id, prompt, stopped, sa
 
     async def run():
         nonlocal turn
-        codex = AsyncCodex(sdk_config(workbench, corpus, codex_home, denied=denied, uploads=uploads))
+        codex = AsyncCodex(sdk_config(workbench, corpus, codex_home, denied=denied, uploads=uploads, atlas=atlas))
         try:
             account = (await codex.account()).account
             if account is None or account.root.type != "chatgpt":

@@ -28,6 +28,32 @@ DMs can read player sheets and portraits from DM Sanctum. Include
 `dm-workshop/` in private backups for DM-only Archivist drafts, stats, and
 illustrations. It is outside the shared research corpus and approved World.
 
+## DM Atlas publisher
+
+Use the same `ubuntu` service identity as the web app. Install Bubblewrap and
+Node.js 22 or newer. Install the trusted Atlas engine's locked dependencies
+with `npm ci --ignore-scripts`. Place the Node distribution at
+`/opt/stenographer-atlas/node` and the engine's `scripts`, `tests`,
+`node_modules`, package files and TypeScript config at
+`/opt/stenographer-atlas/engine`. Keep both trees and
+`/opt/stenographer-atlas/atlas-publisher.py` root-owned.
+
+Seed `/var/lib/stenographer-atlas/source` from the Atlas revision currently
+serving Ranna, including `src`, `public`, `index.html` and `README.md`.
+Give `ubuntu` ownership of this directory and the adjacent `builds`
+directory with mode `0700`. Give the same user write access to the Atlas
+document directory and its `maps` and `vendor` directories. Preserve prior
+immutable releases and the current Nginx configuration.
+
+Install `stenographer-atlas.socket` and `stenographer-atlas@.service` in
+`/etc/systemd/system`, reload systemd, and enable and start the socket. Add
+`STENOGRAPHER_ARCHIVIST_ATLAS_SOURCE=/var/lib/stenographer-atlas/source` and
+`STENOGRAPHER_ARCHIVIST_ATLAS_SOCKET=/run/stenographer-atlas.sock` to the web
+service, then restart it. Verify an existing DM conversation can publish,
+that a failed build leaves the current entry in place, and that a Player
+turn cannot access the tool or source. Removing both web settings and
+stopping the socket disables editing while the live map remains available.
+
 ## Cleanroom session investigations
 
 The worker calls only the app's loopback investigation API with a dedicated token. Render the investigation unit with a compatible release, Python runtime, standalone Codex package, service home, and token path. Authenticate Codex for the service account. The unit mounts the app and CLI read-only and gives the worker its own state directory. When a systemd override clears `BindReadOnlyPaths=`, redeclare the writable `BindPaths=` entry for the Codex login after that reset. Verify a synthetic run before enabling production analysis.
