@@ -132,6 +132,10 @@ export const tanarius = {
     riverWidth: 0.38,
     riverBankWidth: 0.22,
     lakeBankWidth: 0.75,
+    // The two small eastern lakes occupy valleys between the mountains and
+    // coastal woods. Keep the traced shores; grade the surrounding basins.
+    lakeBasins: [{ index: 0, width: 11 }, { index: 7, width: 12 }],
+    lakeRefinement: [0, 7],
     riverWidths: [0.38, 0.36, 0.36, 0.40, 0.16, 0.16, 0.18, 0.15, 0.17],
     preserveWoodlands: [southwestRiverWoods],
     lakes: [

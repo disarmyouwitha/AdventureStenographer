@@ -363,6 +363,14 @@ export function sampleBase(s, x, z) {
         const weight = 1 - f * f * (3 - 2 * f);
         y = y + (g.height - y) * weight;
     }
+    // Lakes in mountain valleys need a broader approach than the shoreline
+    // itself. Gradually lower only the surrounding basin, preserving the ridge.
+    if (!lake) for (const basin of s.lakeBasins ?? []) {
+        const distance = edge(p, s.lakes[basin.index], basin.width / s.scale) * s.scale;
+        const f = clamp(distance / basin.width, 0, 1);
+        const floor = 0.25 + distance * 0.10;
+        y = Math.min(y, floor + (y - floor) * f * f * (3 - 2 * f));
+    }
     // Blend into a water body instead of cutting sheer vertical walls around it.
     let lakeside = s.lakeBankWidth ?? 7;
     if (!lake)

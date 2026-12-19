@@ -11,10 +11,10 @@ export function riverRefinement(s, grid, outer) {
     if (Math.max(dx, dz) <= 0.14)
         return;
     const cells = new Uint8Array(nx * nz);
-    for (const [i, line] of s.rivers.entries()) {
-        const margin = riverWidthAt(s, i) + (s.riverBankWidth ?? 1.45) + 0.65;
-        for (let k = 1; k < line.length; k++) {
-            const [ax, , az] = xy(s, line[k - 1]), [bx, , bz] = xy(s, line[k]);
+    function markPath(line, margin, close = false) {
+        const count = close ? line.length : line.length - 1;
+        for (let k = 0; k < count; k++) {
+            const [ax, , az] = xy(s, line[k]), [bx, , bz] = xy(s, line[(k + 1) % line.length]);
             const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - margin - x0) / dx));
             const c1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx) + margin - x0) / dx));
             const r0 = Math.max(0, Math.floor((Math.min(az, bz) - margin - z0) / dz));
@@ -24,6 +24,10 @@ export function riverRefinement(s, grid, outer) {
                     cells[r * nx + c] = 1;
         }
     }
+    for (const [i, line] of s.rivers.entries())
+        markPath(line, riverWidthAt(s, i) + (s.riverBankWidth ?? 1.45) + 0.65);
+    for (const index of s.lakeRefinement ?? [])
+        markPath(s.lakes[index], (s.lakeBankWidth ?? 0.75) + 0.65, true);
     // Inset rows meeting a refined parent boundary also expose the fine edge,
     // including the dry shoulder, so water does not disappear at tile seams.
     if (outer?.river) {
