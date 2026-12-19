@@ -5,7 +5,7 @@ export { xy, px, rng, sample, inside, } from "./terrain-math.js";
 const colors = {
     ocean: new T.Color("#174b62"),
     shallow: new T.Color("#2599a0"),
-    reef: new T.Color("#78d2b5"),
+    reef: new T.Color("#3c9d98"),
     sand: new T.Color("#e3c58a"),
     grass: new T.Color("#819f55"),
     woods: new T.Color("#376f3e"),
@@ -130,10 +130,10 @@ export function buildRelief(ctx, s, options) {
                 let c;
                 // Child features keep their own color/altitude bands when viewed at a smaller scale.
                 const localY = t.visualAltitude ?? (t.y - (t.detailDatum ?? 0)) / t.detailScale, localShore = t.visualShore ?? t.shore / t.detailScale;
-                if (t.y < 0)
-                    c = colors.ocean
-                        .clone()
-                        .lerp(t.reef ? colors.reef : colors.shallow, Math.max(t.reef ? 0.76 : 0, t.land ? 0.8 : Math.exp(-localShore / 9)));
+                if (t.y < 0) {
+                    c = colors.ocean.clone().lerp(colors.shallow, t.land ? 0.8 : Math.exp(-localShore / 9));
+                    if (t.reef) c.lerp(colors.reef, (t.reefCoverage ?? 1) * 0.88);
+                }
                 else if (localShore < 2.6)
                     c = colors.sand.clone().lerp(colors.grass, localShore / 3);
                 else
@@ -207,25 +207,7 @@ export function buildRelief(ctx, s, options) {
             s.size[1] * (localWater ? surround : 8));
     }
     buildForests(root, s, () => true, surround);
-    const random = rng(s.seed + 1), dummy = new T.Object3D();
-    if (s.reefs?.length) {
-        const rocks = [];
-        for (let i = 0; i < 8000 && rocks.length < 510; i++) {
-            const x = (random() - 0.5) * s.size[0], z = (random() - 0.5) * s.size[1], t = sample(s, x, z);
-            if (t.reef && !t.land)
-                rocks.push({ x, z, y: t.y + 0.2, r: 0.38 + random() * 0.92 });
-        }
-        const inst = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ color: 0x7fa6a2, roughness: 1 }), rocks.length);
-        rocks.forEach((p, i) => {
-            dummy.position.set(p.x, p.y, p.z);
-            dummy.rotation.set(0, random() * 6.28, random() * 0.5);
-            dummy.scale.set(p.r, p.r * 0.8, p.r * 0.85);
-            dummy.updateMatrix();
-            inst.setMatrixAt(i, dummy.matrix);
-            inst.setColorAt(i, new T.Color().setHSL(0.38 + random() * 0.18, 0.2 + random() * 0.35, 0.35 + random() * 0.28));
-        });
-        root.add(inst);
-    }
+    if (s.reefs?.length) buildSubmergedReefs(root, s);
     return {
         root,
         height: (p) => {
@@ -233,6 +215,58 @@ export function buildRelief(ctx, s, options) {
             return Math.max(0, sample(s, x, z).y);
         },
     };
+}
+function buildSubmergedReefs(root, s) {
+    const random = rng(s.seed + 1), dummy = new T.Object3D();
+    const rocks = [], coral = [], branches = [];
+    const palette = ["#649b8d", "#5c8f9f", "#8f8d9c", "#b09e91", "#729b9e"];
+    for (let i = 0; i < 12000 && rocks.length + coral.length < 850; i++) {
+        const x = (random() - 0.5) * s.size[0], z = (random() - 0.5) * s.size[1];
+        const t = sample(s, x, z);
+        if (!t.reef || t.land || (t.reefCoverage ?? 0) < 0.45 || t.y > -1)
+            continue;
+        const r = 0.32 + random() * 0.72;
+        const angle = random() * Math.PI * 2;
+        if (random() < 0.48) {
+            const height = Math.min(r * 0.63, -t.y - 0.45);
+            rocks.push({ x, z, y: t.y + height * 0.22, sx: r, sy: height, sz: r * 0.85, angle,
+                color: palette[Math.floor(random() * 2)] });
+            continue;
+        }
+        const color = palette[Math.floor(random() * palette.length)];
+        const height = Math.min(0.32 + r * 0.62, -t.y - 0.75);
+        coral.push({ x, z, y: t.y + height * 0.35, sx: r * 0.70, sy: height * 0.65,
+            sz: r * 0.55, angle, color });
+        // Small branching coral silhouettes rise from the mound, beneath the
+        // surface. The tapered stems are batched to stay inexpensive.
+        if (random() < 0.67) for (let k = 0; k < 4; k++) {
+            const yaw = angle + k * Math.PI / 2 + random() * 0.4;
+            const length = Math.min(height * (0.72 + random() * 0.36), -t.y - 0.45);
+            const tilt = 0.20 + random() * 0.65;
+            branches.push({ x: x + Math.sin(yaw) * length * 0.20,
+                z: z + Math.cos(yaw) * length * 0.20,
+                y: Math.min(-0.40 - length / 2, t.y + height * 0.47 + length / 2),
+                sx: r * 0.13, sy: length, sz: r * 0.13, angle: yaw, tilt, color });
+        }
+    }
+    function deposit(items, geometry) {
+        const mesh = new T.InstancedMesh(geometry, new T.MeshStandardMaterial({
+            color: 0xffffff, roughness: 0.95,
+        }), items.length);
+        items.forEach((p, i) => {
+            dummy.position.set(p.x, p.y, p.z);
+            dummy.rotation.set(0, p.angle, 0);
+            if (p.tilt) dummy.rotateX(p.tilt);
+            dummy.scale.set(p.sx, p.sy, p.sz);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+            mesh.setColorAt(i, new T.Color(p.color));
+        });
+        root.add(mesh);
+    }
+    deposit(rocks, new T.IcosahedronGeometry(1, 0));
+    deposit(coral, new T.IcosahedronGeometry(1, 1));
+    deposit(branches, new T.CylinderGeometry(0.53, 1, 1, 5));
 }
 export function addOceanWater(root, ctx, width, depth) {
     const water = new T.Mesh(new T.PlaneGeometry(width, depth), new T.ShaderMaterial({

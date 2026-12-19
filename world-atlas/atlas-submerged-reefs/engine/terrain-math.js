@@ -264,8 +264,21 @@ export function sampleBase(s, x, z) {
         land ||= inside(p, poly);
     }
     const reef = inAny(p, s.reefs), n = noise(x, z, s.seed);
-    if (!land)
-        return { y: reef ? -1.1 + n * 0.65 : -Math.min(8, 0.35 + d * 0.4), land, reef, lake: false, woods: false, shore: d, n, detailScale: 1, sourceId: s.id };
+    if (!land) {
+        const oceanDepth = -Math.min(8, 0.35 + d * 0.4);
+        // The blue-hatched GM zones are submerged shelves. Ease their perimeter
+        // into deeper water, retaining irregular relief entirely below sea level.
+        let reefCoverage = 0;
+        if (reef) {
+            const depth = Math.max(0, ...s.reefs.filter(poly => inside(p, poly))
+                .map(poly => edge(p, poly, 4 / s.scale) * s.scale));
+            const f = clamp(depth / 4, 0, 1);
+            reefCoverage = f * f * (3 - 2 * f);
+        }
+        const shelf = -2.35 + n * 0.52;
+        const y = oceanDepth + (Math.max(oceanDepth, shelf) - oceanDepth) * reefCoverage;
+        return { y, land, reef, reefCoverage, lake: false, woods: false, shore: d, n, detailScale: 1, sourceId: s.id };
+    }
     const lake = inAny(p, s.lakes), isClearing = inAny(p, s.clearings);
     let woodCover = isClearing ? 0 : woodlandCover(s, p, s.woods ?? []);
     if (woodCover > 0)

@@ -128,7 +128,7 @@ const reliefNodes = Object.values(reliefs).map((s) => {
             : s.id === "matangi-bay"
                 ? "Post-battle drawing: X-marked structures rendered as rubble, O-marked structures fortified, and fires at the castle and southeastern waterfront. Map extent only."
                 : s.id === "anuta-archipelago"
-                    ? "Anuta and Matangi Bay use their shared detailed terrain and exterior models at archipelago scale. The surrounding islands follow the DM drawing; scale and elevations are illustrative."
+                    ? "Anuta and Matangi Bay use their shared detailed terrain and exterior models at archipelago scale. The surrounding islands follow the DM drawing. Blue-hatched zones are shallow submerged beds of rocks and coral reefs, as confirmed by the GM; scale and elevations are illustrative."
                     : s.id === "tanarius"
                         ? "The Golden Coast and Central Plains reuse their detailed relief; Kiltera and Port La Furèh are embedded recursively. The original maps are not georeferenced, so placement and relative scale are estimates."
                         : s.id === "golden-coast"
