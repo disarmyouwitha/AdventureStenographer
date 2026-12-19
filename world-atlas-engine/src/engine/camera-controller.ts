@@ -90,11 +90,14 @@ export class CameraController {
     this.cancel();
     this.home = def.home;
     this.tour = def.tour;
+    const wasSurface = this.surface;
     this.surface = !!options?.surfaceRoot;
     const extent = options?.surfaceRoot ?? def;
     this.controls.maxDistance = extent.maxDistance ?? 230;
     this.controls.minDistance = this.surface ? 0.065 : 6;
-    this.camera.near = this.surface ? 0.035 : 0.12;
+    if (!options?.preservePose || !wasSurface || !this.surface) {
+      this.camera.near = this.surface ? 0.035 : 0.12;
+    }
     this.camera.far = Math.max(420, (extent.maxDistance ?? 230) * 2.4);
     this.camera.updateProjectionMatrix();
     this.minHeight = this.surface ? 0.025 : def.minCameraHeight ?? 2.3;
@@ -254,7 +257,9 @@ export class CameraController {
     }
     this.controls.update();
     if (this.surface) {
-      const near = Math.max(0.0015, Math.min(0.12, this.camera.position.distanceTo(this.controls.target) * 0.003));
+      // Keep enough depth precision to separate the water plane from the
+      // shallow terrain at both harbor and continent scales.
+      const near = Math.max(0.003, Math.min(25, this.camera.position.distanceTo(this.controls.target) * 0.025));
       if (Math.abs(near - this.camera.near) > this.camera.near * 0.12) {
         this.camera.near = near;
         this.camera.updateProjectionMatrix();

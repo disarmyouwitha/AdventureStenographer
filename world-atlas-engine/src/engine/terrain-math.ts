@@ -50,6 +50,8 @@ export interface ReliefPlacement {
   // Islands contribute only their land; inset map crops also contribute water.
   mode?: "island" | "patch";
   feather?: number; // fraction of the local half extent used for edge blending
+  // Extra room around a coastal crop for its shore to meet the parent's coast.
+  coastalApron?: number;
   // Extend a cropped map beyond its printed edges where features are cut off.
   padding?: readonly [west: number, east: number, north: number, south: number];
 }
@@ -181,11 +183,20 @@ export function unplaceReliefPoint(
 }
 export function placementBounds(placement: ReliefPlacement) {
   const [w, d] = placement.source.size, [west, east, north, south] = placement.padding ?? [0, 0, 0, 0];
-  return { x0: -w / 2 - west, x1: w / 2 + east, z0: -d / 2 - north, z1: d / 2 + south };
+  const apron = placement.coastalApron ?? 0;
+  return { x0: -w / 2 - west - apron, x1: w / 2 + east + apron, z0: -d / 2 - north - apron, z1: d / 2 + south + apron };
 }
 export function placementWeight(placement: ReliefPlacement, x: number, z: number) {
   const b = placementBounds(placement);
   const halfX = placement.source.size[0] / 2, halfZ = placement.source.size[1] / 2;
+  if (placement.coastalApron) {
+    const feather = placement.feather ?? 0.13;
+    const outsideX = Math.max(0, Math.abs(x) - halfX * (1 - feather));
+    const outsideZ = Math.max(0, Math.abs(z) - halfZ * (1 - feather));
+    const f = Math.min(1, Math.hypot(outsideX / (placement.coastalApron + halfX * feather),
+      outsideZ / (placement.coastalApron + halfZ * feather)));
+    return 1 - f * f * (3 - 2 * f);
+  }
   const edge = Math.min((x-b.x0)/halfX,(b.x1-x)/halfX,(z-b.z0)/halfZ,(b.z1-z)/halfZ);
   if (edge <= 0) return 0;
   if (placement.mode !== "patch") return 1;
@@ -283,9 +294,40 @@ function sampleNested(s: ReliefSpec, x: number, z: number): ReliefSample {
     if (weight >= 1) return projected;
     const base = sampleBase(s, x, z);
     const dominant = weight >= 0.5 ? projected : base;
+    let y = base.y + (projected.y - base.y) * weight;
+    let coast: Partial<ReliefSample> = {};
+    if (child.coastalApron) {
+      // Blend the shore's horizontal position independently of cliff height.
+      // A tall parent bluff otherwise pushes sea level right up to the crop edge.
+      const minimum = child.scale * 0.8;
+      const a = Math.max(base.shore, minimum) * (base.y < 0 ? -1 : 1);
+      const b = Math.max(projected.shore, minimum) * (projected.y < 0 ? -1 : 1);
+      const shore = a + (b - a) * weight;
+      const grade = (base.y / a) * (1 - weight) + (projected.y / b) * weight;
+      const nearShore = 1 - clamp(Math.abs(shore) / (child.scale * 18), 0, 1);
+      y = Math.sign(shore) * (Math.abs(y) * (1 - nearShore) + Math.abs(shore * grade) * nearShore);
+      if (base.y > 0 && s.gradedPaths?.length) {
+        const point = px(s, x, z);
+        let roadWeight = 0;
+        for (const { line, radius, blend } of s.gradedPaths) {
+          const distance = pathDistance(point, line, false, (radius + blend) / s.scale) * s.scale;
+          const f = clamp((distance - radius) / blend, 0, 1);
+          roadWeight = Math.max(roadWeight, 1 - f * f * (3 - 2 * f));
+        }
+        y += (base.y - y) * roadWeight;
+      }
+      coast = {
+        sourceId: projected.sourceId,
+        woodSourceId: dominant.woodSourceId ?? dominant.sourceId,
+        land: y >= 0,
+        shore: Math.abs(shore),
+        cliff: (base.cliff ?? 0) * (1 - weight) + (projected.cliff ?? 0) * weight,
+      };
+    }
     return {
       ...dominant,
-      y: base.y + (projected.y - base.y) * weight,
+      ...coast,
+      y,
       visualShore: base.shore + (projected.visualShore - base.shore) * weight,
       visualAltitude: base.y + (projected.visualAltitude - base.y) * weight,
       n: base.n + (projected.n - base.n) * weight,

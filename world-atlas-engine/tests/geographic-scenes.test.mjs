@@ -141,6 +141,29 @@ test("continuous world overview uses one ocean and both regional frames", async 
   }
   assert.equal(c.ticks.length,1);
 });
+test("harbor terrain tapers beyond both map edges while retaining the dock approaches", async () => {
+  const { archipelago, anutaPlacement, goldenPlacement, matangiPlacement, portPlacement } =
+    await import("../dist/atlas/world/relief-data.js");
+  const { composeReliefPlacement, placeReliefPoint, placementWeight, sample } =
+    await import("../dist/atlas/engine/terrain-math.js");
+  for (const [root, region, harbor, dock, water] of [
+    [tanarius, goldenPlacement, portPlacement, [443, 1012], [700, 867]],
+    [archipelago, anutaPlacement, matangiPlacement, [973, 984], [500, 1000]],
+  ]) {
+    const [width, depth] = harbor.source.size;
+    const edge = placementWeight(harbor, width / 2, 0);
+    assert.ok(edge > placementWeight(harbor, width / 2, depth / 2));
+    assert.ok(placementWeight(harbor, width / 2 + 10, 0) > 0);
+    assert.equal(placementWeight(harbor, width / 2 + 100, 0), 0);
+    const registration = composeReliefPlacement(region, harbor);
+    const height = point => {
+      const [x, , z] = placeReliefPoint(registration, xy(harbor.source, point));
+      return sample(root, x, z).y;
+    };
+    assert.ok(height(dock) > 0, harbor.source.id + " dock reaches shore");
+    assert.ok(height(water) < 0, harbor.source.id + " navigation channel stays open");
+  }
+});
 test("reef shelf remains submerged and grades into the sea", async () => {
   const {archipelago} = await import("../dist/atlas/world/relief-data.js");
   const {sample} = await import("../dist/atlas/engine/terrain-math.js");

@@ -479,7 +479,7 @@ export const port: ReliefSpec = {
   treeCount: 250,
   coast: [
     p([
-      1030, -50, 1030, 1340, -70, 1340, 12, 1290, 63, 1180, 82, 1090, 110, 1019,
+      1420, -450, 1420, 1700, -390, 1700, -70, 1340, 12, 1290, 63, 1180, 82, 1090, 110, 1019,
       165, 964, 237, 944, 310, 958, 380, 990, 449, 1008, 551, 1000, 628, 970,
       703, 913, 750, 864, 788, 794, 812, 733, 811, 680, 786, 652, 765, 612, 799,
       554, 851, 506, 885, 442, 944, 386, 980, 313, 1000, 230,
@@ -514,10 +514,10 @@ export const matangi: ReliefSpec = {
   treeCount: 150,
   coast: [
     p([
-      -50, -50, 1050, -50, 1050, 1007, 975, 1005, 945, 1001, 874, 990, 842, 979,
+      -370, -400, 1360, -400, 1360, 1040, 975, 1005, 945, 1001, 874, 990, 842, 979,
       807, 937, 773, 895, 739, 863, 727, 835, 724, 797, 710, 761, 669, 733, 631,
       710, 565, 703, 487, 714, 435, 733, 379, 779, 335, 831, 282, 853, 217, 909,
-      129, 975, 85, 987, -50, 1067,
+      129, 975, 85, 987, -50, 1067, -370, 1200,
     ]),
   ],
   woods: [],
@@ -562,6 +562,7 @@ export const matangiPlacement = register(
   0.18,
 );
 anuta.children = [matangiPlacement];
+matangiPlacement.coastalApron = 50;
 
 // The same exact Kiltera exterior is used on the Golden Coast and Tanarius.
 // Its authored streets are on a flat city pad; no additional city is generated.
@@ -623,6 +624,7 @@ export const portPlacement = register(
   0.16,
 );
 golden.children = [kilteraPlacement, portPlacement];
+portPlacement.coastalApron = 55;
 
 // The continent sketch is not georeferenced. Align the Golden Coast by its
 // western shoreline and the Plains by their established continental map pin;

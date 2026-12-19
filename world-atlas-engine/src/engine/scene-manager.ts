@@ -160,13 +160,25 @@ export class SceneManager {
   // A continent-size shadow map cannot resolve buildings when the camera is
   // zoomed into a tiny registered town. Reframe the light, not the terrain.
   followSurfaceLight(target: THREE.Vector3, distance: number) {
-    const extent = Math.max(1.35, Math.min(175, distance * 0.83));
-    if (Math.abs(extent - this.lightExtent) < extent * 0.14 && this.lightCenter.distanceTo(target) < extent * 0.18) return;
+    const desired = Math.max(1.35, Math.min(175, distance * 0.83));
+    // Keep each zoom band on a fixed shadow grid. An arbitrary reprojection
+    // during camera movement makes thin shadows shimmer along water edges.
+    const extent = desired > this.lightExtent || desired < this.lightExtent / 1.23
+      ? Math.min(175, 2 ** (Math.ceil(Math.log2(desired) * 4) / 4)) : this.lightExtent;
+    if (extent === this.lightExtent && this.lightCenter.distanceTo(target) < extent * 0.18) return;
     this.lightExtent = extent;
     this.lightCenter.copy(target);
-    this.sun.target.position.copy(target);
     const height = Math.max(9, extent * 1.5);
-    this.sun.position.copy(target).add(new THREE.Vector3(-0.61, 1, 0.54).multiplyScalar(height));
+    const direction = new THREE.Vector3(-0.61, 1, 0.54);
+    const right = new THREE.Vector3(direction.z, 0, -direction.x).normalize();
+    const up = new THREE.Vector3().crossVectors(direction, right).normalize();
+    const texel = 2 * extent / this.sun.shadow.mapSize.x;
+    const snapped = this.sun.target.position.copy(target);
+    for (const axis of [right, up]) {
+      const coordinate = target.dot(axis);
+      snapped.addScaledVector(axis, Math.round(coordinate / texel) * texel - coordinate);
+    }
+    this.sun.position.copy(snapped).addScaledVector(direction, height);
     Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 0.05, far: height * 3.5 + extent });
     this.sun.shadow.bias = -0.00012;
     this.sun.shadow.normalBias = Math.max(0.001, extent * 0.0011);
@@ -202,6 +214,7 @@ export class SceneManager {
       shadow.map?.dispose();
       shadow.map = null;
       shadow.mapSize.set(size, size);
+      this.lightExtent = Infinity;
     }
     this.renderer.shadowMap.needsUpdate = true;
   }

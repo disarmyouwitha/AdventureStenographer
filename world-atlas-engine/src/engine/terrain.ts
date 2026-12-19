@@ -482,26 +482,42 @@ export function addOceanWater(root: T.Group, ctx: SceneBuildContext, width: numb
     const water = new T.Mesh(new T.PlaneGeometry(width, depth), new T.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { time: { value: 0 } },
+        allowOverride: false,
+        uniforms: { time: { value: 0 }, geometryPass: { value: false } },
         vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: ctx.highRes ? `
+        fragmentShader: `
 varying vec2 p;
 uniform float time;
+uniform bool geometryPass;
+float filteredWave(float phase) {
+    return sin(phase) * (1. - smoothstep(.45, 2.8, fwidth(phase)));
+}
 void main() {
-    float swell=sin(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);
-    float crossWave=sin(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);
-    float fineFade=1.-smoothstep(.06,.25,max(length(dFdx(p)),length(dFdy(p))));
-    float ripple=sin(p.x*13.+p.y*8.+sin(p.y*1.7-time)*2.+time*2.5)*fineFade;
+    if (geometryPass) discard;
+    float swell=filteredWave(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);
+    float crossWave=filteredWave(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);
+    ${ctx.highRes ? `
+    float ripple=filteredWave(p.x*13.+p.y*8.+sin(p.y*1.7-time)*2.+time*2.5);
     float glint=pow(max(0.,swell*.52+crossWave*.28+ripple*.20),7.);
     float streak=pow(max(0.,swell*.64+crossWave*.36),3.);
     vec3 water=mix(vec3(.055,.27,.34),vec3(.44,.68,.68),streak*.34);
     water=mix(water,vec3(.78,.95,.9),glint*.8);
     gl_FragColor=vec4(water,.14+streak*.11+glint*.25);
-}` : `varying vec2 p;uniform float time;void main(){float v=sin(p.x*.43+p.y*.72+sin(p.x*.19-p.y*.21)*2.3+time*.85);float v2=sin(p.x*.11-p.y*.85+sin(p.y*.18)*2.7-time*.62);float w=pow(max(0.,v*.66+v2*.34),6.);gl_FragColor=vec4(mix(vec3(.09,.33,.39),vec3(.65,.85,.78),w*.24),.16+w*.15);}`,
+    ` : `
+    float crest=pow(max(0.,swell*.66+crossWave*.34),6.);
+    gl_FragColor=vec4(mix(vec3(.09,.33,.39),vec3(.65,.85,.78),crest*.24),.16+crest*.15);
+    `}
+}`,
     }));
     water.rotation.x = -Math.PI / 2;
     water.position.y = 0;
     water.renderOrder = 1;
+    // The HighRes normal/depth pass must see the seabed rather than a flat,
+    // opaque water plane intersecting every shore and riverbank.
+    water.onBeforeRender = (_renderer, scene) => {
+        water.material.uniforms.geometryPass.value = scene.overrideMaterial !== null;
+        water.material.uniformsNeedUpdate = true;
+    };
     root.add(water);
     ctx.addTick(t => (water.material.uniforms.time.value = t));
 }
