@@ -1,10 +1,9 @@
 # World Atlas engine (authoritative TypeScript)
 
-This standalone browser application is the source of truth for the Atlas. **Edit
-`src/` and `index.html`, never downloaded or compiled JavaScript.** Its public
-static deployment lives in the adjacent `../world-atlas/` directory (Ranna).
-The ChatGPT Site uses the same build and can be published independently. There
-is no dependency on the Adventure Stenographer server or database.
+This standalone browser application is the source of truth for the Atlas.
+**Edit `src/`, `index.html`, and `public/`, not generated JavaScript.**
+Both Ranna and ChatGPT Sites build this project from the same GitHub revision.
+The application does not need Adventure Stenographer's server or database.
 
 ## Build and test
 
@@ -13,40 +12,66 @@ Use Node.js 22+ and npm. From this directory:
 ```sh
 npm ci
 npm test
-npm run build
 ```
 
-The build copies the public map images and vendored Three.js from the adjacent
-static directory, compiles strict TypeScript, precomputes terrain, and writes
-a fingerprinted release to `dist/`. Serve `dist/` with any static HTTP server
-(e.g. `python -m http.server 8080 --directory dist`). The full world is the
-default route; all existing location hashes still work.
+`npm test` builds strict TypeScript, copies map assets and the locked Three.js
+runtime from npm, computes content-addressed terrain, generates a versioned
+viewer, and runs the regression suite. To build alone, use `npm run build`.
+The entire generated application is in `dist/` (ignored by Git); no previous
+deployment is required. Serve it with any static HTTP server, e.g.
+`python -m http.server 8080 --directory dist`.
 
-For a Ranna deployment, after tests succeed run `npm run stage:release` and
-review/commit the changed static entry document and new immutable directories
-in `../world-atlas/`. This command is local only; it never SSHs, deploys, or
-modifies anything outside the Atlas. On Ranna, pull the reviewed revision
-using the existing deployment process. Older releases remain available for
-clients that already opened them. In a Sites checkout the public asset inputs
-are retained under `dist/`; build and publish the resulting static directory.
+## Deploy on Ranna
 
-## Engine layout
+Ranna's existing public URL is <https://ranna.ink/world-atlas/>.
+Build in a separate checkout or release directory, then publish its static
+files with:
+
+```sh
+npm ci
+npm test
+npm run stage:release -- /absolute/path/to/ranna/world-atlas
+```
+
+Use the actual Nginx document directory in the last command. Without a path,
+it defaults to the adjacent ignored `../world-atlas/` directory. It retains
+previous immutable assets and replaces the entry document only after the new
+assets are copied. This is a local filesystem operation, not SSH or an
+automatic server deploy.
+
+**One-time migration:** the previously tracked `world-atlas/` directory was
+removed from Git. If Nginx currently serves that tracked checkout, back up the
+current static directory and build from a separate checkout before pulling or
+switching it, so visitors do not see a missing atlas during the transition.
+Leave the Nginx URL and security headers unchanged. Preserve previous release
+directories for existing tabs. Verify World, direct location links, references,
+and terrain downloads after deployment.
+
+Keep HTML and unversioned assets revalidatable; set year-long immutable caching
+only for versioned assets. The existing Nginx caching rule can remain:
+
+```nginx
+set $atlas_cache_control "no-cache";
+if ($uri ~ "^/world-atlas/atlas-[a-zA-Z0-9-]+/") {
+    set $atlas_cache_control "public, max-age=31536000, immutable";
+}
+add_header Cache-Control $atlas_cache_control;
+```
+
+## Layout
 
 - `src/engine/`: rendering, cameras, scene lifecycle, portals, floors,
-  geographic transforms, terrain, and asset construction.
+  geographic transforms, terrain and assets.
 - `src/world/`: registered locations, map geometry, political overlays,
-  shared regional landmarks, and scene builders.
-- `src/app.ts`: navigation, browser controls, URL routes, reference panel.
-- `tests/`: geometry, scene composition, map integrity, geographic transforms,
-  and cinematic behavior. `scripts/`: deterministic terrain and release build.
+  shared regional landmarks and scene builders.
+- `src/app.ts`: navigation, controls, URL routes and reference panel.
+- `public/`: original public map assets.
+- `scripts/`, `tests/`: reproducible build, static staging and regressions.
 
-The GM's approximate global geography places Anuta southwest of Tanarius.
-Visual placements are not surveyed coordinates. Interiors and underground
-scenes retain independent local coordinate systems.
-
-The world initially paints a lightweight overview, then swaps in detailed
-regional terrain without resetting the camera. Bakes have independent stable
-URLs and are cached in browser Cache Storage. The migrated release intentionally
-retains the existing `atlas-terrain-cache/bakes/` URLs when the decompressed
-terrain is identical; changed terrain gets a content-addressed URL. Viewer-only
-changes do not need to invalidate terrain URLs.
+The GM's approximate geography places Anuta southwest of Tanarius.
+Visual placements are not surveyed coordinates; interiors and underground
+scenes have independent local coordinate systems. The world paints a
+lightweight overview before detailed terrain arrives. Terrain URLs are
+independent of the viewer revision; browser Cache Storage retains bakes.
+The original baseline URL is reused only when the raw terrain hash matches;
+all changed data gets a content-addressed URL.

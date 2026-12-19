@@ -45,3 +45,6 @@ models/
 *.sqlite*
 *.log
 .DS_Store
+
+# Generated World Atlas deployment
+/world-atlas/
