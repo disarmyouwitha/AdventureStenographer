@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CameraController } from "./engine/camera-controller.js";
-import { SceneManager } from "./engine/scene-manager.js";
+import { SceneManager, v } from "./engine/scene-manager.js";
 import type {
   AreaLocation,
   Location,
@@ -77,17 +77,27 @@ function rootScene(def: SceneLocation): SceneLocation {
 function focusView(def: SceneLocation, view: CameraView): CameraView {
   const transformed = surfaceAtlas.view(def.id, view);
   if (def.id !== "world" || innerWidth >= innerHeight) return transformed;
-  const factor = innerHeight / innerWidth;
-  const [x, y, z] = transformed.target;
-  return { target: transformed.target, position: [
-    x + (transformed.position[0] - x) * factor,
-    y + (transformed.position[1] - y) * factor,
-    z + (transformed.position[2] - z) * factor,
-  ] };
-
+  return scaleView(transformed, innerHeight / innerWidth);
 }
 function surfacePoint(def: SceneLocation, point: Vec3): Vec3 {
   return surfaceAtlas.point(def.id, point);
+}
+function scaleView(view: CameraView, factor: number): CameraView {
+  const [x, y, z] = view.target;
+  return { target: view.target, position: [
+    x + (view.position[0] - x) * factor,
+    y + (view.position[1] - y) * factor,
+    z + (view.position[2] - z) * factor,
+  ] };
+}
+function windmillExteriorView(city: SceneLocation): CameraView {
+  const entrance = registry.portalsFrom(city.id).find((p) => p.id === "mill-drilldown")!;
+  const [x, y, z] = entrance.from.anchor;
+  const { position, target } = scaleView(city.home, 0.26);
+  return focusView(city, {
+    position: [x + position[0] - target[0], y + position[1] - target[1], z + position[2] - target[2]],
+    target: entrance.from.anchor,
+  });
 }
 const cameraController = new CameraController(
   renderer.domElement,
@@ -242,6 +252,15 @@ function crumbs(loc: Location) {
     el.append(separator, current);
   }
 }
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.repeat || event.defaultPrevented ||
+    !ready || dialog.open || atlasDialog.open) return;
+  const parent = $("crumbs").querySelector<HTMLButtonElement>("button:last-of-type");
+  if (parent) {
+    event.preventDefault();
+    parent.click();
+  }
+});
 function renderCatalog(loc: Location) {
   clearMarkers();
   manager.clear();
@@ -371,7 +390,8 @@ function refreshSceneUI(def: SceneLocation) {
     const b = createLocationButton(portal.name, fn);
     if (!portal.listInLocations) b.classList.add("portaltext");
     $(portal.listInLocations ? "locations" : "portals").append(b);
-    marker(portal.name, portal.from.anchor, portal.from.levelId, fn, undefined, def);
+    if (def.id !== "kiltera-mill" || portal.kind !== "stairs")
+      marker(portal.name, portal.from.anchor, portal.from.levelId, fn, undefined, def);
   }
   // Unregistered child scenes still appear in the directory; portals alone carry map coordinates.
   const linked = new Set(
@@ -440,10 +460,24 @@ async function open(next: Route, portalView?: CameraView) {
   const previousId = route.id,
     previousVisibility = route.visibility;
   const token = ++seq;
+  const loc = registry.get(next.id);
+  const def = loc.kind === "area" ? registry.scene(loc.sceneId) : loc;
+  const from = ready ? focusedScene() : undefined;
+  const enteringWindmill = from?.id === "kiltera" && def.id === "kiltera-mill";
+  const leavingWindmill = from?.id === "kiltera-mill" && def.id === "kiltera";
+  if (from && (enteringWindmill || leavingWindmill)) {
+    manualRevision = cameraController.interactionRevision;
+    if (enteringWindmill)
+      cameraController.animate(windmillExteriorView(from), 0, 0.85);
+    else
+      cameraController.animate(scaleView(manager.overview(from.home), 1.65), manager.elevation(), 0.75);
+    while (token === seq && cameraController.transitioning)
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (token !== seq) return;
+  }
   $("detail-loading").hidden = true;
   $("detail-loading").textContent = " · Loading terrain detail…";
   ready = false;
-  const loc = registry.get(next.id);
   activeLocation = loc;
   selected = loc.kind === "area" ? loc : undefined;
   if (loc.kind === "catalog") {
@@ -454,7 +488,7 @@ async function open(next: Route, portalView?: CameraView) {
     $("loading").classList.add("hidden");
     return;
   }
-  const def = loc.kind === "area" ? registry.scene(loc.sceneId) : loc;
+  if (def.kind !== "scene") return;
   const root = rootScene(def);
   const surface = !!surfaceAtlas.root(def.id);
   const same = manager.active?.id === root.id;
@@ -480,13 +514,20 @@ async function open(next: Route, portalView?: CameraView) {
     if (surface) {
       const viewDef = {...surfaceAtlas.scene(def), home: focusView(def, def.home)};
       const destination = focusView(def, portalView ?? selected?.focus ?? def.home);
-      cameraController.setScene(viewDef, 0, { preservePose: same, surfaceRoot: root });
-      if (same) cameraController.animate(destination, 0, 1.65);
+      cameraController.setScene(viewDef, 0, { preservePose: same || leavingWindmill, surfaceRoot: root });
+      if (leavingWindmill) {
+        cameraController.jump(windmillExteriorView(def), 0);
+        cameraController.animate(destination, 0, 1.35);
+      } else if (same) cameraController.animate(destination, 0, 1.65);
       else cameraController.jump(destination, 0);
     } else {
       if (!same) {
         cameraController.setScene(def, elevation);
-        if (selected) cameraController.jump(selected.focus, elevation);
+        if (enteringWindmill) {
+          const destination = manager.overview(def.home);
+          cameraController.jump(scaleView(destination, 1.65), elevation);
+          cameraController.animate(destination, elevation, 1);
+        } else if (selected) cameraController.jump(selected.focus, elevation);
         else if (manager.visibility !== "isolated") cameraController.jump(manager.overview(def.home), elevation);
       } else {
         cameraController.cancel();
@@ -742,6 +783,15 @@ function selectFloor(level: string) {
 }
 floorSelect.onchange = () => selectFloor(floorSelect.value);
 const canvas = renderer.domElement;
+canvas.addEventListener("wheel", (event) => {
+  const mill = manager.active;
+  // OrbitControls applies the wheel input before this listener runs.
+  if (event.deltaY <= 0 || !event.defaultPrevented || !ready ||
+    mill?.id !== "kiltera-mill" || manager.visibility !== "isolated") return;
+  const floorDistance = v(mill.home.position).distanceTo(v(mill.home.target));
+  if (cameraController.controls.getDistance() >= 1.45 * floorDistance)
+    navigate({ id: mill.id });
+}, { passive: true });
 const canPickFloor = () => ready && manager.active?.defaultVisibility === "exploded" &&
   manager.visibility === "exploded";
 let floorPress: { id: number; x: number; y: number } | undefined;

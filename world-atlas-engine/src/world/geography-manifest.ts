@@ -268,7 +268,7 @@ const mill: SceneLocation = {
   parentId: "kiltera",
   kind: "scene",
   sceneKey: "kiltera-mill",
-  name: "Northwest windmill · cutaway",
+  name: "Northwest windmill interior",
   description:
     "Illustrative interior, not a documented campaign layout. Inspect the three floors and working gear assembly.",
   canonical: "interpretation",
@@ -754,7 +754,7 @@ export const geographyPortals: Portal[] = [
   ),
   {
     id: "mill-drilldown",
-    name: "Explore northwest windmill interior",
+    name: mill.name,
     kind: "transition",
     listInLocations: true,
     from: {
