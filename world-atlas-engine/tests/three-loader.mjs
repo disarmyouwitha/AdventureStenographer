@@ -1,4 +1,4 @@
-// The browser uses an import map for the checked-in Three.js distribution.
+// The browser uses an import map for the locked npm Three.js distribution.
 // Resolve the same version in headless scene construction tests.
 export async function resolve(specifier, context, nextResolve) {
   if (specifier === "three")

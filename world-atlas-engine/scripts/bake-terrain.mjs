@@ -1,7 +1,7 @@
 import {register} from "node:module";
-import {mkdir,writeFile,readFile} from "node:fs/promises";
+import {mkdir,writeFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
-import {gzipSync,gunzipSync} from "node:zlib";
+import {gzipSync} from "node:zlib";
 register("../tests/three-loader.mjs",import.meta.url);
 const T=await import("three");
 const {buildRelief}=await import("../dist/atlas/engine/terrain.js");
@@ -13,17 +13,15 @@ for(const id of ["tanarius","anuta-archipelago"]){
  const root=new T.Group(),surface=new T.Group(),roofs=new T.Group(),tiles=[];root.add(surface,roofs);
  buildRelief({root,levelGroups:new Map([["surface",surface]]),roofs,camera:new T.PerspectiveCamera(),fogColor:"#142426",addTick:()=>{}},reliefs[id],{recordBake:t=>tiles.push(t)});
  const raw=encodeTerrainBake(tiles);
- // Keep the already-deployed URL if the terrain is byte-for-byte the same.
- const baseline = new URL("../dist/atlas-terrain-cache/bakes/"+id+".bin.gz",import.meta.url);
- let data, version;
- try {
-   const existing=await readFile(baseline);
-   if(gunzipSync(existing).equals(Buffer.from(raw))) {
-     data=existing; version="atlas-terrain-cache";
-   }
- } catch(error) { if(error.code!=="ENOENT") throw error; }
- data ??=gzipSync(raw,{level:6});
- version ??="atlas-"+createHash("sha256").update(raw).digest("hex").slice(0,16);
+ // The original deployed data is verified by its uncompressed content hash.
+ // Reuse that URL only for an exact match; new data receives its own URL.
+ const hash=createHash("sha256").update(raw).digest("hex");
+ const baselineHashes={
+   tanarius:"09fec1912641f02a56cdecc51b9798e8ad815b28ada36528f6f3e2c20401b292",
+   "anuta-archipelago":"c99c8f537bc1774feecab7bdf42c4e575114660f3bf7be99b6aab3708ef78ec6",
+ };
+ const version=hash===baselineHashes[id]?"atlas-terrain-cache":"atlas-"+hash.slice(0,16);
+ const data=gzipSync(raw,{level:6});
  await writeFile(new URL(id+".bin.gz",directory),data);
  versions[id] = version;
  const stable = new URL("../dist/"+version+"/bakes/",import.meta.url);
