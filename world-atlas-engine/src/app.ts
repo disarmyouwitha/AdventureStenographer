@@ -354,8 +354,8 @@ function refreshSceneUI(def: SceneLocation) {
     .filter((p) => manager.levelVisible(p.from.levelId))) {
     const fn = () => traverse(portal);
     const b = createLocationButton(portal.name, fn);
-    b.classList.add("portaltext");
-    $("portals").append(b);
+    if (!portal.listInLocations) b.classList.add("portaltext");
+    $(portal.listInLocations ? "locations" : "portals").append(b);
     marker(portal.name, portal.from.anchor, portal.from.levelId, fn, undefined, def);
   }
   // Unregistered child scenes still appear in the directory; portals alone carry map coordinates.

@@ -755,6 +755,7 @@ export const geographyPortals: Portal[] = [
     id: "mill-drilldown",
     name: "Explore northwest windmill interior",
     kind: "transition",
+    listInLocations: true,
     from: {
       sceneId: "kiltera",
       levelId: "surface",

@@ -67,6 +67,7 @@ export interface Portal {
   from: { sceneId: string; levelId: string; anchor: Vec3; mapAnchor?: Vec2 };
   to: { locationId: string; levelId?: string; view?: CameraView };
   kind: "stairs" | "ladder" | "door" | "waterway" | "transition";
+  listInLocations?: boolean;
 }
 export interface SceneBuildContext {
   root: Group;
