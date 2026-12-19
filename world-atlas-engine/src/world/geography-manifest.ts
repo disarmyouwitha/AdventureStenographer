@@ -726,7 +726,7 @@ export const geographyPortals: Portal[] = [
   ),
   {
     ...link(anuta, [506, 427], "anuta-drydocks", "Drydocks beneath Mt. Hotochito", "hotochito"),
-    showSceneMarker: false,
+    markerAreaId: "mount-hotochito",
   },
   link(
     plains,

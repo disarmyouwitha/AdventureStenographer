@@ -357,6 +357,10 @@ function refreshSceneUI(def: SceneLocation) {
   $("locations").replaceChildren();
   $("portals").replaceChildren();
   clearMarkers();
+  const portals = registry.portalsFrom(def.id);
+  const showPortalMarker = (portal: Portal) =>
+    (!portal.markerAreaId || portal.markerAreaId === selected?.id) &&
+    (def.id !== "kiltera-mill" || portal.kind !== "stairs");
   for (const area of registry
     .areas(def.id)
     .filter((n) => manager.levelVisible(n.levelId))) {
@@ -370,32 +374,27 @@ function refreshSceneUI(def: SceneLocation) {
         selected?.id === area.id,
       ),
     );
-    const colocated = registry
-      .portalsFrom(def.id)
-      .some(
-        (p) =>
-          p.showSceneMarker !== false && p.from.mapAnchor &&
-          area.mapAnchor &&
-          Math.hypot(
-            p.from.mapAnchor[0] - area.mapAnchor[0],
-            p.from.mapAnchor[1] - area.mapAnchor[1],
-          ) < 0.015,
-      );
+    const colocated = portals.some(
+      (p) =>
+        showPortalMarker(p) && p.from.mapAnchor && area.mapAnchor &&
+        Math.hypot(
+          p.from.mapAnchor[0] - area.mapAnchor[0],
+          p.from.mapAnchor[1] - area.mapAnchor[1],
+        ) < 0.015,
+    );
     if (!colocated) marker(area.name, area.anchor, area.levelId, focus, area, def);
   }
-  for (const portal of registry
-    .portalsFrom(def.id)
-    .filter((p) => manager.levelVisible(p.from.levelId))) {
+  for (const portal of portals.filter((p) => manager.levelVisible(p.from.levelId))) {
     const fn = () => traverse(portal);
     const b = createLocationButton(portal.name, fn);
     if (!portal.listInLocations) b.classList.add("portaltext");
     $(portal.listInLocations ? "locations" : "portals").append(b);
-    if (portal.showSceneMarker !== false && (def.id !== "kiltera-mill" || portal.kind !== "stairs"))
+    if (showPortalMarker(portal))
       marker(portal.name, portal.from.anchor, portal.from.levelId, fn, undefined, def);
   }
   // Unregistered child scenes still appear in the directory; portals alone carry map coordinates.
   const linked = new Set(
-    registry.portalsFrom(def.id).map((p) => p.to.locationId),
+    portals.map((p) => p.to.locationId),
   );
   for (const child of registry
     .children(def.id)
