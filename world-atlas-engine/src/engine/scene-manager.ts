@@ -13,6 +13,7 @@ export class SceneManager {
   private root?: THREE.Group;
   private generation = 0;
   private levels = new Map<string, THREE.Group>();
+  private levelRay = new THREE.Raycaster();
   private roofs?: THREE.Group;
   private ticks: ((time: number) => void)[] = [];
   private definition?: SceneLocation;
@@ -170,6 +171,22 @@ export class SceneManager {
   }
   levelVisible(id: string) {
     return !!this.levels.get(id)?.visible;
+  }
+  pickLevel(point: THREE.Vector2) {
+    this.camera.updateMatrixWorld();
+    this.levelRay.setFromCamera(point, this.camera);
+    let closest = Infinity;
+    let picked: string | undefined;
+    for (const [id, group] of this.levels) {
+      if (!group.visible) continue;
+      group.updateMatrixWorld(true);
+      const hit = this.levelRay.intersectObject(group, true)[0];
+      if (hit && hit.distance < closest) {
+        closest = hit.distance;
+        picked = id;
+      }
+    }
+    return picked;
   }
   setLevel(id: string) {
     if (!this.levels.has(id)) throw Error("Unknown level " + id);

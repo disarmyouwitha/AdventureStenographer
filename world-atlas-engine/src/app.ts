@@ -134,7 +134,8 @@ function readRoute(): Route {
   return {
     id: registry.nodes.has(id) ? id : DEFAULT_LOCATION_ID,
     level: p.get("level") ?? undefined,
-    visibility: vis === "stacked" || vis === "exploded" ? vis : "isolated",
+    visibility: vis === "stacked" || vis === "exploded" || vis === "isolated"
+      ? vis : p.has("level") ? "isolated" : undefined,
     roof: p.get("roof") === "1",
     factions: p.get("factions") === "1",
   };
@@ -208,15 +209,20 @@ function crumbs(loc: Location) {
   const el = $("crumbs");
   el.replaceChildren();
   const chain = registry.breadcrumbs(loc.id);
+  const level = loc.kind === "scene" && loc.defaultVisibility === "exploded" &&
+    route.visibility === "isolated" && loc.id === route.id
+    ? loc.levels.find((entry) => entry.id === route.level)
+    : undefined;
   chain.forEach((n, i) => {
     if (i) {
       const div = document.createElement("span");
       div.textContent = "/";
       el.append(div);
     }
-    if (i === chain.length - 1) {
+    if (i === chain.length - 1 && !level) {
       const span = document.createElement("span");
       span.className = "current";
+      span.setAttribute("aria-current", "page");
       span.textContent = n.name;
       el.append(span);
     } else {
@@ -226,6 +232,15 @@ function crumbs(loc: Location) {
       el.append(b);
     }
   });
+  if (level) {
+    const separator = document.createElement("span");
+    separator.textContent = "/";
+    const current = document.createElement("span");
+    current.className = "current";
+    current.setAttribute("aria-current", "page");
+    current.textContent = level.name;
+    el.append(separator, current);
+  }
 }
 function renderCatalog(loc: Location) {
   clearMarkers();
@@ -431,9 +446,9 @@ async function open(next: Route, portalView?: CameraView) {
   const loc = registry.get(next.id);
   activeLocation = loc;
   selected = loc.kind === "area" ? loc : undefined;
-  crumbs(loc);
   if (loc.kind === "catalog") {
     route = next;
+    crumbs(loc);
     renderCatalog(loc);
     ready = true;
     $("loading").classList.add("hidden");
@@ -456,7 +471,8 @@ async function open(next: Route, portalView?: CameraView) {
       (def.levels.some((l) => l.id === next.level) ? next.level! : def.defaultLevel);
     const oldElevation = manager.elevation();
     manager.setLevel(level);
-    manager.setVisibility(surface ? "isolated" : next.visibility ?? "isolated");
+    manager.setVisibility(surface ? "isolated" : next.visibility ??
+      (next.level ? "isolated" : def.defaultVisibility ?? "isolated"));
     manager.setRoof(!surface && !!next.roof);
     const elevation = manager.elevation();
     route = { id: loc.id, level, visibility: manager.visibility, roof: manager.roofVisible,
@@ -474,13 +490,14 @@ async function open(next: Route, portalView?: CameraView) {
         else if (manager.visibility !== "isolated") cameraController.jump(manager.overview(def.home), elevation);
       } else {
         cameraController.cancel();
-        cameraController.setElevation(elevation);
+        cameraController.setElevation(elevation, def.defaultVisibility === "exploded");
         if (selected) cameraController.animate(selected.focus, elevation);
         else if (oldElevation !== elevation || next.id !== previousId || previousVisibility !== manager.visibility)
           cameraController.animate(manager.overview(def.home), elevation);
       }
       if (portalView) cameraController.jump(portalView, elevation);
     }
+    crumbs(loc);
     refreshSceneUI(def);
     ready = true;
     writeRoute(route, true);
@@ -713,15 +730,43 @@ $("labLink").onclick = () =>
   navigate({
     id: activeLocation.canonical === "demo" ? "hotochito" : "atlas-lab",
   });
-floorSelect.onchange = () => {
-  if (manager.active)
+function selectFloor(level: string) {
+  const def = focusedScene();
+  if (def && manager.active)
     navigate({
-      id: focusedScene()?.id ?? manager.active.id,
-      level: floorSelect.value,
-      visibility: manager.visibility,
+      id: def.id,
+      level,
+      visibility: def.defaultVisibility === "exploded" ? "isolated" : manager.visibility,
       roof: manager.roofVisible,
     });
-};
+}
+floorSelect.onchange = () => selectFloor(floorSelect.value);
+const canvas = renderer.domElement;
+const canPickFloor = () => ready && manager.active?.defaultVisibility === "exploded" &&
+  manager.visibility === "exploded";
+let floorPress: { id: number; x: number; y: number } | undefined;
+canvas.addEventListener("pointerdown", (event) => {
+  floorPress = canPickFloor() && event.isPrimary && event.button === 0 &&
+    !event.shiftKey && !event.ctrlKey && !event.metaKey
+    ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined;
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (floorPress && Math.hypot(event.clientX - floorPress.x, event.clientY - floorPress.y) > 5)
+    floorPress = undefined;
+});
+canvas.addEventListener("pointercancel", () => { floorPress = undefined; });
+canvas.addEventListener("pointerup", (event) => {
+  const press = floorPress;
+  floorPress = undefined;
+  if (press?.id !== event.pointerId || !canPickFloor() ||
+    Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) return;
+  const { left, top, width, height } = canvas.getBoundingClientRect();
+  const level = manager.pickLevel(new THREE.Vector2(
+    ((event.clientX - left) / width) * 2 - 1,
+    1 - ((event.clientY - top) / height) * 2,
+  ));
+  if (level) selectFloor(level);
+});
 visibilitySelect.onchange = () => {
   if (manager.active)
     navigate({

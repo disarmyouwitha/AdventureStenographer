@@ -41,6 +41,7 @@ export interface SceneLocation extends LocationBase {
   sceneKey: string;
   levels: LevelDefinition[];
   defaultLevel: string;
+  defaultVisibility?: VisibilityMode;
   home: CameraView;
   overhead: CameraView;
   tour?: TourDefinition;

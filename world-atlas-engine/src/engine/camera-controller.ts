@@ -117,10 +117,12 @@ export class CameraController {
       : undefined;
     if (!options?.preservePose) this.jump(def.home, elevation);
   }
-  setElevation(e: number) {
+  setElevation(e: number, preservePose = false) {
     const diff = e - this.elevation;
-    this.camera.position.y += diff;
-    this.controls.target.y += diff;
+    if (!preservePose) {
+      this.camera.position.y += diff;
+      this.controls.target.y += diff;
+    }
     this.elevation = e;
     this.transition = undefined;
   }

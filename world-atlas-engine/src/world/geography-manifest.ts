@@ -278,6 +278,7 @@ const mill: SceneLocation = {
     { id: "mill", name: "Milling floor", kind: "above", elevation: 5 },
   ],
   defaultLevel: "ground",
+  defaultVisibility: "exploded",
   home: { position: [17, 16, 21], target: [0, 2, 0] },
   overhead: { position: [0, 35, 0.1], target: [0, 0, 0] },
   maxDistance: 85,
@@ -759,7 +760,7 @@ export const geographyPortals: Portal[] = [
     from: {
       sceneId: "kiltera",
       levelId: "surface",
-      anchor: cityPoint([275, 268], 32),
+      anchor: cityPoint([275, 268], 4),
       mapAnchor: norm("kiltera", [275, 268]),
     },
     to: { locationId: "kiltera-mill" },
