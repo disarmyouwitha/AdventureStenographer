@@ -86,9 +86,10 @@ work across these transitions.
 
 HighRes graphics is an opt-in mode. It builds alternate geometry with finer
 terrain, higher-poly vegetation and furnishings, richer procedural architectural
-and interior textures, and denser curved building primitives. It also raises
-render resolution within a pixel budget, increases shadow resolution, and
-uses the locked Three.js ambient-occlusion and bloom effects when supported.
+and interior textures, and denser curved building primitives. It adjusts
+render resolution within a pixel budget based on sustained frame rate,
+increases shadow resolution, and uses the locked Three.js ambient-occlusion
+and bloom effects when supported.
 Its separate, content-addressed terrain bakes download and cache only when
 HighRes is requested. The standard scene remains resident for instant restoration,
 and disabling HighRes releases upgraded scene geometry and decoded terrain arrays.

@@ -974,6 +974,7 @@ function render(now: number) {
   const elapsed = (now - last) / 1000;
   last = now;
   if (dialog.open || atlasDialog.open) {
+    quality.resetFrameTiming();
     requestAnimationFrame(render);
     return;
   }
@@ -1006,6 +1007,8 @@ function render(now: number) {
         }
       }
     }
+    if (preparingTransition || qualityToggle.disabled || document.hidden) quality.resetFrameTiming();
+    else quality.observeFrame(elapsed);
     quality.draw();
     const ang = Math.atan2(
       c.position.x - controls.target.x,
