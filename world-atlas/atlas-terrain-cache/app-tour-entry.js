@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CameraController } from "./engine/camera-controller.js";
+import { CameraController } from "./engine/camera-controller-tour-entry.js";
 import { SceneManager } from "./engine/scene-manager.js";
 import { registry } from "./world/manifest.js";
 import { builderLoaders } from "./world/builders.js";

@@ -118,7 +118,7 @@ export class CameraController {
         this.controls.update();
     }
     animate(view, elevation = this.elevation, seconds = 1.2, mode = "explore") {
-        this.cancel();
+        this.tourRunning = mode === "fly";
         const to = v(view.position), target = v(view.target);
         to.y += elevation;
         target.y += elevation;
@@ -140,25 +140,29 @@ export class CameraController {
             return;
         if (this.mode === "fly") {
             this.tourRunning = !this.tourRunning;
+            if (this.transition) {
+                const now = performance.now();
+                if (this.tourRunning)
+                    this.transition.start += now - this.transition.pausedAt;
+                else
+                    this.transition.pausedAt = now;
+            }
             this.onChange();
             return;
         }
-        this.transition = undefined;
         this.tourTime = 0;
-        this.tourRunning = true;
         this.tourCaption = this.tour.captions[0];
-        this.setMode("fly");
-        this.camera.position.copy(this.path.getPoint(0));
-        this.camera.position.y += this.elevation;
-        const t = this.targets.getPoint(0);
-        t.y += this.elevation;
-        this.camera.lookAt(t);
-        this.controls.target.copy(t);
+        this.animate({
+            position: this.path.getPoint(0).toArray(),
+            target: this.targets.getPoint(0).toArray(),
+        }, this.elevation, 1.6, "fly");
     }
     update(now, elapsed) {
         const dt = Math.min(elapsed, 0.1);
-        if (this.mode === "fly") {
-            if (this.tourRunning && this.tour && this.path && this.targets) {
+        if (this.mode === "fly" && !this.tourRunning)
+            return;
+        if (this.mode === "fly" && !this.transition) {
+            if (this.tour && this.path && this.targets) {
                 this.tourTime += elapsed;
                 const t = this.progress, look = this.targets.getPoint(t);
                 look.y += this.elevation;
@@ -190,6 +194,10 @@ export class CameraController {
                 this.camera.position.lerpVectors(a.from, a.to, s);
             if (t === 1)
                 this.transition = undefined;
+            if (this.mode === "fly") {
+                this.camera.lookAt(this.controls.target);
+                return;
+            }
         }
         if (this.keys.size && this.canMove()) {
             const f = this.camera.getWorldDirection(new THREE.Vector3());

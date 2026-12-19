@@ -6,7 +6,7 @@ Ranna serves this directory at https://ranna.ink/world-atlas/. The files include
 
 For updates, export the latest published build with all referenced assets and replace the deployed static directory. Preserve the relative paths and hashed module directory. Verify the World view, deep links, and reference maps.
 
-Each release must use a new `atlas-<release>` module directory whenever its contents change. Ranna serves versioned directories with `Cache-Control: public, max-age=31536000, immutable` and the entry document with `Cache-Control: no-cache`. Terrain downloads additionally use the browser Cache Storage API, with versioned URLs and replacement of obsolete region files. Browsers may remove stored data under storage pressure or when the user clears site data.
+Publish changed assets in a new `atlas-<release>` directory or with a new filename inside the existing directory. Keep unchanged terrain URLs when only the viewer code changes, so existing browser caches can still be used. Ranna serves versioned directories with `Cache-Control: public, max-age=31536000, immutable` and the entry document with `Cache-Control: no-cache`. Terrain downloads additionally use the browser Cache Storage API, with versioned URLs and replacement of obsolete region files. Browsers may remove stored data under storage pressure or when the user clears site data.
 
 In the Ranna Nginx `/world-atlas/` location, configure the cache policy as follows, preserving existing security headers:
 
