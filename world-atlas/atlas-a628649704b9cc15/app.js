@@ -1,0 +1,760 @@
+import * as THREE from "three";
+import { CameraController } from "./engine/camera-controller.js";
+import { SceneManager } from "./engine/scene-manager.js";
+import { registry } from "./world/manifest.js";
+import { builderLoaders } from "./world/builders.js";
+import { surfaceAtlas } from "./world/surface-atlas.js";
+import { sample } from "./engine/terrain-math.js";
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), dialog = $("mapDialog"), atlasDialog = $("atlasDialog"), floorSelect = $("floorSelect"), visibilitySelect = $("visibilitySelect");
+let renderer;
+try {
+    renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+    });
+}
+catch (e) {
+    $("loading").textContent =
+        "WebGL 2 is unavailable. Enable hardware acceleration or try another browser.";
+    throw e;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.4;
+stage.prepend(renderer.domElement);
+stage.setAttribute("aria-label", "Interactive three-dimensional World Atlas");
+const DEFAULT_LOCATION_ID = "world";
+let route = { id: DEFAULT_LOCATION_ID }, activeLocation = registry.get(DEFAULT_LOCATION_ID), selected, labelsOn = true, seq = 0, ready = false;
+let markers = [];
+let manualRevision = 0, scopeCheckAt = 0;
+function focusedScene() {
+    return activeLocation.kind === "area" ? registry.scene(activeLocation.sceneId) : activeLocation.kind === "scene" ? activeLocation : undefined;
+}
+function rootScene(def) {
+    const root = surfaceAtlas.root(def.id);
+    return root ? registry.scene(root) : def;
+}
+function focusView(def, view) {
+    const transformed = surfaceAtlas.view(def.id, view);
+    if (def.id !== "world" || innerWidth >= innerHeight)
+        return transformed;
+    const factor = innerHeight / innerWidth;
+    const [x, y, z] = transformed.target;
+    return { target: transformed.target, position: [
+            x + (transformed.position[0] - x) * factor,
+            y + (transformed.position[1] - y) * factor,
+            z + (transformed.position[2] - z) * factor,
+        ] };
+}
+function surfacePoint(def, point) {
+    return surfaceAtlas.point(def.id, point);
+}
+const cameraController = new CameraController(renderer.domElement, updateControls, () => ready &&
+    activeLocation.kind !== "catalog" &&
+    !dialog.open &&
+    !atlasDialog.open);
+const manager = new SceneManager(cameraController.camera, renderer, builderLoaders);
+function updateControls() {
+    const mode = cameraController?.mode ?? "explore";
+    for (const id of ["explore", "fly", "top"]) {
+        $(id).classList.toggle("active", mode === id);
+        $(id).setAttribute("aria-pressed", String(mode === id));
+    }
+    $("modeText").textContent =
+        activeLocation.kind === "catalog"
+            ? "Location directory"
+            : mode === "explore"
+                ? "Free exploration"
+                : mode === "top"
+                    ? "Overhead survey"
+                    : cameraController.tourRunning
+                        ? "Cinematic tour"
+                        : "Tour paused";
+    $("tourProgress").classList.toggle("visible", mode === "fly");
+    $("fly").querySelector("span").textContent =
+        mode === "fly"
+            ? cameraController.tourRunning
+                ? "Pause tour"
+                : "Resume tour"
+            : "Fly-through";
+}
+function readRoute() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    const id = p.get("loc") || DEFAULT_LOCATION_ID;
+    const vis = p.get("view");
+    return {
+        id: registry.nodes.has(id) ? id : DEFAULT_LOCATION_ID,
+        level: p.get("level") ?? undefined,
+        visibility: vis === "stacked" || vis === "exploded" ? vis : "isolated",
+        roof: p.get("roof") === "1",
+        factions: p.get("factions") === "1",
+    };
+}
+function writeRoute(next, replace = false) {
+    const p = new URLSearchParams({ loc: next.id });
+    if (next.level)
+        p.set("level", next.level);
+    if (next.visibility && next.visibility !== "isolated")
+        p.set("view", next.visibility);
+    if (next.roof)
+        p.set("roof", "1");
+    if (next.factions)
+        p.set("factions", "1");
+    const url = "#" + p.toString();
+    if (location.hash !== url)
+        history[replace ? "replaceState" : "pushState"]({}, "", url);
+}
+function navigate(next, view) {
+    const dest = registry.get(next.id);
+    const scene = dest.kind === "area" ? registry.scene(dest.sceneId) : dest;
+    if (scene.kind === "scene" &&
+        rootScene(scene).id === manager.active?.id &&
+        next.factions === undefined)
+        next.factions = route.factions;
+    writeRoute(next);
+    void open(next, view);
+}
+function clearMarkers() {
+    for (const m of markers)
+        m.el.remove();
+    markers = [];
+}
+function marker(name, anchor, level, click, area, source) {
+    const el = document.createElement("button");
+    el.className = "label" + (area ? "" : " portal");
+    el.textContent = name;
+    el.title = area ? "Focus " + name : source && surfaceAtlas.root(source.id) ? "Go to " + name : "Traverse " + name;
+    el.onclick = click;
+    stage.append(el);
+    markers.push({ el, anchor: source ? surfacePoint(source, anchor) : anchor, level, area });
+}
+function createLocationButton(text, click, direction, active = false) {
+    const b = document.createElement("button");
+    b.className = "loc" + (active ? " active" : "");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    b.append(dot, document.createTextNode(text));
+    if (direction) {
+        const small = document.createElement("small");
+        small.textContent = direction;
+        b.append(small);
+    }
+    b.onclick = click;
+    return b;
+}
+function traverse(p) {
+    navigate({ id: p.to.locationId, level: p.to.levelId }, p.to.view);
+}
+function crumbs(loc) {
+    const el = $("crumbs");
+    el.replaceChildren();
+    const chain = registry.breadcrumbs(loc.id);
+    chain.forEach((n, i) => {
+        if (i) {
+            const div = document.createElement("span");
+            div.textContent = "/";
+            el.append(div);
+        }
+        if (i === chain.length - 1) {
+            const span = document.createElement("span");
+            span.className = "current";
+            span.textContent = n.name;
+            el.append(span);
+        }
+        else {
+            const b = document.createElement("button");
+            b.textContent = n.name;
+            b.onclick = () => navigate({ id: n.id });
+            el.append(b);
+        }
+    });
+}
+function renderCatalog(loc) {
+    clearMarkers();
+    manager.clear();
+    cameraController.cancel();
+    $("catalog").hidden = false;
+    $("catalogTitle").textContent = loc.name;
+    $("catalogType").textContent =
+        loc.canonical === "demo"
+            ? "Technical demonstration · not canon"
+            : "World Atlas";
+    $("sceneTitle").textContent = loc.name;
+    document.title = loc.id === "world" ? "World Atlas" : "World Atlas · " + loc.name;
+    $("sceneSubtitle").textContent = "Location directory";
+    $("referencePanel").hidden = true;
+    $("factionPanel").hidden = true;
+    $("locationPanel").hidden = true;
+    $("levelPanel").hidden = true;
+    $("portalPanel").hidden = true;
+    document.querySelector(".toolbar").hidden = true;
+    document.querySelector(".compass").hidden = true;
+    document.querySelector(".hint").hidden = true;
+    $("labLink").textContent =
+        loc.id === "atlas-lab" ? "Return to Hotochito" : "Engine laboratory";
+    $("catalogChildren").replaceChildren();
+    for (const n of registry.children(loc.id)) {
+        const b = document.createElement("button");
+        b.className = "catalog-card";
+        const title = document.createElement("strong");
+        title.textContent = n.name;
+        b.append(title);
+        b.onclick = () => navigate({ id: n.id });
+        $("catalogChildren").append(b);
+    }
+    updateControls();
+}
+function refreshSceneUI(def) {
+    $("catalog").hidden = true;
+    $("locationPanel").hidden = false;
+    $("levelPanel").hidden = !!surfaceAtlas.root(def.id);
+    document.querySelector(".toolbar").hidden = false;
+    document.querySelector(".compass").hidden = false;
+    document.querySelector(".hint").hidden = false;
+    document.title = "World Atlas · " + def.name;
+    $("sceneTitle").textContent =
+        def.id === "hotochito" ? "Dry Docks of Hotochito" : def.name;
+    $("sceneSubtitle").textContent =
+        def.id === "world" ? "Anuta lies far southwest of Tanarius · approximate placement"
+            : surfaceAtlas.root(def.id) ? "Continuous surface atlas · illustrative geography" : def.canonical === "demo"
+                ? "Engine laboratory · non-canonical"
+                : def.underground
+                    ? "Beneath the mountain"
+                    : def.canonical === "interpretation"
+                        ? "Map-based reconstruction · illustrative terrain / architecture"
+                        : "World Atlas";
+    $("labLink").textContent =
+        def.canonical === "demo" ? "Return to Hotochito" : "Engine laboratory";
+    $("referencePanel").hidden = !def.referenceMaps?.length;
+    $("mapThumb").setAttribute("aria-label", "Open reference map for " + def.name);
+    $("mapOpen").setAttribute("aria-label", "Open reference map for " + def.name);
+    const primaryMap = def.referenceMaps?.[0];
+    if (primaryMap) {
+        $("mapThumb").querySelector("img").src = primaryMap.src;
+        $("mapThumb").querySelector("img").alt = def.name + " reference map";
+    }
+    $("fly").hidden = !def.tour;
+    floorSelect.replaceChildren(...def.levels
+        .slice()
+        .sort((a, b) => b.elevation - a.elevation)
+        .map((l) => {
+        const opt = document.createElement("option");
+        opt.value = l.id;
+        opt.textContent =
+            l.name +
+                (def.levels.length > 1
+                    ? " (" + (l.elevation > 0 ? "+" : "") + l.elevation + " m)"
+                    : "");
+        return opt;
+    }));
+    floorSelect.value = manager.currentLevel;
+    const level = def.levels.find((l) => l.id === manager.currentLevel);
+    $("levelKind").textContent = level.kind;
+    $("floorOptions").hidden = def.levels.length < 2 && !manager.hasRoof;
+    visibilitySelect.value = manager.visibility;
+    $("roofToggle").hidden = !manager.hasRoof;
+    $("roofToggle").setAttribute("aria-pressed", String(manager.roofVisible));
+    $("roofToggle").textContent = manager.roofVisible ? "Hide roof" : "Show roof";
+    $("roofToggle").disabled =
+        manager.visibility !== "stacked" && def.levels.length > 1;
+    $("locations").replaceChildren();
+    $("portals").replaceChildren();
+    clearMarkers();
+    for (const area of registry
+        .areas(def.id)
+        .filter((n) => manager.levelVisible(n.levelId))) {
+        const focus = () => navigate({ id: area.id, level: area.levelId, visibility: "isolated" });
+        $("locations").append(createLocationButton(area.name, focus, area.direction, selected?.id === area.id));
+        const colocated = registry
+            .portalsFrom(def.id)
+            .some((p) => p.from.mapAnchor &&
+            area.mapAnchor &&
+            Math.hypot(p.from.mapAnchor[0] - area.mapAnchor[0], p.from.mapAnchor[1] - area.mapAnchor[1]) < 0.015);
+        if (!colocated)
+            marker(area.name, area.anchor, area.levelId, focus, area, def);
+    }
+    for (const portal of registry
+        .portalsFrom(def.id)
+        .filter((p) => manager.levelVisible(p.from.levelId))) {
+        const fn = () => traverse(portal);
+        const b = createLocationButton(portal.name, fn);
+        b.classList.add("portaltext");
+        $("portals").append(b);
+        marker(portal.name, portal.from.anchor, portal.from.levelId, fn, undefined, def);
+    }
+    // Unregistered child scenes still appear in the directory; portals alone carry map coordinates.
+    const linked = new Set(registry.portalsFrom(def.id).map((p) => p.to.locationId));
+    for (const child of registry
+        .children(def.id)
+        .filter((n) => n.kind === "scene" && !linked.has(n.id))) {
+        $("portals").append(createLocationButton(child.name, () => navigate({ id: child.id })));
+    }
+    $("portalPanel").hidden = !$("portals").childElementCount;
+    $("locationPanel").hidden = !$("locations").childElementCount;
+    refreshPoliticalLayer(def);
+    updateControls();
+}
+function refreshPoliticalLayer(def) {
+    const root = rootScene(def);
+    const layer = root.politicalLayer;
+    $("factionPanel").hidden = !layer;
+    const on = !!layer && !!route.factions;
+    $("factions").setAttribute("aria-pressed", String(on));
+    $("factionLegend").hidden = !on;
+    $("factionLegend").replaceChildren();
+    markers = markers.filter((m) => {
+        if (m.political) {
+            m.el.remove();
+            return false;
+        }
+        return true;
+    });
+    if (!layer)
+        return;
+    manager.setLayer(layer.id, on);
+    if (!on)
+        return;
+    for (const region of layer.regions) {
+        const row = document.createElement("div");
+        row.className = "faction-key";
+        const swatch = document.createElement("span");
+        swatch.className = "faction-swatch";
+        swatch.style.background = region.color;
+        row.append(swatch, document.createTextNode(region.name));
+        $("factionLegend").append(row);
+        const anchor = (def.id === "world" || def.id === "tanarius") ? root.politicalLabelAnchors?.[region.id] : undefined;
+        if (anchor) {
+            const el = document.createElement("span");
+            el.className = "faction-label";
+            el.textContent = region.name;
+            stage.append(el);
+            markers.push({ el, anchor, level: def.defaultLevel, political: true });
+        }
+    }
+    const note = document.createElement("div");
+    note.className = "faction-caption";
+    note.textContent =
+        "Approximate borders traced from the GM’s faction map. Regional map placements still need GM confirmation.";
+    $("factionLegend").append(note);
+}
+$("factions").onclick = () => {
+    if (!ready || !manager.active?.politicalLayer)
+        return;
+    route.factions = !route.factions;
+    writeRoute(route);
+    refreshPoliticalLayer(focusedScene() ?? manager.active);
+};
+async function open(next, portalView) {
+    const previousId = route.id, previousVisibility = route.visibility;
+    const token = ++seq;
+    $("detail-loading").hidden = true;
+    $("detail-loading").textContent = " · Loading terrain detail…";
+    ready = false;
+    const loc = registry.get(next.id);
+    activeLocation = loc;
+    selected = loc.kind === "area" ? loc : undefined;
+    crumbs(loc);
+    if (loc.kind === "catalog") {
+        route = next;
+        renderCatalog(loc);
+        ready = true;
+        $("loading").classList.add("hidden");
+        return;
+    }
+    const def = loc.kind === "area" ? registry.scene(loc.sceneId) : loc;
+    const root = rootScene(def);
+    const surface = !!surfaceAtlas.root(def.id);
+    const same = manager.active?.id === root.id;
+    manualRevision = cameraController.interactionRevision;
+    if (!same) {
+        $("loading").textContent = "Loading " + root.name + "…";
+        $("loading").classList.remove("hidden");
+    }
+    try {
+        const preview = def.id === "world" && !same;
+        const initialScene = preview ? { ...root, sceneKey: "world-preview" } : root;
+        if (!(await manager.load(initialScene)) || token !== seq)
+            return;
+        const level = surface ? root.defaultLevel : selected?.levelId ??
+            (def.levels.some((l) => l.id === next.level) ? next.level : def.defaultLevel);
+        const oldElevation = manager.elevation();
+        manager.setLevel(level);
+        manager.setVisibility(surface ? "isolated" : next.visibility ?? "isolated");
+        manager.setRoof(!surface && !!next.roof);
+        const elevation = manager.elevation();
+        route = { id: loc.id, level, visibility: manager.visibility, roof: manager.roofVisible,
+            factions: !!root.politicalLayer && !!next.factions };
+        if (surface) {
+            const viewDef = { ...surfaceAtlas.scene(def), home: focusView(def, def.home) };
+            const destination = focusView(def, portalView ?? selected?.focus ?? def.home);
+            cameraController.setScene(viewDef, 0, { preservePose: same, surfaceRoot: root });
+            if (same)
+                cameraController.animate(destination, 0, 1.65);
+            else
+                cameraController.jump(destination, 0);
+        }
+        else {
+            if (!same) {
+                cameraController.setScene(def, elevation);
+                if (selected)
+                    cameraController.jump(selected.focus, elevation);
+                else if (manager.visibility !== "isolated")
+                    cameraController.jump(manager.overview(def.home), elevation);
+            }
+            else {
+                cameraController.cancel();
+                cameraController.setElevation(elevation);
+                if (selected)
+                    cameraController.animate(selected.focus, elevation);
+                else if (oldElevation !== elevation || next.id !== previousId || previousVisibility !== manager.visibility)
+                    cameraController.animate(manager.overview(def.home), elevation);
+            }
+            if (portalView)
+                cameraController.jump(portalView, elevation);
+        }
+        refreshSceneUI(def);
+        ready = true;
+        writeRoute(route, true);
+        $("loading").classList.add("hidden");
+        if (preview) {
+            $("detail-loading").hidden = false;
+            requestAnimationFrame(() => requestAnimationFrame(() => void fillWorldDetail(root, token)));
+        }
+    }
+    catch (e) {
+        if (token !== seq)
+            return;
+        console.error(e);
+        $("loading").textContent =
+            "Could not load scene. Reload the page to try again.";
+    }
+}
+async function fillWorldDetail(root, token) {
+    if (token !== seq || manager.active?.sceneKey !== "world-preview")
+        return;
+    try {
+        const loaded = await manager.load(root);
+        if (!loaded || token !== seq)
+            return;
+        if (focusedScene())
+            refreshSceneUI(focusedScene());
+        $("detail-loading").hidden = true;
+    }
+    catch (error) {
+        if (token !== seq)
+            return;
+        $("detail-loading").textContent = "Detailed terrain unavailable. Select a region to retry.";
+        console.warn("Detailed world terrain could not be loaded.", error);
+    }
+}
+$("explore").onclick = () => {
+    cameraController.cancel();
+    const def = focusedScene();
+    if (selected && def)
+        navigate({ id: def.id, level: manager.currentLevel, visibility: manager.visibility });
+};
+function overviewCurrent(mode) {
+    const def = focusedScene();
+    if (!def)
+        return;
+    selected = undefined;
+    activeLocation = def;
+    route.id = def.id;
+    writeRoute(route);
+    crumbs(def);
+    refreshSceneUI(def);
+    const view = mode === "top" ? def.overhead : def.home;
+    const surface = !!surfaceAtlas.root(def.id);
+    manualRevision = cameraController.interactionRevision;
+    cameraController.animate(surface ? focusView(def, view) : manager.overview(view), surface ? 0 : manager.elevation(), 1.25, mode);
+}
+$("top").onclick = () => overviewCurrent("top");
+$("reset").onclick = () => overviewCurrent("explore");
+$("fly").onclick = () => {
+    const def = focusedScene();
+    if (!def)
+        return;
+    if (selected) {
+        selected = undefined;
+        activeLocation = def;
+        route.id = def.id;
+        writeRoute(route);
+        crumbs(def);
+        refreshSceneUI(def);
+    }
+    manualRevision = cameraController.interactionRevision;
+    cameraController.toggleTour();
+};
+$("labels").classList.add("active");
+$("labels").onclick = () => {
+    labelsOn = !labelsOn;
+    $("labels").classList.toggle("active", labelsOn);
+    $("labels").setAttribute("aria-pressed", String(labelsOn));
+};
+$("fold").onclick = () => {
+    $("locations").hidden = !$("locations").hidden;
+    $("fold").textContent = $("locations").hidden ? "+" : "−";
+};
+const referenceLabels = {
+    drawing: "DM Drawing",
+    illustration: "Illustrated Plan",
+    "regional-drawing": "Regional DM Drawing",
+    "faction-drawing": "DM Faction Drawing",
+    "faction-illustration": "Illustrated Factions",
+};
+let selectedReference = 0;
+function renderReference() {
+    const def = focusedScene();
+    const ref = def?.referenceMaps?.[selectedReference];
+    if (!def || !ref)
+        return;
+    const img = dialog.querySelector("img");
+    img.src = ref.src;
+    img.alt = def.name + " · " + referenceLabels[ref.kind];
+    $("mapTitle").textContent = def.name + " · reference";
+    for (const [index, button] of Array.from($("mapReferenceOptions").children).entries()) {
+        button.setAttribute("aria-pressed", String(index === selectedReference));
+    }
+    $("mapCanvas")
+        .querySelectorAll(".mapPin")
+        .forEach((e) => e.remove());
+    let count = 0;
+    function pin(p, title, fn, area = false) {
+        const b = document.createElement("button");
+        b.className = "mapPin" + (area ? " areaPin" : "");
+        b.textContent = area ? "•" : "↗";
+        b.style.left = p[0] * 100 + "%";
+        b.style.top = p[1] * 100 + "%";
+        b.title = title;
+        b.dataset.label = title;
+        b.setAttribute("aria-label", title);
+        b.onclick = () => {
+            dialog.close();
+            fn();
+        };
+        $("mapCanvas").append(b);
+        count++;
+    }
+    if (ref.pins) {
+        for (const a of registry.areas(def.id))
+            if (a.mapAnchor &&
+                !registry
+                    .portalsFrom(def.id)
+                    .some((p) => p.from.mapAnchor &&
+                    Math.hypot(p.from.mapAnchor[0] - a.mapAnchor[0], p.from.mapAnchor[1] - a.mapAnchor[1]) < 0.015))
+                pin(a.mapAnchor, a.name, () => navigate({ id: a.id, level: a.levelId }), true);
+        for (const p of registry.portalsFrom(def.id))
+            if (p.from.mapAnchor)
+                pin(p.from.mapAnchor, p.name, () => traverse(p));
+    }
+    $("mapHelp").textContent = count
+        ? "Gold pins focus landmarks; green arrows open linked locations."
+        : ref.kind === "regional-drawing"
+            ? "Central Plains regional map · no standalone Milltown DM plan available."
+            : ref.kind === "illustration" || ref.kind === "faction-illustration"
+                ? "Illustrated reference · artistic interpretation."
+                : "Original DM drawing.";
+}
+$("mapOpen").onclick = $("mapThumb").onclick = () => {
+    const refs = focusedScene()?.referenceMaps;
+    if (!refs?.length)
+        return;
+    selectedReference = 0;
+    const options = $("mapReferenceOptions");
+    options.replaceChildren();
+    for (const [index, ref] of refs.entries()) {
+        const button = document.createElement("button");
+        button.textContent = referenceLabels[ref.kind];
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(index === selectedReference));
+        button.onclick = () => {
+            selectedReference = index;
+            renderReference();
+        };
+        options.append(button);
+    }
+    renderReference();
+    dialog.showModal();
+};
+function atlasResults() {
+    const q = $("atlasSearch").value.trim().toLowerCase();
+    const results = [...registry.nodes.values()].filter((n) => n.canonical !== "demo" &&
+        n.kind !== "catalog" && n.id !== "world" &&
+        (q
+            ? (n.name +
+                " " +
+                registry
+                    .breadcrumbs(n.id)
+                    .map((p) => p.name)
+                    .join(" "))
+                .toLowerCase()
+                .includes(q)
+            : n.kind === "scene"));
+    $("atlasResults").replaceChildren();
+    if (!results.length) {
+        const p = document.createElement("p");
+        p.textContent = "No mapped location matches that search.";
+        $("atlasResults").append(p);
+        return;
+    }
+    for (const n of results) {
+        const b = document.createElement("button"), strong = document.createElement("strong"), small = document.createElement("small");
+        strong.textContent = n.name;
+        small.textContent = registry
+            .breadcrumbs(n.id)
+            .slice(0, -1)
+            .map((p) => p.name)
+            .join(" / ");
+        b.append(strong, small);
+        b.onclick = () => {
+            atlasDialog.close();
+            navigate({ id: n.id });
+        };
+        $("atlasResults").append(b);
+    }
+}
+$("browseAtlas").onclick = () => {
+    $("atlasSearch").value = "";
+    atlasResults();
+    atlasDialog.showModal();
+};
+$("closeAtlas").onclick = () => atlasDialog.close();
+$("atlasOverview").onclick = () => {
+    atlasDialog.close();
+    navigate({ id: "world" });
+};
+$("atlasSearch").addEventListener("input", atlasResults);
+$("closeMap").onclick = () => dialog.close();
+dialog.addEventListener("click", (e) => {
+    if (e.target === dialog)
+        dialog.close();
+});
+$("labLink").onclick = () => navigate({
+    id: activeLocation.canonical === "demo" ? "hotochito" : "atlas-lab",
+});
+floorSelect.onchange = () => {
+    if (manager.active)
+        navigate({
+            id: focusedScene()?.id ?? manager.active.id,
+            level: floorSelect.value,
+            visibility: manager.visibility,
+            roof: manager.roofVisible,
+        });
+};
+visibilitySelect.onchange = () => {
+    if (manager.active)
+        navigate({
+            id: focusedScene()?.id ?? manager.active.id,
+            level: manager.currentLevel,
+            visibility: visibilitySelect.value,
+            roof: manager.roofVisible,
+        });
+};
+$("roofToggle").onclick = () => {
+    if (manager.active)
+        navigate({
+            id: focusedScene()?.id ?? manager.active.id,
+            level: manager.currentLevel,
+            visibility: manager.visibility,
+            roof: !manager.roofVisible,
+        });
+};
+window.addEventListener("hashchange", () => {
+    const n = readRoute();
+    if (n.id !== route.id ||
+        n.level !== route.level ||
+        n.visibility !== route.visibility ||
+        !!n.roof !== !!route.roof ||
+        !!n.factions !== !!route.factions)
+        void open(n);
+});
+window.addEventListener("resize", () => {
+    cameraController.resize();
+    renderer.setSize(innerWidth, innerHeight);
+});
+let last = performance.now(), total = 0;
+function render(now) {
+    const elapsed = (now - last) / 1000;
+    last = now;
+    if (dialog.open || atlasDialog.open) {
+        requestAnimationFrame(render);
+        return;
+    }
+    total += Math.min(elapsed, 0.1);
+    if (ready && activeLocation.kind !== "catalog") {
+        manager.tick(total);
+        cameraController.update(now, elapsed);
+        const c = cameraController.camera, controls = cameraController.controls;
+        // Scroll/pan changes reference focus only; never reload or reposition the map.
+        const rootId = manager.active?.id;
+        const surface = rootId && surfaceAtlas.frames.get(rootId);
+        if (surface) {
+            const distance = c.position.distanceTo(controls.target);
+            if (cameraController.mode !== "fly" && !cameraController.transitioning) {
+                const ground = sample(surface.placement.source, c.position.x, c.position.z).y;
+                c.position.y = Math.max(c.position.y, Math.max(0, ground) + 0.035);
+            }
+            manager.followSurfaceLight(controls.target, distance);
+            if (cameraController.mode === "explore" && !cameraController.transitioning && cameraController.interactionRevision !== manualRevision && now > scopeCheckAt) {
+                scopeCheckAt = now + 220;
+                const current = focusedScene();
+                const point = controls.target.toArray();
+                const id = surfaceAtlas.scope(rootId, point, distance, current.id);
+                if (id !== current.id) {
+                    const def = registry.scene(id);
+                    selected = undefined;
+                    activeLocation = def;
+                    route.id = id;
+                    cameraController.setScene(surfaceAtlas.scene(def), 0, { preservePose: true, surfaceRoot: manager.active });
+                    writeRoute(route, true);
+                    crumbs(def);
+                    refreshSceneUI(def);
+                }
+            }
+        }
+        renderer.render(manager.scene, cameraController.camera);
+        const ang = Math.atan2(c.position.x - controls.target.x, c.position.z - controls.target.z);
+        $("needle").style.transform = "rotate(" + (-ang * 180) / Math.PI + "deg)";
+        $("tourBar").style.width = cameraController.progress * 100 + "%";
+        $("tourCaption").textContent = cameraController.tourCaption;
+        for (const m of markers) {
+            const pos = manager.anchor(m.anchor, m.level), projection = pos.clone().project(c), x = (projection.x * 0.5 + 0.5) * innerWidth, y = (-projection.y * 0.5 + 0.5) * innerHeight;
+            let visible = labelsOn &&
+                cameraController.mode !== "fly" &&
+                projection.z < 1 &&
+                projection.z > -1 &&
+                // Prevent labels from entering the header, side panels or controls.
+                (manager.active?.underground || y > 185) &&
+                x > 12 &&
+                x < innerWidth - 12 &&
+                y > 0 &&
+                y < innerHeight;
+            if (m.area &&
+                manager.active?.underground &&
+                cameraController.mode === "explore" &&
+                c.position.distanceTo(pos) < 16)
+                visible = false;
+            if (selected &&
+                manager.active?.underground &&
+                m.area &&
+                selected.id !== m.area.id &&
+                c.position.distanceTo(pos) > 60)
+                visible = false;
+            m.el.classList.toggle("hide", !visible);
+            m.el.style.left = x + "px";
+            m.el.style.top = y + "px";
+        }
+    }
+    else if (ready)
+        renderer.render(manager.scene, cameraController.camera);
+    requestAnimationFrame(render);
+}
+void open(readRoute());
+requestAnimationFrame(render);
