@@ -9,6 +9,7 @@ export interface ReliefSpec {
   woods?: Vec2[][];
   clearings?: Vec2[][];
   grading?: { center: Vec2; radius: number; blend: number; height: number }[];
+  gradedPaths?: { line: Vec2[]; heights: number[]; radius: number; blend: number }[];
   // Local view may zoom into a continuous parent ground surface instead of replacing it.
   inheritedGround?: (x: number, z: number) => ReliefSample;
   lakes?: Vec2[][];
@@ -335,7 +336,6 @@ export function sampleBase(s: ReliefSpec, x: number, z: number): ReliefSample {
   const lake=inAny(p,s.lakes),isClearing=inAny(p,s.clearings);
   let woodCover=isClearing?0:woodlandCover(s,p,s.woods??[]);
   if(woodCover>0)for(const poly of s.clearings??[])woodCover*=clamp(edge(p,poly,1.1/s.scale)*s.scale/1.1,0,1);
-  const woods=woodCover>0.5;
   let y =
     s.baseHeight !== undefined
       ? s.baseHeight + n * 0.62
@@ -418,6 +418,31 @@ export function sampleBase(s: ReliefSpec, x: number, z: number): ReliefSample {
     const weight = 1 - f * f * (3 - 2 * f);
     y = y + (g.height - y) * weight;
   }
+  let gradeWeight = 0, gradeHeight = 0, gradeInfluence = 0;
+  for (const { line, heights, radius, blend } of s.gradedPaths ?? []) {
+    const limit = (radius + blend) / s.scale;
+    if (pathDistance(p, line, false, limit) === limit) continue;
+    let distance2 = limit * limit, height = y;
+    for (let i = 1; i < line.length; i++) {
+      const [ax, az] = line[i - 1], [bx, bz] = line[i];
+      const dx = bx - ax, dz = bz - az, rx = p[0] - ax, rz = p[1] - az;
+      const t = clamp((rx * dx + rz * dz) / (dx * dx + dz * dz), 0, 1);
+      const d2 = (rx - t * dx) ** 2 + (rz - t * dz) ** 2;
+      if (d2 >= distance2) continue;
+      distance2 = d2;
+      height = heights[i - 1] + (heights[i] - heights[i - 1]) * t;
+    }
+    const f = clamp((Math.sqrt(distance2) * s.scale - radius) / blend, 0, 1);
+    const weight = 1 - f * f * (3 - 2 * f);
+    // At a junction, blend nearby profiles instead of stepping between them.
+    const influence = weight / (1 + distance2 * s.scale ** 2);
+    gradeWeight = Math.max(gradeWeight, weight);
+    gradeHeight += height * influence;
+    gradeInfluence += influence;
+  }
+  if (gradeInfluence > 0) y += (gradeHeight / gradeInfluence - y) * gradeWeight;
+  woodCover *= 1 - gradeWeight;
+  if (s.geology === "golden") woodCover *= 1 - cliff;
     // Lakes in mountain valleys need a broader approach than the shoreline
     // itself. Gradually lower only the surrounding basin, preserving the ridge.
     if (!lake) for (const basin of s.lakeBasins ?? []) {
@@ -456,7 +481,7 @@ export function sampleBase(s: ReliefSpec, x: number, z: number): ReliefSample {
     land,
     reef,
     lake,
-    woods,
+    woods: woodCover > 0.5,
     woodCover,
     clearing: isClearing,
     shore: d,

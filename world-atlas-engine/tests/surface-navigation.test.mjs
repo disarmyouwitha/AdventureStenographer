@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { surfaceAtlas, worldSurface } from "../dist/atlas/world/surface-atlas.js";
 import { registry } from "../dist/atlas/world/manifest.js";
-import { tanarius, golden, goldenPlacement, plainsPlacement, milltownPlacement, kilteraPlacement, anutaPlacement } from "../dist/atlas/world/relief-data.js";
+import { tanarius, golden, goldenPlacement, goldenHarborRoad, goldenHarborSpur, goldenPortRoad, goldenMineBench, goldenMineEntrance, plainsPlacement, milltownPlacement, kilteraPlacement, anutaPlacement } from "../dist/atlas/world/relief-data.js";
 import { sample, xy, placeReliefPoint, composeReliefPlacement, placementWeight } from "../dist/atlas/engine/terrain-math.js";
 const approx = (a,b) => a.forEach((v,i)=>assert.ok(Math.abs(v-b[i]) < 1e-7));
 test("one continuous surface world, no invented interior registration", () => {
@@ -44,6 +44,43 @@ test("lighthouse is on the same emerged offshore island at continent scale", () 
   assert.ok(Math.abs(b.y-a.y*goldenPlacement.scale)<1e-7);
   const sea=placeReliefPoint(goldenPlacement,xy(golden,[83,934]));
   assert.ok(sample(tanarius,sea[0],sea[2]).y<0);
+});
+test("Golden Coast harbor roads stay on the same dry ground at regional and continental scale", () => {
+  for (const route of [goldenHarborRoad, goldenHarborSpur, goldenPortRoad]) {
+    for (let i = 1; i < route.length; i++) {
+      const [ax, az] = route[i - 1], [bx, bz] = route[i];
+      const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
+      const steps = Math.ceil(length * golden.scale / 0.5);
+      for (const offset of [-0.7, 0, 0.7]) {
+        let previous;
+        for (let j = 0; j <= steps; j++) {
+          const point = xy(golden, [
+            ax + dx * j / steps - dz / length * offset / golden.scale,
+            az + dz * j / steps + dx / length * offset / golden.scale,
+          ]);
+          const local = sample(golden, point[0], point[2]);
+          const [x, , z] = placeReliefPoint(goldenPlacement, point);
+          const terrain = sample(tanarius, x, z);
+          assert.ok(terrain.land && terrain.y > 0.05, `Wet road at ${point}`);
+          assert.ok(Math.abs(terrain.y - local.y * goldenPlacement.scale) < 0.01,
+            `Road is detached from continental ground at ${point}`);
+          if (previous !== undefined)
+            assert.ok(Math.abs(local.y - previous) / (length * golden.scale / steps) < 0.8,
+              `Road runs up a cliff at ${point}`);
+          previous = local.y;
+        }
+      }
+    }
+  }
+});
+test("the silver mine has a level foothold against the rising cliff", () => {
+  const at = (point) => {
+    const [x, , z] = xy(golden, point);
+    return sample(golden, x, z).y;
+  };
+  const bench = at(goldenMineBench), entrance = at(goldenMineEntrance);
+  assert.ok(bench > 0 && Math.abs(entrance - bench) < 0.2);
+  assert.ok(at([530, 420]) - entrance > 4);
 });
 test("original GM continent waterways remain wet at their traced landmarks", () => {
   for (const p of [[325,620],[311,650],[325,727],[350,853],[350,943],[1005,246],[1038,220],[1055,687],[341,607],[447,550],[393,740]]) {

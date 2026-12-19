@@ -16,6 +16,10 @@ import {
   milltownPlacement,
   plainsFarms,
   goldenFarms,
+  goldenHarborRoad,
+  goldenHarborSpur,
+  goldenPortRoad,
+  goldenMineEntrance,
   milltownFarms,
 } from "./relief-data.js";
 
@@ -134,27 +138,20 @@ export function buildGoldenLandmarks(root: T.Group, ctx: SceneBuildContext) {
     a = kit.a;
   // The GM's western road, castle spur, eastward route, and connection to Keithford.
   const north: Vec2[] = [
-    [584, 38],
-    [615, 55],
-    [664, 108],
-    [683, 204],
-    [677, 281],
-    [621, 344],
-    [549, 398],
-    [476, 499],
+    ...goldenHarborRoad,
     [480, 560],
     [467, 610],
     [410, 688],
-    [356, 724],
-    [356, 764],
-    [388, 828],
-    [407, 872],
-    [430, 944],
-    [520, 941],
-    [590, 913],
-    [677, 891],
+    ...goldenPortRoad,
   ];
   townRoad(root, s, north, 1.4);
+  townRoad(root, s, goldenHarborSpur, 1.2);
+  townRoad(root, s, [
+    [488, 914],
+    [526, 926],
+    [590, 913],
+    [677, 891],
+  ], 1.1);
   townRoad(
     root,
     s,
@@ -256,7 +253,6 @@ export function buildGoldenLandmarks(root: T.Group, ctx: SceneBuildContext) {
   a.boat(bx - 7, 0.12, bz - 2.7, 7.5, Math.PI / 2);
   a.boat(bx - 5, 0.12, bz + 7.7, 4.9, Math.PI / 2, false);
   town(kit, s, [590, 36], 6, 13, 0.65);
-  town(kit, s, [621, 344], 5, 14, 0.65);
   town(kit, s, [600, 497], 3, 9, 0.61);
   town(kit, s, [357, 724], 5, 12, 0.65);
   town(kit, s, [558, 675], 2, 9, 0.62);
@@ -268,24 +264,22 @@ export function buildGoldenLandmarks(root: T.Group, ctx: SceneBuildContext) {
   a.dock(lx + 2.3, 0.08, lz + 2.1, 1.1, 5, 0.7);
   a.boat(lx + 4, 0.1, lz + 4, 3.8, 0.6, false);
   // S18–19: cliffside silver mine between the castle and Plateau, with twin crane remains.
-  const [mx, my, mz] = at(s, [504, 405]);
-  const mine = kit.group("cliffside silver mine", mx, my, mz, -Math.PI / 2);
-  a.box(0, 0.5, 0, 2.3, 2.3, 0.45, a.wood, 0, mine);
-  a.box(
-    0,
-    1.1,
-    0.1,
-    1.85,
-    1.8,
-    0.11,
-    new T.MeshStandardMaterial({ color: 0x252e2c }),
-    0,
-    mine,
-  );
-  for (const zz of [-2.3, 2.3]) {
-    for (const xx of [-0.75, 0.75])
-      a.box(xx, 1.8, zz, 0.16, 3.6, 0.16, a.wood, 0, mine);
-    a.box(0, 3.4, zz, 1.9, 0.18, 0.18, a.wood, 0, mine);
+  const [mx, my, mz] = at(s, goldenMineEntrance);
+  const mine = kit.group("cliffside silver mine", mx, my, mz, -Math.PI * 0.72);
+  const darkness = new T.MeshStandardMaterial({ color: 0x201e18 });
+  const mineStone = new T.MeshStandardMaterial({ color: 0x918169, roughness: 1 });
+  // Short recessed adit. Its back and stone shoulders are set into the uphill bank.
+  a.box(0, 0.95, 0.12, 1.7, 1.9, 0.1, darkness, 0, mine);
+  for (const x of [-1, 1]) {
+    a.box(x * 1.05, 0.6, -0.36, 0.48, 2.4, 1.5, mineStone, 0, mine);
+    a.box(x * 0.88, 0.93, 0.33, 0.19, 2, 0.24, a.wood, 0, mine);
+  }
+  a.box(0, 1.99, 0.3, 2.15, 0.23, 0.3, a.wood, 0, mine);
+  a.box(0, 2.21, -0.44, 2.6, 0.45, 1.55, mineStone, 0, mine);
+  for (const site of [[502, 408], [517, 396]] as Vec2[]) {
+    const [x, y, z] = at(s, site);
+    a.box(x, y + 0.25, z, 0.8, 1.2, 0.85, mineStone);
+    a.box(x, y + 0.86, z, 0.24, 1.65, 0.25, a.wood, 0.33);
   }
 }
 export function buildPlainsLandmarks(root: T.Group, ctx: SceneBuildContext) {

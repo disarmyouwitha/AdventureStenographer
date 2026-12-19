@@ -296,6 +296,18 @@ export const archipelago: ReliefSpec = {
       };
     }),
 };
+export const goldenHarborRoad = p([
+  584, 38, 613, 27, 644, 25, 675, 30, 696, 43, 708, 64, 713, 86, 727, 110,
+  767, 132, 790, 158, 787, 192, 760, 224, 710, 260, 673, 287, 621, 344,
+  588, 384, 578, 424, 550, 460, 516, 488, 493, 517, 480, 541,
+]);
+export const goldenHarborSpur = p([664, 108, 687, 105, 708, 102, 727, 110]);
+export const goldenPortRoad = p([
+  356, 724, 365, 759, 390, 779, 430, 802, 468, 821, 487, 849, 494, 882, 488, 914,
+  474, 923, 462, 932, 454, 939, 446, 944,
+]);
+export const goldenMineBench: Vec2 = [511, 405];
+export const goldenMineEntrance: Vec2 = [524, 415];
 export const golden: ReliefSpec = {
   id: "golden-coast",
   center: [640, 488],
@@ -304,6 +316,23 @@ export const golden: ReliefSpec = {
   seed: 91,
   treeCount: 1050,
   geology: "golden",
+  // Keep the mapped destinations and grade the approaches on the inland side of the cliff.
+  gradedPaths: [
+    {
+      line: goldenHarborRoad,
+      heights: [
+        13.6, 12.4, 10.8, 9.1, 7.8, 6.4, 5, 4, 5.6, 7.1, 8.7, 10.4, 12.5, 13.8, 15.5,
+        15.2, 15.1, 14.2, 11.7, 9.2, 8.72,
+      ],
+      radius: 2, blend: 7,
+    },
+    { line: goldenHarborSpur, heights: [1.15, 1.85, 3, 4], radius: 2, blend: 4 },
+    {
+      line: goldenPortRoad,
+      heights: [14.2, 14.2, 13.2, 10.9, 8.6, 6.8, 4.7, 2.5, 1.4, 0.58, 0.48, 0.48],
+      radius: 2, blend: 7,
+    },
+  ],
   cliffs: [
     {
       line: p([
@@ -569,6 +598,7 @@ golden.grading = [
   // Harbors need a gentle waterfront approach; retain the dramatic cliffs between them.
   { center: [422, 931], radius: 10.5, blend: 18, height: 0.85 },
   { center: [664, 108], radius: 5.0, blend: 11, height: 1.15 },
+  { center: goldenMineBench, radius: 3, blend: 2.4, height: 5.6 },
 ];
 kilteraSite.inheritedGround = (x, z) => {
   const [gx, , gz] = placeReliefPoint(kilteraPlacement, [x, 0, z]);
@@ -600,16 +630,16 @@ golden.children = [kilteraPlacement, portPlacement];
 export const goldenPlacement = register(
   tanarius,
   golden,
-  [198, 695],
+  [198, 675],
   [365, 530],
   0.29,
   0,
   0,
   0.16,
 );
-// Keep the offshore lighthouse within the unfeathered crop and preserve its
-// full island. Extend only towards water / south, not into the Plains patch.
-goldenPlacement.padding = [32, 0, 0, 28];
+// Include Sandville and the offshore lighthouse in the unfeathered crop.
+// The northern registration keeps Beryl Harbor clear of Tanarius's inland lakes.
+goldenPlacement.padding = [32, 0, 20, 28];
 export const plainsPlacement = register(
   tanarius,
   plains,
@@ -681,12 +711,10 @@ export const plainsFarms: FarmPlot[] = [
 export const goldenFarms: FarmPlot[] = [
   { center: [619, 523], w: 14, d: 8, angle: -0.2 },
   { center: [652, 511], w: 11, d: 8, angle: -0.2, kind: "vegetable" },
-  { center: [376, 731], w: 11, d: 12, angle: 0.33 },
-  { center: [410, 740], w: 10, d: 7, angle: 0.22 },
+  { center: [411, 750], w: 11, d: 12, angle: 0.33 },
+  { center: [451, 763], w: 10, d: 7, angle: 0.22 },
   { center: [572, 695], w: 10, d: 8, angle: -0.3 },
   { center: [724, 909], w: 13, d: 8, angle: 0.17 },
-  { center: [710, 175], w: 10, d: 6, angle: 0.1 },
-  { center: [650, 373], w: 10, d: 6, angle: 0.14 },
 ];
 export const milltownFarms: FarmPlot[] = [
   { center: [55, -73], w: 23, d: 10, angle: 0.07 },
@@ -700,6 +728,7 @@ const clearPlots = (s: ReliefSpec, plots: FarmPlot[]) =>
 golden.clearings = [
   ...clearPlots(golden, goldenFarms),
   rotatedPlot(golden, [480, 558], 19, 19, 0),
+  rotatedPlot(golden, goldenMineBench, 9, 7, 0),
 ];
 plains.clearings = [
   p([599, 699, 690, 699, 712, 809, 592, 809, 585, 767]), // settlement and Tent Town

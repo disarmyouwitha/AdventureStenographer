@@ -25,6 +25,7 @@ import {
   kilteraPlacement,
   portPlacement,
   golden,
+  goldenMineEntrance,
   plains,
   port,
   matangi,
@@ -37,6 +38,8 @@ const cityPoint = ([x, z]: Vec2, y = 0): Vec3 => [
   y,
   (z - 490) * 0.19,
 ];
+const mineAnchor = xy(golden, goldenMineEntrance);
+const mineHeight = sample(golden, mineAnchor[0], mineAnchor[2]).y;
 const surface = {
   id: "surface",
   name: "Surface",
@@ -467,7 +470,7 @@ const areas: AreaLocation[] = [
     "plateau",
     "Plateau",
     [621, 344],
-    "Settlement inland of the pyrite cliffs, on the north–south road.",
+    "Open upland inland of the pyrite cliffs, along the north–south road.",
   ),
   area(
     golden,
@@ -504,13 +507,16 @@ const areas: AreaLocation[] = [
     [39, 934],
     "Lighthouse on its rocky offshore islet, with landing and small boat (Sessions 30–31).",
   ),
-  area(
+  { ...area(
     golden,
     "cliffside-silver-mine",
     "Cliffside silver mine",
-    [504, 405],
+    goldenMineEntrance,
     "Silver mine between Plateau and Castle of Eldoria, with remnants of two crane towers (Sessions 18–19). Placement estimated.",
-  ),
+  ), focus: {
+    position: [mineAnchor[0] - 12, mineHeight + 6, mineAnchor[2] - 14],
+    target: [mineAnchor[0], mineHeight + 1, mineAnchor[2]],
+  } },
   area(
     anuta,
     "hutuna",
