@@ -22,7 +22,7 @@ import { settlement } from "../engine/settlement.js";
 import { composeReliefPlacement } from "../engine/terrain-math.js";
 import { buildKilteraExterior } from "./kiltera.js";
 import type { SceneBuildContext, Vec2 } from "../engine/types.js";
-import { reliefs, port, matangi, goldenPlacement, portPlacement } from "./relief-data.js";
+import { reliefs, port, matangi, goldenPlacement, portPlacement, anutaPlacement, matangiPlacement } from "./relief-data.js";
 
 export function buildWorld(ctx: SceneBuildContext, bakes: Record<string, TerrainBake | undefined>, overview = false) {
   const root = ctx.levelGroups.get("surface")!;
@@ -40,7 +40,9 @@ export function buildWorld(ctx: SceneBuildContext, bakes: Record<string, Terrain
 export function buildGeography(ctx: SceneBuildContext, id: string, bake?: TerrainBake, regional = false, overview = false) {
   const s = reliefs[id];
   const coastalDetail = id === "tanarius" && regional
-    ? composeReliefPlacement(goldenPlacement, portPlacement) : undefined;
+    ? composeReliefPlacement(goldenPlacement, portPlacement)
+    : id === "anuta-archipelago" && regional
+      ? composeReliefPlacement(anutaPlacement, matangiPlacement) : undefined;
   const { root } = buildRelief(ctx, s, {bake, regional, overview, coastalDetail});
   if (id === "tanarius") buildPoliticalLayer(root, s, tanariusPolitics);
   if (!overview) {
@@ -59,6 +61,11 @@ function buildDetails(root: T.Group, ctx: SceneBuildContext, s: ReliefSpec) {
     return Math.max(0, sample(s, x, z).y);
   };
   const a = settlement(root, ctx, s.seed);
+  const dockBetween = (shore: Vec2, tip: Vec2, width: number) => {
+    const [x, , z] = xy(s, shore), [endX, , endZ] = xy(s, tip);
+    a.dock((x + endX) / 2, 0.3, (z + endZ) / 2, width,
+      Math.hypot(endX - x, endZ - z), Math.atan2(endX - x, endZ - z));
+  };
   if (id === "anuta-island") buildAnutaLandmarks(root, ctx);
   if (id === "golden-coast") buildGoldenLandmarks(root, ctx);
   if (id === "central-plains") buildPlainsLandmarks(root, ctx);
@@ -139,16 +146,25 @@ function buildDetails(root: T.Group, ctx: SceneBuildContext, s: ReliefSpec) {
       const [lx, , lz] = xy(port, pp);
       a.house(lx, height(pp), lz, w * 0.16, d * 0.16, 2.8 + a.random() * 3, r);
     }
-    for (const [x, y, r] of [
-      [439, 946, 0],
-      [541, 953, -0.3],
-      [615, 896, -0.6],
-      [720, 804, -0.75],
-      [755, 781, -0.8],
+    // The original harbor plan has four piers reaching out from the curved
+    // waterfront, a small landing between them, and slips along the breakwater.
+    dockBetween([443, 1012], [438, 873], 2.6);
+    dockBetween([557, 1003], [532, 920], 2.6);
+    dockBetween([598, 987], [586, 957], 1.8);
+    dockBetween([649, 957], [582, 840], 2.9);
+    dockBetween([771, 834], [705, 756], 2.6);
+    dockBetween([243, 785], [270, 778], 1.5);
+    dockBetween([247, 802], [273, 795], 1.5);
+    dockBetween([260, 851], [291, 842], 1.5);
+    dockBetween([267, 871], [297, 862], 1.5);
+    for (const [x, z, length, heading] of [
+      [418, 915, 7, 0], [420, 969, 6, 0], [461, 928, 12, 0],
+      [518, 950, 4, 0.3], [558, 950, 4, 0.3],
+      [586, 876, 7, 0.52], [627, 873, 13, 0.52],
+      [701, 785, 6, 0.7], [742, 772, 11, 0.7],
     ]) {
-      const [lx, , lz] = xy(port, [x, y]);
-      a.dock(lx, 0.3, lz, 2.5, 13, r);
-      a.boat(lx - 4, 0.1, lz - 4, 10, r);
+      const [lx, , lz] = xy(port, [x, z]);
+      a.boat(lx, 0.1, lz, length, heading, false);
     }
     for (const [x, y] of [
       [400, 513],
@@ -210,14 +226,22 @@ function buildDetails(root: T.Group, ctx: SceneBuildContext, s: ReliefSpec) {
     const fp: Vec2 = [818, 871];
     const [fx, , fz] = xy(matangi, fp);
     a.fire(fx, height(fp) + 1, fz);
-    for (const [x, y, d] of [
-      [300, 946, 34],
-      [388, 1067, 26],
-      [794, 1021, 27],
+    // The western wharf has an inward-facing foot and slips. Its shorter
+    // counterpart approaches from the eastern bank and turns into the bay.
+    dockBetween([302, 840], [302, 1090], 5.2);
+    dockBetween([318, 1074], [588, 1074], 5.2);
+    dockBetween([318, 883], [387, 883], 3.2);
+    dockBetween([318, 939], [372, 939], 3.2);
+    dockBetween([318, 991], [400, 991], 3.2);
+    dockBetween([973, 984], [763, 1059], 4.7);
+    dockBetween([782, 1037], [771, 970], 4.7);
+    for (const [x, y, length, heading] of [
+      [382, 853, 12, Math.PI / 2], [445, 1016, 12, 0.45],
+      [512, 1023, 11, 0.4], [562, 1024, 10, 0.4],
+      [755, 992, 10, 0.15], [810, 989, 11, 0.15],
     ]) {
       const [lx, , lz] = xy(matangi, [x, y]);
-      a.dock(lx, 0.25, lz, 4, d);
-      a.boat(lx + 5, 0.1, lz, 11, 0.1, false);
+      a.boat(lx, 0.1, lz, length, heading, false);
     }
   }
   for (const child of s.children ?? []) {

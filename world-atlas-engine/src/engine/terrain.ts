@@ -65,7 +65,7 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
       z1: Math.max(...corners.map((v) => v[2])),
     };
   }
-  const coastalDetail = coastTint && options?.coastalDetail && !options.overview
+  const coastalDetail = options?.regional && options.coastalDetail && !options.overview && !options.bakeOnly
     ? bounds(options.coastalDetail) : undefined;
   const harborBounds = coastalDetail ? {
     x0: coastalDetail.x0 - harborFeather, x1: coastalDetail.x1 + harborFeather,
@@ -245,8 +245,8 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
     });
     if (ctx.highRes) detailGroundMaterial(material);
     if (options?.regional) blendOceanFloor(material, s.size, coastTint, harbor);
-    if (coastTint && !outer) material.addEventListener("dispose", () => {
-      coastTint.dispose();
+    if (!outer && (coastTint || harbor)) material.addEventListener("dispose", () => {
+      coastTint?.dispose();
       harbor?.texture.dispose();
     });
     const terrain = new T.Mesh(
@@ -351,15 +351,15 @@ ${harbor ? "coastFade = mix(coastFade, 1. - harborSeabed, harborWeight);" : ""}
 diffuseColor.a *= mix(edgeFade * depthFade, 1., coastFade);
 if (diffuseColor.a <= .001) discard;
 #include <opaque_fragment>`);
-    if (coastTint) {
-      shader.uniforms.coastTintMap = { value: coastTint };
+    if (coastTint || harbor) {
+      if (coastTint) shader.uniforms.coastTintMap = { value: coastTint };
       shader.uniforms.deepSeaColor = { value: colors.ocean };
       shader.uniforms.shallowSeaColor = { value: colors.shallow };
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", "#include <common>\nuniform sampler2D coastTintMap;\nuniform vec3 deepSeaColor;\nuniform vec3 shallowSeaColor;")
         .replace("#include <color_fragment>", `#include <color_fragment>
-float coastTint = texture2D(coastTintMap, .5 + oceanFloorPoint.xz / (2. * reliefHalfSize)).r;
-float seabed = 1. - smoothstep(-1.2, -.35, oceanFloorPoint.y);
+float coastTint = ${coastTint ? "texture2D(coastTintMap, .5 + oceanFloorPoint.xz / (2. * reliefHalfSize)).r" : ".55"};
+float seabed = ${coastTint ? "1. - smoothstep(-1.2, -.35, oceanFloorPoint.y)" : "0."};
 float waterTint = coastTint;
 ${harbor ? `
 // Use the point where the view ray crosses the sea surface so the same water
@@ -371,7 +371,7 @@ float harborWeight = smoothstep(0., ${harborFeather.toFixed(1)}, min(fromHarborE
 float harborSeabed = 1. - smoothstep(-.08, 0., oceanFloorPoint.y);
 if (harborWeight > 0.) {
     vec2 harborUV = (waterPoint - harborBounds.xy) / (harborBounds.zw - harborBounds.xy);
-    float surfaceTint = texture2D(coastTintMap, .5 + waterPoint / (2. * reliefHalfSize)).r;
+    float surfaceTint = ${coastTint ? "texture2D(coastTintMap, .5 + waterPoint / (2. * reliefHalfSize)).r" : "coastTint"};
     coastTint = mix(coastTint, surfaceTint, harborWeight);
     waterTint = mix(coastTint, texture2D(harborTintMap, harborUV).r, .75 * harborWeight);
     seabed = mix(seabed, harborSeabed, harborWeight);
