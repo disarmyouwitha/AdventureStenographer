@@ -867,12 +867,16 @@ canvas.addEventListener("wheel", (event) => {
   // OrbitControls applies the wheel input before this listener runs.
   if (event.deltaY <= 0 || !event.defaultPrevented || !ready || preparingTransition || !scene) return;
   const distance = cameraController.controls.getDistance();
-  if (scene.id === "hotochito" && distance >= 0.9 * cameraController.controls.maxDistance) {
-    const exit = registry.portalsFrom(scene.id).find((portal) => portal.id === "drydock-surface");
-    if (exit) traverse(exit);
-  } else if (scene.id === "kiltera-mill" && manager.visibility === "isolated") {
+  if (scene.id === "kiltera-mill" && manager.visibility === "isolated") {
     const floorDistance = v(scene.home.position).distanceTo(v(scene.home.target));
     if (distance >= 1.45 * floorDistance) navigate({ id: scene.id });
+  } else if (distance >= 0.9 * cameraController.controls.maxDistance) {
+    const exitId = scene.id === "hotochito" ? "drydock-surface"
+      : scene.id === "kiltera-mill" ? "mill-exit" : undefined;
+    if (exitId) {
+      const exit = registry.portalsFrom(scene.id).find((portal) => portal.id === exitId);
+      if (exit) traverse(exit);
+    }
   }
 }, { passive: true });
 const canPickFloor = () => ready && manager.active?.defaultVisibility === "exploded" &&
