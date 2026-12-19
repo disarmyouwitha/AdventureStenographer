@@ -31,7 +31,10 @@ const colors = {
   rock: new T.Color("#66665b"),
   snow: new T.Color("#d8d9c6"),
 };
-export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {bake?:TerrainBake;recordBake?:(tile:TerrainBakeTile)=>void; bakeOnly?: boolean; regional?: boolean; overview?: boolean}) {
+type Bounds = Pick<TerrainGrid, "x0" | "x1" | "z0" | "z1">;
+const harborFeather = 3;
+
+export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {bake?:TerrainBake;recordBake?:(tile:TerrainBakeTile)=>void; bakeOnly?: boolean; regional?: boolean; overview?: boolean; coastalDetail?: ReliefPlacement}) {
   let tileIndex=0;
   const root = ctx.levelGroups.get("surface")!;
   // Sample one shoreline for all the render tiles, including the Golden Coast.
@@ -46,7 +49,6 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
   // Recursively refine the overview at every registered child, including
   // grandchildren. Each patch is clipped to its parent and replaces its cells.
   // The outer edge is stitched to the surrounding coarser mesh.
-  type Bounds = { x0: number; x1: number; z0: number; z1: number };
   type Grid = TerrainGrid;
   function bounds(p: ReliefPlacement): Bounds {
     const b = placementBounds(p);
@@ -63,6 +65,13 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
       z1: Math.max(...corners.map((v) => v[2])),
     };
   }
+  const coastalDetail = coastTint && options?.coastalDetail && !options.overview
+    ? bounds(options.coastalDetail) : undefined;
+  const harborBounds = coastalDetail ? {
+    x0: coastalDetail.x0 - harborFeather, x1: coastalDetail.x1 + harborFeather,
+    z0: coastalDetail.z0 - harborFeather, z1: coastalDetail.z1 + harborFeather,
+  } : undefined;
+  const harbor = harborBounds && { bounds: harborBounds, texture: buildCoastTint(s, harborBounds, 1.1) };
   function renderGrid(
     region: Grid,
     children: readonly ReliefPlacement[],
@@ -235,8 +244,11 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
       flatShading: false,
     });
     if (ctx.highRes) detailGroundMaterial(material);
-    if (options?.regional) blendOceanFloor(material, s.size, coastTint);
-    if (coastTint && !outer) material.addEventListener("dispose", () => coastTint.dispose());
+    if (options?.regional) blendOceanFloor(material, s.size, coastTint, harbor);
+    if (coastTint && !outer) material.addEventListener("dispose", () => {
+      coastTint.dispose();
+      harbor?.texture.dispose();
+    });
     const terrain = new T.Mesh(
       g,
       material,
@@ -278,16 +290,16 @@ export function buildRelief(ctx: SceneBuildContext, s: ReliefSpec, options?: {ba
         },
     };
 }
-/** Multi-scale ground texture in local map units, including striated cliff rock. */
 // Rasterize the final land silhouette, then propagate distance from it. This
 // keeps the coastal tint continuous across tiles with different map scales.
-function buildCoastTint(s: ReliefSpec) {
-  const [w, d] = s.size, width = 128, height = Math.round(width * d / w);
+function buildCoastTint(s: ReliefSpec, limits?: Bounds, falloff = 9) {
+  const { x0, x1, z0, z1 } = limits ?? { x0: -s.size[0] / 2, x1: s.size[0] / 2, z0: -s.size[1] / 2, z1: s.size[1] / 2 };
+  const w = x1 - x0, d = z1 - z0, width = 128, height = Math.round(width * d / w);
   const dx = w / width, dz = d / height, diagonal = Math.hypot(dx, dz);
   const distance = new Float32Array(width * height);
   for (let z = 0; z < height; z++) {
     for (let x = 0; x < width; x++) {
-      const y = sample(s, (x + 0.5) * dx - w / 2, (z + 0.5) * dz - d / 2).y;
+      const y = sample(s, x0 + (x + 0.5) * dx, z0 + (z + 0.5) * dz).y;
       distance[z * width + x] = y >= 0 ? 0 : Infinity;
     }
   }
@@ -302,7 +314,7 @@ function buildCoastTint(s: ReliefSpec) {
       if (x < width - 1) distance[i] = Math.min(distance[i], distance[row + 1] + diagonal);
     }
   }
-  const tint = Uint8Array.from(distance, value => Math.round(255 * Math.exp(-value / 9)));
+  const tint = Uint8Array.from(distance, value => Math.round(255 * Math.exp(-value / falloff)));
   const texture = new T.DataTexture(tint, width, height, T.RedFormat);
   texture.minFilter = texture.magFilter = T.LinearFilter;
   texture.needsUpdate = true;
@@ -311,10 +323,17 @@ function buildCoastTint(s: ReliefSpec) {
 
 // Regional meshes share the world ocean. Feather submerged shading while
 // retaining geometry, shoreline silhouettes and cached terrain attributes.
-function blendOceanFloor(material: T.MeshStandardMaterial, size: Vec2, coastTint?: T.DataTexture) {
+function blendOceanFloor(material: T.MeshStandardMaterial, size: Vec2, coastTint?: T.DataTexture,
+  harbor?: { bounds: Bounds; texture: T.DataTexture }) {
   const compile = material.onBeforeCompile;
   const detailKey = material.customProgramCacheKey();
+  const localEye = new T.Vector3();
   material.transparent = true;
+  if (harbor) {
+    material.onBeforeRender = (_renderer, _scene, camera, _geometry, mesh) => {
+      mesh.worldToLocal(camera.getWorldPosition(localEye));
+    };
+  }
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
     shader.uniforms.reliefHalfSize = { value: new T.Vector2(size[0] / 2, size[1] / 2) };
@@ -328,6 +347,7 @@ vec2 distanceToEdge = reliefHalfSize - abs(oceanFloorPoint.xz);
 float edgeFade = smoothstep(0., 12., min(distanceToEdge.x, distanceToEdge.y));
 float depthFade = ${coastTint ? "smoothstep(.035, .32, coastTint)" : "smoothstep(-7.5, -3., oceanFloorPoint.y)"};
 float coastFade = smoothstep(-2., -.2, oceanFloorPoint.y);
+${harbor ? "coastFade = mix(coastFade, 1. - harborSeabed, harborWeight);" : ""}
 diffuseColor.a *= mix(edgeFade * depthFade, 1., coastFade);
 if (diffuseColor.a <= .001) discard;
 #include <opaque_fragment>`);
@@ -340,14 +360,39 @@ if (diffuseColor.a <= .001) discard;
         .replace("#include <color_fragment>", `#include <color_fragment>
 float coastTint = texture2D(coastTintMap, .5 + oceanFloorPoint.xz / (2. * reliefHalfSize)).r;
 float seabed = 1. - smoothstep(-1.2, -.35, oceanFloorPoint.y);
-diffuseColor.rgb = mix(diffuseColor.rgb, mix(deepSeaColor, shallowSeaColor, coastTint), seabed);`)
+float waterTint = coastTint;
+${harbor ? `
+// Use the point where the view ray crosses the sea surface so the same water
+// tint continues across both shallow and deep parts of the harbor mouth.
+float eyeHeight = max(.001, localEye.y);
+vec2 waterPoint = mix(localEye.xz, oceanFloorPoint.xz, eyeHeight / (eyeHeight + max(0., -oceanFloorPoint.y)));
+vec2 fromHarborEdge = min(waterPoint - harborBounds.xy, harborBounds.zw - waterPoint);
+float harborWeight = smoothstep(0., ${harborFeather.toFixed(1)}, min(fromHarborEdge.x, fromHarborEdge.y));
+float harborSeabed = 1. - smoothstep(-.08, 0., oceanFloorPoint.y);
+if (harborWeight > 0.) {
+    vec2 harborUV = (waterPoint - harborBounds.xy) / (harborBounds.zw - harborBounds.xy);
+    float surfaceTint = texture2D(coastTintMap, .5 + waterPoint / (2. * reliefHalfSize)).r;
+    coastTint = mix(coastTint, surfaceTint, harborWeight);
+    waterTint = mix(coastTint, texture2D(harborTintMap, harborUV).r, .75 * harborWeight);
+    seabed = mix(seabed, harborSeabed, harborWeight);
+}` : ""}
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(deepSeaColor, shallowSeaColor, waterTint), seabed);`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 normal = normalize(mix(normal, mat3(viewMatrix) * vec3(0., 1., 0.), seabed));`);
     }
+    if (harbor) {
+      const { x0, z0, x1, z1 } = harbor.bounds;
+      shader.uniforms.harborBounds = { value: new T.Vector4(x0, z0, x1, z1) };
+      shader.uniforms.harborTintMap = { value: harbor.texture };
+      shader.uniforms.localEye = { value: localEye };
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>",
+        "#include <common>\nuniform vec4 harborBounds;\nuniform sampler2D harborTintMap;\nuniform vec3 localEye;");
+    }
   };
-  material.customProgramCacheKey = () => detailKey + "-ocean-floor-" + Boolean(coastTint);
+  material.customProgramCacheKey = () => detailKey + "-ocean-floor-" + Boolean(coastTint) + "-" + Boolean(harbor);
 }
 
+/** Multi-scale ground texture in local map units, including striated cliff rock. */
 function detailGroundMaterial(material: T.MeshStandardMaterial) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader

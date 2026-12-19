@@ -19,9 +19,10 @@ import {
   type ReliefSpec,
 } from "../engine/terrain.js";
 import { settlement } from "../engine/settlement.js";
+import { composeReliefPlacement } from "../engine/terrain-math.js";
 import { buildKilteraExterior } from "./kiltera.js";
 import type { SceneBuildContext, Vec2 } from "../engine/types.js";
-import { reliefs, port, matangi } from "./relief-data.js";
+import { reliefs, port, matangi, goldenPlacement, portPlacement } from "./relief-data.js";
 
 export function buildWorld(ctx: SceneBuildContext, bakes: Record<string, TerrainBake | undefined>, overview = false) {
   const root = ctx.levelGroups.get("surface")!;
@@ -38,7 +39,9 @@ export function buildWorld(ctx: SceneBuildContext, bakes: Record<string, Terrain
 }
 export function buildGeography(ctx: SceneBuildContext, id: string, bake?: TerrainBake, regional = false, overview = false) {
   const s = reliefs[id];
-  const { root } = buildRelief(ctx, s, {bake, regional, overview});
+  const coastalDetail = id === "tanarius" && regional
+    ? composeReliefPlacement(goldenPlacement, portPlacement) : undefined;
+  const { root } = buildRelief(ctx, s, {bake, regional, overview, coastalDetail});
   if (id === "tanarius") buildPoliticalLayer(root, s, tanariusPolitics);
   if (!overview) {
     buildDetails(root, ctx, s);
